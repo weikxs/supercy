@@ -16,8 +16,8 @@ use windows_sys::Win32::UI::HiDpi::SetProcessDpiAwarenessContext;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-    GetWindowLongPtrW, KillTimer, LoadCursorW, MSG, PostQuitMessage, RegisterClassExW, SetTimer,
-    SetWindowLongPtrW, TranslateMessage, WNDCLASSEXW,
+    GetWindowLongPtrW, HICON, KillTimer, LoadCursorW, MSG, PostQuitMessage, RegisterClassExW,
+    SetTimer, SetWindowLongPtrW, TranslateMessage, WNDCLASSEXW,
 };
 
 use super::clipboard;
@@ -25,13 +25,14 @@ use super::consts::{
     COLOR_WINDOW, EN_CHANGE, GWLP_USERDATA, IDC_ARROW, LBN_DBLCLK, LBN_SELCHANGE, MB_ICONERROR,
     MB_ICONINFORMATION, PER_MONITOR_AWARE_V2, WA_INACTIVE, WM_ACTIVATE, WM_CLIPBOARDUPDATE,
     WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP,
-    WM_RBUTTONUP, WM_SYSKEYDOWN, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
+    WM_OPEN_HISTORY, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use super::keystore::CredentialKeystore;
 use super::popup::{LIST_ID, Popup, SEARCH_ID};
+use super::startup;
 use super::system::{
-    activate, app_of, cursor, foreground, held_keys, instance, message, now_ms, press_paste,
-    system_is_chinese,
+    activate, app_of, claim_single_instance, cursor, foreground, held_keys, instance, message,
+    now_ms, press_paste, system_is_chinese, wake_running,
 };
 use super::tray::{self, MenuItem};
 use crate::history::{Action, History, row_title};
@@ -41,6 +42,8 @@ use crate::strings::Strings;
 
 const CLASS: &str = "SupercyWindow";
 const HOTKEY_ID: i32 = 1;
+/// The hidden window's title, by which another start of Supercy finds it.
+const TRAY_TITLE: &str = "Supercy Tray";
 const TICK_TIMER: usize = 1;
 const PASTE_TIMER: usize = 2;
 /// Time for the app the user was in to take the keyboard back before Ctrl+V is pressed.
@@ -62,6 +65,8 @@ struct App {
     previous: HWND,
     /// The clipboard's change counter after Supercy's own write, which is not recorded again.
     own_write: Option<u32>,
+    /// The tray icon's image, destroyed after the icon is removed.
+    icon: HICON,
 }
 
 /// Starts the tray app and runs until Quit.
@@ -69,6 +74,12 @@ struct App {
 pub fn run() -> ExitCode {
     // SAFETY: called once, before any window exists.
     unsafe { SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2 as *mut core::ffi::c_void) };
+    let class = wide_class();
+    // One Supercy per Windows session: starting it again opens the running one's history.
+    let Some(_lock) = claim_single_instance() else {
+        wake_running(&class, TRAY_TITLE);
+        return ExitCode::SUCCESS;
+    };
     let fallback = Strings::for_language(Language::System, system_is_chinese());
     let engine = match open_engine() {
         Ok(engine) => engine,
@@ -85,7 +96,6 @@ pub fn run() -> ExitCode {
         .settings()
         .map_or(Language::System, |settings| settings.language);
     let strings = Strings::for_language(language, system_is_chinese());
-    let class = wide_class();
     let Some(window) = create_window(&class) else {
         return ExitCode::FAILURE;
     };
@@ -105,6 +115,7 @@ pub fn run() -> ExitCode {
         history: None,
         previous: null_mut(),
         own_write: None,
+        icon: tray::app_icon(),
     });
     start(cell);
     let code = message_loop(cell);
@@ -145,7 +156,7 @@ fn wide_class() -> Vec<u16> {
 
 /// The hidden window that receives the app's messages (never shown).
 fn create_window(class: &[u16]) -> Option<HWND> {
-    let title = crate::text::wide("Supercy");
+    let title = crate::text::wide(TRAY_TITLE);
     // SAFETY: `class` is registered and both strings are NUL-terminated.
     let window = unsafe {
         CreateWindowExW(
@@ -172,7 +183,7 @@ fn start(cell: &RefCell<Option<App>>) {
     if let Some(app) = cell.borrow_mut().as_mut() {
         // SAFETY: plain calls on our window.
         unsafe { AddClipboardFormatListener(app.window) };
-        tray::add(app.window, app.strings.app_name);
+        tray::add(app.window, app.strings.app_name, app.icon);
         taken = app.register_shortcut();
         app.tick();
     }
@@ -193,6 +204,7 @@ fn finish(cell: &RefCell<Option<App>>) {
             SetWindowLongPtrW(app.window, GWLP_USERDATA, 0);
         }
         tray::remove(app.window);
+        tray::destroy_icon(app.icon);
         // SAFETY: our window, destroyed once; its pointer was cleared above.
         unsafe { DestroyWindow(app.window) };
         drop(app);
@@ -276,6 +288,7 @@ fn handle(
     match message {
         WM_CLIPBOARDUPDATE => app.clipboard_changed(),
         WM_HOTKEY => app.toggle_history(),
+        WM_OPEN_HISTORY if !app.popup.is_visible() => app.toggle_history(),
         WM_TIMER if wparam == TICK_TIMER => app.tick(),
         WM_TIMER if wparam == PASTE_TIMER => {
             // SAFETY: our own timer.
@@ -299,7 +312,7 @@ fn handle(
 /// Left click opens the history; right click shows the menu (outside the app's borrow, since the
 /// menu runs its own message loop and copies may arrive meanwhile).
 fn tray_event(cell: &RefCell<Option<App>>, event: u32) -> Option<LRESULT> {
-    let (window, strings, paused) = {
+    let (window, strings, paused, starts_with_windows) = {
         let mut guard = cell.try_borrow_mut().ok()?;
         let app = guard.as_mut()?;
         if event == WM_LBUTTONUP {
@@ -313,9 +326,9 @@ fn tray_event(cell: &RefCell<Option<App>>, event: u32) -> Option<LRESULT> {
             .engine
             .pause_status(now_ms())
             .is_ok_and(|status| status.paused);
-        (app.window, app.strings, paused)
+        (app.window, app.strings, paused, startup::is_enabled())
     };
-    let item = tray::choose(window, strings, paused)?;
+    let item = tray::choose(window, strings, paused, starts_with_windows)?;
     if let Some(app) = cell.try_borrow_mut().ok()?.as_mut() {
         app.menu(item);
     }
@@ -485,6 +498,10 @@ impl App {
             MenuItem::Resume => self.engine.resume(),
             MenuItem::SkipNext => self.engine.skip_next(),
             MenuItem::Clear => self.engine.clear(true).map(|_| ()),
+            MenuItem::StartWithWindows => {
+                startup::set(!startup::is_enabled());
+                Ok(())
+            }
             MenuItem::Quit => {
                 // SAFETY: ends the message loop; `finish` then cleans up.
                 unsafe { PostQuitMessage(0) };

@@ -21,6 +21,8 @@ pub struct Strings {
     pub skip_next: &'static str,
     /// Tray menu: clear the history, pins kept.
     pub clear_history: &'static str,
+    /// Tray menu: start Supercy when signing in to Windows.
+    pub start_with_windows: &'static str,
     /// Tray menu: quit.
     pub quit: &'static str,
     /// The search field's placeholder.
@@ -46,6 +48,7 @@ const ENGLISH: Strings = Strings {
     resume: "Resume Recording",
     skip_next: "Ignore Next Copy",
     clear_history: "Clear History (Keep Pins)",
+    start_with_windows: "Start with Windows",
     quit: "Quit Supercy",
     search: "Type to search",
     image: "Image",
@@ -64,6 +67,7 @@ const CHINESE: Strings = Strings {
     resume: "恢复记录",
     skip_next: "忽略下一次复制",
     clear_history: "清空历史（保留置顶）",
+    start_with_windows: "开机时启动",
     quit: "退出 Supercy",
     search: "输入以搜索",
     image: "图片",
