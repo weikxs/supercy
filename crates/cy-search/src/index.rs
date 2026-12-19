@@ -202,16 +202,6 @@ impl SearchIndex {
         Self::default()
     }
 
-    /// An index of `items`.
-    #[must_use]
-    pub fn from_items<'a>(items: impl IntoIterator<Item = &'a Item>) -> Self {
-        let entries = items
-            .into_iter()
-            .map(|item| Entry::new(&IndexDoc::from_item(item)))
-            .collect();
-        Self { entries }
-    }
-
     /// Number of items.
     #[must_use]
     pub fn len(&self) -> usize {

@@ -354,7 +354,7 @@ fn pages_of_the_list_match_the_whole_list() {
         let mut entry = doc(n, "demo");
         // Not in id order, so the partial sort has work to do.
         entry.last_used = Hlc::new(u64::from(n) * 7 % 40, 0, DeviceTag::default());
-        entry.pinned = n % 9 == 0;
+        entry.pinned = n.is_multiple_of(9);
         index.upsert(&entry);
     }
     let order = ListOrder::default();

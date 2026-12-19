@@ -9,6 +9,7 @@ use cy_search::{IndexDoc, ListOrder, MatchMode, Query, SearchIndex};
 use cy_store::Store;
 use serde::{Deserialize, Serialize};
 
+use crate::persist::new_id;
 use crate::{Engine, EngineError};
 
 /// Meta record holding the snippets.
@@ -124,10 +125,6 @@ fn checked_text(text: &str) -> Result<String, EngineError> {
         return Err(EngineError::InvalidSnippet);
     }
     Ok(text.to_owned())
-}
-
-fn new_id() -> Result<ItemId, EngineError> {
-    ItemId::random().map_err(|_| EngineError::Random)
 }
 
 impl Engine {

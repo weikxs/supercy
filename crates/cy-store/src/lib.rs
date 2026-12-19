@@ -28,8 +28,5 @@ pub mod fuzzing {
 }
 pub use keys::DATA_KEY_ACCOUNT;
 pub use schema::SCHEMA_VERSION;
-pub use store::{
-    DATABASE_FILE, DEFAULT_MAX_IMAGE_TOTAL_BYTES, DEFAULT_MAX_ITEMS, Limits, LoadReport, MAX_ITEMS,
-    MIN_ITEMS, Store,
-};
+pub use store::{DATABASE_FILE, Limits, LoadReport, MAX_ITEMS, MIN_ITEMS, Store};
 pub use thumbs::MAX_THUMBNAIL_BYTES;

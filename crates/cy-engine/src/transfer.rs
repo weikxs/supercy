@@ -11,10 +11,11 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use cy_filter::{FilterPolicy, MAX_FILES};
 use cy_model::{
-    Fingerprint, ImageFormat, Item, ItemId, Representation, SecretBytes, SecretString, Sensitivity,
+    Fingerprint, ImageFormat, Item, Representation, SecretBytes, SecretString, Sensitivity,
 };
 use serde::{Deserialize, Serialize};
 
+use crate::persist::new_id;
 use crate::screenshot::has_signature;
 use crate::{Engine, EngineError, MAX_SCREENSHOT_BYTES};
 
@@ -264,7 +265,7 @@ impl Engine {
             .or_else(|| self.free_pin_key());
         let at = self.stamp(now_ms);
         let item = Item {
-            id: ItemId::random().map_err(|_| EngineError::Random)?,
+            id: new_id()?,
             fingerprint,
             reps,
             source: None,

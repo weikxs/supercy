@@ -8,9 +8,11 @@
 
 mod engine;
 mod error;
+mod ingest;
 mod pause;
 mod persist;
 mod pins;
+mod query;
 mod screen_pins;
 mod screenshot;
 mod settings;
@@ -22,8 +24,9 @@ mod transfer;
 pub use cy_filter::DropReason;
 pub use cy_search::MatchMode;
 pub use cy_search::{PinPosition, SortOrder};
-pub use engine::{Engine, IngestOutcome, IngestReport};
+pub use engine::Engine;
 pub use error::EngineError;
+pub use ingest::{IngestOutcome, IngestReport};
 pub use pause::PauseState;
 pub use screen_pins::MAX_SAVED_PINS_BYTES;
 pub use screenshot::{

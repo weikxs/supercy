@@ -11,13 +11,18 @@ pub(crate) const SETTINGS_KEY: &str = "settings";
 /// Meta record holding this device's tag.
 const DEVICE_KEY: &str = "device-tag";
 
+/// A new random id.
+pub(crate) fn new_id() -> Result<ItemId, EngineError> {
+    ItemId::random().map_err(|_| EngineError::Random)
+}
+
 pub(crate) fn load_or_create_device(store: &mut Store) -> Result<DeviceTag, EngineError> {
     if let Some(stored) = store.read_meta(DEVICE_KEY)? {
         let bytes =
             <[u8; 8]>::try_from(stored.expose()).map_err(|_| cy_store::StoreError::Corrupt)?;
         return Ok(DeviceTag(bytes));
     }
-    let random = ItemId::random().map_err(|_| EngineError::Random)?;
+    let random = new_id()?;
     let mut tag = [0u8; 8];
     tag.copy_from_slice(&random.as_bytes()[..8]);
     store.write_meta(DEVICE_KEY, &tag)?;

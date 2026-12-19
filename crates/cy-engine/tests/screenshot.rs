@@ -12,12 +12,11 @@ use cy_engine::{
     ANNOTATION_SOURCE_ID, DropReason, Engine, ImageOrigin, IngestOutcome, MAX_SCREENSHOT_BYTES,
     OwnImage, SCREENSHOT_SOURCE_ID, Settings,
 };
-use cy_model::{ImageFormat, ItemId, RepKind, Representation};
+use cy_model::{ImageFormat, ItemId, PNG_SIGNATURE, RepKind, Representation};
 use cy_platform::MemoryKeyStore;
 
 const T0: u64 = 1_700_000_000_000;
 const MIB: usize = 1024 * 1024;
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// PNG-signed demo bytes of `size` (the engine checks the signature, not the whole image).
 fn png_like(size: usize, fill: u8) -> Vec<u8> {

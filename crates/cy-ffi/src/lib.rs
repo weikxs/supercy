@@ -11,6 +11,7 @@ uniffi::setup_scaffolding!();
 
 mod annotation;
 mod annotation_types;
+mod convert;
 mod engine;
 mod error;
 mod images;

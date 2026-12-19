@@ -2,6 +2,8 @@
 
 use cy_model as model;
 
+use crate::convert::to_u32;
+
 /// The kind of an item's primary content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum ItemKind {
@@ -80,12 +82,11 @@ pub struct PinsImport {
 
 impl From<cy_engine::PinsImport> for PinsImport {
     fn from(report: cy_engine::PinsImport) -> Self {
-        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
         Self {
-            added: count(report.added),
-            pinned_existing: count(report.pinned_existing),
-            already_pinned: count(report.already_pinned),
-            skipped: count(report.skipped),
+            added: to_u32(report.added),
+            pinned_existing: to_u32(report.pinned_existing),
+            already_pinned: to_u32(report.already_pinned),
+            skipped: to_u32(report.skipped),
         }
     }
 }
@@ -308,8 +309,7 @@ fn utf16_ranges(text: &str, ranges: &[(usize, usize)]) -> Vec<TextRange> {
             Some(*at)
         }))
         .collect();
-    let at =
-        |index: usize| u32::try_from(offsets.get(index).copied().unwrap_or(0)).unwrap_or(u32::MAX);
+    let at = |index: usize| to_u32(offsets.get(index).copied().unwrap_or(0));
     ranges
         .iter()
         .filter(|(start, end)| start < end && *end < offsets.len())

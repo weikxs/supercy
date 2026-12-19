@@ -1,5 +1,6 @@
 //! Snippets as Swift sees them (FR-9.5): named groups of texts kept apart from the history.
 
+use crate::convert::{to_u32, to_usize};
 use crate::engine::parse_id;
 use crate::{SearchMode, SupercyEngine, SupercyError};
 
@@ -32,7 +33,7 @@ impl From<cy_engine::SnippetGroup> for SnippetGroup {
         Self {
             id: group.id.to_string(),
             name: group.name,
-            count: u32::try_from(group.count).unwrap_or(u32::MAX),
+            count: to_u32(group.count),
         }
     }
 }
@@ -46,10 +47,6 @@ impl From<cy_engine::Snippet> for Snippet {
             text: snippet.text,
         }
     }
-}
-
-fn position(value: u32) -> usize {
-    usize::try_from(value).unwrap_or(usize::MAX)
 }
 
 #[uniffi::export]
@@ -98,7 +95,7 @@ impl SupercyEngine {
         let group = group_id.as_deref().map(parse_id).transpose()?;
         let found = self
             .engine()?
-            .search_snippets(&query, mode.into(), group, position(limit));
+            .search_snippets(&query, mode.into(), group, to_usize(limit));
         Ok(found.into_iter().map(Into::into).collect())
     }
 
@@ -137,7 +134,7 @@ impl SupercyEngine {
     pub fn move_snippet_group(&self, id: String, to_index: u32) -> Result<(), SupercyError> {
         Ok(self
             .engine()?
-            .move_snippet_group(parse_id(&id)?, position(to_index))?)
+            .move_snippet_group(parse_id(&id)?, to_usize(to_index))?)
     }
 
     /// Adds a snippet at the end of a group; returns its id.
@@ -195,6 +192,6 @@ impl SupercyEngine {
     ) -> Result<(), SupercyError> {
         Ok(self
             .engine()?
-            .move_snippet(parse_id(&id)?, parse_id(&group_id)?, position(to_index))?)
+            .move_snippet(parse_id(&id)?, parse_id(&group_id)?, to_usize(to_index))?)
     }
 }

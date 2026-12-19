@@ -6,7 +6,7 @@
 //! An edited export always becomes a new item; the item it was made from is left as it was.
 
 use cy_filter::{Capture, DropReason};
-use cy_model::{ImageFormat, Representation, SecretBytes, Sensitivity, SourceApp};
+use cy_model::{ImageFormat, PNG_SIGNATURE, Representation, SecretBytes, Sensitivity, SourceApp};
 
 use crate::{Engine, EngineError, IngestOutcome, IngestReport};
 
@@ -17,8 +17,6 @@ pub const SCREENSHOT_SOURCE_ID: &str = "io.github.weikxs.supercy.screenshot";
 /// The source recorded on edited exports.
 pub const ANNOTATION_SOURCE_ID: &str = "io.github.weikxs.supercy.annotation";
 
-/// The PNG file signature.
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// The start of every JPEG file.
 const JPEG_SIGNATURE: &[u8] = &[0xFF, 0xD8, 0xFF];
 

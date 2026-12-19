@@ -11,10 +11,11 @@ mod rep;
 mod secret;
 mod snapshot;
 
-pub use fingerprint::{FINGERPRINT_LEN, Fingerprint, FingerprintKey, normalize_text, primary_rep};
-pub use hlc::{DeviceTag, HLC_ENCODED_LEN, Hlc, HlcClock};
-pub use id::{ITEM_ID_LEN, IdError, ItemId};
+pub(crate) use fingerprint::primary_rep;
+pub use fingerprint::{FINGERPRINT_LEN, Fingerprint, FingerprintKey};
+pub use hlc::{DeviceTag, Hlc, HlcClock};
+pub use id::{IdError, ItemId};
 pub use item::{Item, SensitiveReason, Sensitivity, SourceApp};
-pub use rep::{ImageFormat, RepKind, Representation};
+pub use rep::{ImageFormat, PNG_SIGNATURE, RepKind, Representation};
 pub use secret::{SecretBytes, SecretString};
 pub use snapshot::{ClipEntry, ClipboardSnapshot};
