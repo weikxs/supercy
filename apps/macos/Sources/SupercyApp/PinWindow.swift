@@ -9,6 +9,7 @@ final class PinPanel: NSPanel {
 /// What a pin asks of its owner.
 protocol PinWindowDelegate: AnyObject {
     func pinWantsCopy(_ pin: PinWindow)
+    func pinWantsCopyText(_ pin: PinWindow)
     func pinWantsSave(_ pin: PinWindow)
     func pinDidClose(_ pin: PinWindow)
     func pinWantsCloseAll(_ pin: PinWindow)
@@ -110,6 +111,7 @@ final class PinWindow: NSObject {
     fileprivate func menu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(item(.copy, #selector(copyImage)))
+        menu.addItem(item(.copyText, #selector(copyText)))
         menu.addItem(item(.save, #selector(saveImage)))
         menu.addItem(.separator())
         menu.addItem(item(.actualSize, #selector(actualSize)))
@@ -139,6 +141,7 @@ final class PinWindow: NSObject {
     }
 
     @objc fileprivate func copyImage() { delegate?.pinWantsCopy(self) }
+    @objc fileprivate func copyText() { delegate?.pinWantsCopyText(self) }
     @objc fileprivate func saveImage() { delegate?.pinWantsSave(self) }
     @objc fileprivate func actualSize() { setZoom(1) }
     @objc private func chooseOpacity(_ sender: NSMenuItem) {
@@ -193,6 +196,7 @@ private final class PinView: NSView {
         switch (event.keyCode, flags) {
         case (53, _), (13, .command): pin?.closeClicked() // Esc, ⌘W
         case (8, .command): pin?.copyImage() // ⌘C
+        case (8, [.command, .shift]): pin?.copyText() // ⌘⇧C
         case (1, .command): pin?.saveImage() // ⌘S
         case (29, .command): pin?.actualSize() // ⌘0
         default: super.keyDown(with: event)

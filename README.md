@@ -22,8 +22,8 @@
 - **More than a history:** favourites and snippets, edit an item before pasting, merge several items into one.
 - **Screenshots, annotation and pins:** capture a region, a window or the whole screen with a magnifier and colour
   picker; draw rectangles, arrows, text, numbered steps, highlights, mosaic and blur; copy, save or pin the result
-  as a floating, always-on-top image. Every image in the history can be annotated or pinned too, and text can be
-  recognised on the device. Nothing stays in memory when you are not capturing.
+  as a floating, always-on-top image. Every image in the history can be annotated or pinned too, and the text in
+  a screenshot, a pin or any image in the history can be copied (Chinese and English, recognised on the device). Nothing stays in memory when you are not capturing.
 - **Private by default:** content that password managers mark as concealed or transient is never stored; apps
   can be ignored; sensitive items expire; history is encrypted on disk with a key kept in the system keychain.
   No account, no cloud, no telemetry.

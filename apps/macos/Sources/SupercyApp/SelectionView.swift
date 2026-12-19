@@ -201,6 +201,7 @@ final class SelectionView: NSView {
         switch (event.keyCode, flags) {
         case (Key.escape, _): delegate?.selectionViewDidCancel(self)
         case (Key.returnKey, []), (Key.enter, []), (Key.c, .command): if state.hasSelection { choose(.copy) }
+        case (Key.c, [.command, .shift]): if state.hasSelection { choose(.copyText) }
         case (Key.s, .command): if state.hasSelection { choose(.save) }
         case (Key.t, .option): if state.hasSelection { choose(.pin) }
         case (Key.space, []), (Key.a, .command):

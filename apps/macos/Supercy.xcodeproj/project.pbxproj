@@ -176,6 +176,13 @@
 			isa = PBXBuildFile;
 			fileRef = 55BA82D026AD73406D266CFD;
 		};
+		2EC2A2CC5D94907441752407 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = TextRecognizer.swift;
+			path = Sources/SupercyKit/TextRecognizer.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		33BD50CF20918BC05EEB4F0B = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -346,6 +353,7 @@
 				CD2B32BEAFE23494565A6405,
 				C0FF50272609FDB896678AE9,
 				8D06EAC446F2E034AF24853B,
+				2EC2A2CC5D94907441752407,
 				6EA43F133B79FD02264085AF,
 			);
 			name = SupercyKit;
@@ -422,6 +430,7 @@
 				2D273FF4853AA096BD48A1DE,
 				A484B931B68F91DBA5EDF0EC,
 				15751CDB70DF15E0AB8BFE57,
+				93216F3D995890ABF3259783,
 				0D7C502F483E9C412B44994C,
 				67E1D049080F8688AFDC8FA1,
 				C0D39C716266E002A3ECD972,
@@ -624,6 +633,7 @@
 				C5C45D5409A1E8021AC0FEEB,
 				3E07164BCD13E630CA3F5E5D,
 				B3C340B4A4D0A5EBE0FAE5BF,
+				800FFA384FE6C748BBD4DB50,
 				A192DB92A2D42293B4B6003C,
 				486E428930B44ECFF2C22591,
 				6B28609F8B29CD5F6EAA454D,
@@ -634,6 +644,7 @@
 				7047B7054753AF80CB136C45,
 				BFA4AADF711FCF0ED950C2E0,
 				FAEE6EFAE26CAB5C3D4F26F6,
+				8CC1BCF6E2D916E7A5DC786B,
 				D151F9F8B878D9B283B09165,
 				53A71791BEFF860001C7219E,
 			);
@@ -652,6 +663,10 @@
 			name = CaptureOutputTests.swift;
 			path = Tests/SupercyKitTests/CaptureOutputTests.swift;
 			sourceTree = SOURCE_ROOT;
+		};
+		800FFA384FE6C748BBD4DB50 = {
+			isa = PBXBuildFile;
+			fileRef = 2EC2A2CC5D94907441752407;
 		};
 		814B949D6EF58B5AC987DD7A = {
 			isa = XCBuildConfiguration;
@@ -742,6 +757,10 @@
 			isa = PBXBuildFile;
 			fileRef = 849FA2FFA30F837A7D5209DF;
 		};
+		8CC1BCF6E2D916E7A5DC786B = {
+			isa = PBXBuildFile;
+			fileRef = 97439C4892E04D0280DFF6FC;
+		};
 		8D06EAC446F2E034AF24853B = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -791,6 +810,10 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		93216F3D995890ABF3259783 = {
+			isa = PBXBuildFile;
+			fileRef = 2EC2A2CC5D94907441752407;
+		};
 		9361A571F96E0552648F4DA8 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -838,6 +861,13 @@
 			productName = SupercyKitTests;
 			productReference = 63EEE1472EDB2C2C0F585BCE;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		97439C4892E04D0280DFF6FC = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = TextRecognizerTests.swift;
+			path = Tests/SupercyKitTests/TextRecognizerTests.swift;
+			sourceTree = SOURCE_ROOT;
 		};
 		978B5C851392020DC243285A = {
 			isa = PBXBuildFile;
@@ -1033,6 +1063,7 @@
 				B5A803D46E1D27A02C1E9000,
 				498A8F6C8829BCF6F1BC8C2A,
 				833C3915CE6966FE92600D81,
+				97439C4892E04D0280DFF6FC,
 				6F5FA57B2C1E5E9430A94F00,
 			);
 			name = SupercyKitTests;

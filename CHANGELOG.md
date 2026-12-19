@@ -39,6 +39,9 @@ Nothing has been released yet. This section records what exists on `main` so far
   screen.
 - Pins: images floating on the screen, from a screenshot or from an image in the history (⌥T). Drag, zoom,
   change the opacity, let clicks pass through, copy, save or close them. They are not kept after a restart.
+- Copy Text: the text in a screenshot (⌘⇧C or the button under the selection), a pin (⌘⇧C or its menu) or an
+  image in the history (⌘⇧C) is recognised on this Mac with Apple's Vision framework, in Chinese and English, and
+  copied as plain text. Nothing is sent anywhere; when there is no text, Supercy says so.
 - For development: every Rust check in a Linux container (`make check`), a trial mode that keeps all its data
   under `/tmp/supercy` (`make macos-trial`), and an isolated measurement mode (`make macos-measure`).
 - Continuous integration for pull requests, an on-demand full run with the macOS app build and tests, and a

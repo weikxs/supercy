@@ -7,6 +7,7 @@ final class PinsController: PinWindowDelegate {
     private var pins: [PinWindow] = []
     /// Copy and save are the capture output's (pasteboard, history, save panel).
     var onCopy: ((CGImage) -> Void)?
+    var onCopyText: ((CGImage) -> Void)?
     var onSave: ((CGImage) -> Void)?
     /// Called after a pin closed (to hand its memory back).
     var onClosed: (() -> Void)?
@@ -61,6 +62,10 @@ final class PinsController: PinWindowDelegate {
 
     func pinWantsCopy(_ pin: PinWindow) {
         if let image = pin.image { onCopy?(image) }
+    }
+
+    func pinWantsCopyText(_ pin: PinWindow) {
+        if let image = pin.image { onCopyText?(image) }
     }
 
     func pinWantsSave(_ pin: PinWindow) {
