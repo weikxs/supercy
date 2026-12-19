@@ -16,8 +16,8 @@ public enum KeyCommand: Equatable {
     case pinToScreen
     /// ⌘⇧C: copy the text in the selected image.
     case copyText
-    /// ⌘E: open the selected image in the editor.
-    case annotate
+    /// ⌘E: edit the selected item — annotate an image, or change a text before pasting it.
+    case edit
 
     private enum Code {
         static let returnKey: UInt16 = 36, enter: UInt16 = 76, escape: UInt16 = 53
@@ -40,7 +40,7 @@ public enum KeyCommand: Equatable {
         case Code.p where flags == .option: return .togglePin
         case Code.t where flags == .option: return .pinToScreen
         case Code.c where flags == [.command, .shift]: return .copyText
-        case Code.e where flags == .command: return .annotate
+        case Code.e where flags == .command: return .edit
         case Code.comma where flags == .command: return .openSettings
         default: break
         }
@@ -96,8 +96,8 @@ extension HistoryViewModel {
             return pinSelectedToScreen()
         case .copyText:
             return copyTextOfSelected()
-        case .annotate:
-            return annotateSelected()
+        case .edit:
+            return editSelected()
         }
         return true
     }

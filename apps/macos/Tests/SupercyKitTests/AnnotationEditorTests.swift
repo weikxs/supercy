@@ -180,13 +180,13 @@ final class HistoryAnnotateTests: XCTestCase {
         let model = HistoryViewModel(controller: rig.controller)
         var opened = 0
         model.onAnnotateImage = { _ in opened += 1 }
-        XCTAssertFalse(model.perform(.annotate, nowMs: demoNow))
+        XCTAssertFalse(model.perform(.edit, nowMs: demoNow))
 
         let png = try XCTUnwrap(CaptureImage.png(try XCTUnwrap(makeTestImage(width: 4, height: 4) { _, _ in (1, 2, 3) })))
         rig.controller.recordImage(png: png, width: 4, height: 4, origin: .screenshot, copy: false)
         model.refresh()
         model.selectedIndex = 0
-        XCTAssertTrue(model.perform(.annotate, nowMs: demoNow))
+        XCTAssertTrue(model.perform(.edit, nowMs: demoNow))
         XCTAssertEqual(opened, 1)
     }
 }

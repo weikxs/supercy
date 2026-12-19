@@ -45,6 +45,8 @@ Nothing has been released yet. This section records what exists on `main` so far
   four text sizes, remembered while Supercy runs; select, move, resize, restyle and delete what was drawn; undo and
   redo. Copy (⌘C), save as PNG or JPEG (⌘S), pin (⌥T) or copy the text (⌘⇧C); the result goes into the history as
   a new item and the original stays as it was. Closing with changes that were not used asks first.
+- Edit before pasting (⌘E on a text item in the history): change the text in the panel, then paste it (⌘⏎) or
+  copy it (⌥⌘⏎). The item stays as it was; a checkbox also keeps the edited text as a new item.
 - Screenshots and edited images go into the history even while recording is paused, up to 20 MB each, and the
   history names them as Supercy screenshots or annotations in the interface language.
 - Copy Text: the text in a screenshot (⌘⇧C or the button under the selection), a pin (⌘⇧C or its menu) or an

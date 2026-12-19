@@ -17,6 +17,12 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
     private let previewText = NSTextField(wrappingLabelWithString: "")
     private let previewScroll = NSView()
     private let detailsLabel = NSTextField(wrappingLabelWithString: "")
+    /// The preview column; the text editor covers it while a text is edited before pasting.
+    private let previewColumn = NSView()
+    /// Created only while editing (text views pull in the Services menu machinery).
+    private var editor: NSTextView?
+    private var editorBox: NSView?
+    private let keepAsNewItem = NSButton(checkboxWithTitle: L10n.text(.keepAsNewItem), target: nil, action: nil)
     private static let listWidth: CGFloat = 380
     private static let panelWidth: CGFloat = 760
     private static let fontSize: CGFloat = 13
@@ -99,7 +105,7 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     private func layout(header: NSView, list: NSScrollView, hints: NSView) {
-        let preview = NSView()
+        let preview = previewColumn
         for view in [previewScroll, detailsLabel] { preview.addSubview(view) }
         for view in [header, problemLabel, list, preview, hints] { addSubview(view) }
         for view in [header, problemLabel, list, preview, hints, previewScroll, detailsLabel] {
@@ -163,6 +169,80 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
                 String((PasteboardWriter.plainTextOf(payload) ?? "").prefix(Self.maxPreviewChars)))
         }
         detailsLabel.stringValue = RowPresentation.details(for: item)
+    }
+
+    // MARK: Editing a text before pasting (FR-9.6)
+
+    var isEditing: Bool { editor != nil }
+
+    /// Covers the preview with an editor holding `text`, and gives it the keyboard.
+    func beginEditing(_ text: String) {
+        endEditing()
+        let editor = NSTextView()
+        editor.isRichText = false
+        editor.allowsUndo = true
+        editor.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        editor.string = text
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticDashSubstitutionEnabled = false
+        editor.isAutomaticTextReplacementEnabled = false
+        let scroll = NSScrollView()
+        scroll.documentView = editor
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        editor.minSize = NSSize(width: 0, height: 0)
+        editor.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        editor.isVerticallyResizable = true
+        editor.autoresizingMask = [.width]
+        editor.textContainer?.widthTracksTextView = true
+        keepAsNewItem.state = .off
+        let hints = NSTextField(labelWithString: L10n.text(.editHints))
+        hints.font = .systemFont(ofSize: 11)
+        hints.textColor = .secondaryLabelColor
+        let box = NSView()
+        for view in [scroll, keepAsNewItem, hints] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            box.addSubview(view)
+        }
+        box.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(box)
+        NSLayoutConstraint.activate([
+            box.topAnchor.constraint(equalTo: previewColumn.topAnchor),
+            box.leadingAnchor.constraint(equalTo: previewColumn.leadingAnchor),
+            box.trailingAnchor.constraint(equalTo: previewColumn.trailingAnchor),
+            box.bottomAnchor.constraint(equalTo: previewColumn.bottomAnchor),
+            scroll.topAnchor.constraint(equalTo: box.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: keepAsNewItem.topAnchor, constant: -6),
+            keepAsNewItem.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            keepAsNewItem.bottomAnchor.constraint(equalTo: hints.topAnchor, constant: -4),
+            hints.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            hints.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+        ])
+        previewColumn.isHidden = true
+        editorBox = box
+        self.editor = editor
+        layoutSubtreeIfNeeded()
+        editor.frame.size.width = scroll.contentSize.width
+        window?.makeFirstResponder(editor)
+    }
+
+    /// Closes the editor without using the text and goes back to the list.
+    func endEditing() {
+        guard editor != nil else { return }
+        editorBox?.removeFromSuperview()
+        editorBox = nil
+        editor = nil
+        previewColumn.isHidden = false
+        focusSearch()
+    }
+
+    /// Pastes (or copies) the edited text; the panel closes.
+    func finishEditing(copyOnly: Bool) {
+        guard let text = editor?.string, !text.isEmpty else { return }
+        let keep = keepAsNewItem.state == .on
+        model.useEditedText(text, keepAsNewItem: keep, copyOnly: copyOnly)
     }
 
     @objc private func clicked() {

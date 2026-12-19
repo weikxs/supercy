@@ -154,6 +154,22 @@ public final class ClipboardController {
 
     // MARK: Choosing an item
 
+    /// Puts `text` on the pasteboard (and, with `record`, into the history as a new item) and,
+    /// when `paste` is set and allowed, pastes it. For text edited before pasting.
+    public func useText(_ text: String, record: Bool, paste: Bool) -> ChooseResult {
+        let items = [[PasteboardEntry(type: PasteboardType.plainText, data: Data(text.utf8))]]
+        if record {
+            self.record(items: items, source: nil, copy: true)
+        } else {
+            pasteboard.write(items: items)
+            watcher.resync()
+        }
+        guard paste else { return .copied }
+        guard paster.isTrusted else { return .needsAccessibility }
+        paster.paste()
+        return .pasted
+    }
+
     /// Puts item `id` on the pasteboard and, when `paste` is set and allowed, pastes it.
     public func choose(id: String, plainText: Bool, paste: Bool) -> ChooseResult {
         let representations: [PasteRepresentation]

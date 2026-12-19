@@ -33,6 +33,9 @@ public final class HistoryViewModel: ObservableObject {
     /// Called with an image item's encoded image to open it in the editor (⌘E); `nil` when the
     /// editor is not available.
     public var onAnnotateImage: ((Data) -> Void)?
+    /// Called with a text item and its text to edit it before pasting (⌘E, FR-9.6); `nil`
+    /// where editing is not available.
+    public var onEditText: ((ItemSummary, String) -> Void)?
 
     public init(controller: ClipboardController) {
         self.controller = controller
@@ -189,6 +192,28 @@ public final class HistoryViewModel: ObservableObject {
         onClose?()
         onAnnotateImage(bytes)
         return true
+    }
+
+    /// Edits the selected item: an image opens in the editor, a text in the panel's text editor.
+    /// False when there is nothing to edit.
+    @discardableResult
+    public func editSelected() -> Bool {
+        guard let item = selected else { return false }
+        if item.kind == .image { return annotateSelected() }
+        guard let onEditText, let text = PasteboardWriter.plainTextOf(payload(of: item)) else { return false }
+        onEditText(item, text)
+        return true
+    }
+
+    /// Pastes (or with `copyOnly` copies) an edited text and closes the panel. The item it came
+    /// from is unchanged; with `keepAsNewItem` the edited text is added to the history too.
+    @discardableResult
+    public func useEditedText(_ text: String, keepAsNewItem: Bool, copyOnly: Bool) -> ChooseResult {
+        let paste = !copyOnly && (settings?.pasteAutomatically ?? true)
+        onClose?()
+        let result = controller.useText(text, record: keepAsNewItem, paste: paste)
+        if result == .needsAccessibility { onNeedsAccessibility?() }
+        return result
     }
 
     public func deleteSelected() {
