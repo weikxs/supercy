@@ -45,4 +45,12 @@ Nothing has been released yet. This section records what exists on `main` so far
   release workflow that builds, installs and starts a universal macOS disk image before publishing it with
   checksums. An install script (`install.sh`) for macOS.
 
+### Security
+
+- The bundled SQLite is now 3.54 or newer (rusqlite 0.44, libsqlite3-sys 0.41). Older versions could return
+  uninitialized page-cache memory when a database is opened together with a write-ahead log that someone else
+  wrote (RUSTSEC-2026-0459, CVE-2026-119375).
+- serde_json 1.0.157 and serde 1.0.230 replace versions with known advisories (RUSTSEC-2026-0649, -0650 and
+  -0659) or that were yanked.
+
 [Unreleased]: https://github.com/weikxs/supercy/commits/main
