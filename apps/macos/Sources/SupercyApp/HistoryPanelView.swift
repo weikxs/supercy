@@ -23,6 +23,14 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
     private var editor: NSTextView?
     private var editorBox: NSView?
     private let keepAsNewItem = NSButton(checkboxWithTitle: L10n.text(.keepAsNewItem), target: nil, action: nil)
+    /// What is listed: the history or a snippet group, with the group commands (FR-9.5).
+    private let sourceButton = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let hintsLabel = NSTextField(labelWithString: "")
+    /// The title of a snippet being written or changed.
+    private var titleField: NSTextField?
+    /// What finishing the editor does: paste the edited text, or save snippet `id` (`nil` for a new one).
+    private enum EditPurpose { case paste, snippet(id: String?) }
+    private var editPurpose = EditPurpose.paste
     private static let listWidth: CGFloat = 380
     private static let panelWidth: CGFloat = 760
     private static let fontSize: CGFloat = 13
@@ -45,7 +53,12 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         model.$selectionAnchor.sink { [weak self] _ in
             DispatchQueue.main.async { self?.select(self?.model.selectedIndex ?? 0) }
         }.store(in: &subscriptions)
+        model.$snippetRows.sink { [weak self] _ in DispatchQueue.main.async { self?.reload() } }.store(in: &subscriptions)
+        model.$source.sink { [weak self] source in
+            DispatchQueue.main.async { self?.sourceChanged(source) }
+        }.store(in: &subscriptions)
         model.$queryProblem.sink { [weak self] problem in
+            self?.problemLabel.textColor = .systemRed
             self?.problemLabel.stringValue = problem == nil ? "" : L10n.text(.invalidRegex)
         }.store(in: &subscriptions)
     }
@@ -72,10 +85,16 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         problemLabel.font = .systemFont(ofSize: 11)
         let paused = NSTextField(labelWithString: isPaused ? L10n.text(.paused) : "")
         paused.textColor = .systemOrange
-        let header = NSStackView(views: [searchField, paused])
-        let hints = NSTextField(labelWithString: L10n.text(.keyHints))
+        sourceButton.target = self
+        sourceButton.action = #selector(sourceChosen)
+        sourceButton.setContentHuggingPriority(.required, for: .horizontal)
+        let header = NSStackView(views: [sourceButton, searchField, paused])
+        let hints = hintsLabel
+        hints.stringValue = L10n.text(.keyHints)
         hints.font = .systemFont(ofSize: 11)
         hints.textColor = .secondaryLabelColor
+        hints.lineBreakMode = .byTruncatingTail
+        rebuildSources()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
         table.addTableColumn(column)
         table.headerView = nil
@@ -139,6 +158,7 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
             detailsLabel.trailingAnchor.constraint(equalTo: preview.trailingAnchor),
             detailsLabel.bottomAnchor.constraint(equalTo: preview.bottomAnchor),
             hints.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            hints.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
             hints.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
         ])
     }
@@ -151,16 +171,27 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     private func select(_ index: Int) {
-        guard model.items.indices.contains(index) else {
+        guard index >= 0, index < model.rowCount else {
             showPreview(nil)
             return
         }
         table.selectRowIndexes(IndexSet(integersIn: model.selectedRows), byExtendingSelection: false)
         table.scrollRowToVisible(index)
-        showPreview(model.items[index])
+        if model.source == .history {
+            showPreview(model.items[index])
+        } else {
+            let snippet = model.snippetRows[index]
+            previewText.stringValue = PreviewFormatter.displayable(String(snippet.text.prefix(Self.maxPreviewChars)))
+            detailsLabel.stringValue = snippet.title
+        }
     }
 
     private func showPreview(_ item: ItemSummary?) {
+        if model.source != .history, item == nil {
+            previewText.stringValue = model.query.isEmpty ? L10n.text(.noSnippets) : L10n.text(.noMatches)
+            detailsLabel.stringValue = ""
+            return
+        }
         guard let item else {
             previewText.stringValue = model.query.isEmpty ? L10n.text(.emptyHistory) : L10n.text(.noMatches)
             detailsLabel.stringValue = ""
@@ -183,7 +214,17 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     /// Covers the preview with an editor holding `text`, and gives it the keyboard.
     func beginEditing(_ text: String) {
+        beginEditing(text, purpose: .paste)
+    }
+
+    /// Opens a snippet in the editor with its title, or an empty one for a new snippet.
+    func beginEditing(snippet: Snippet?) {
+        beginEditing(snippet?.text ?? "", purpose: .snippet(id: snippet?.id), title: snippet?.title ?? "")
+    }
+
+    private func beginEditing(_ text: String, purpose: EditPurpose, title: String? = nil) {
         endEditing()
+        editPurpose = purpose
         let editor = NSTextView()
         editor.isRichText = false
         editor.allowsUndo = true
@@ -202,11 +243,18 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         editor.autoresizingMask = [.width]
         editor.textContainer?.widthTracksTextView = true
         keepAsNewItem.state = .off
-        let hints = NSTextField(labelWithString: L10n.text(.editHints))
+        let isSnippet: Bool
+        if case .snippet = purpose { isSnippet = true } else { isSnippet = false }
+        keepAsNewItem.isHidden = isSnippet
+        let hints = NSTextField(labelWithString: L10n.text(isSnippet ? .snippetEditHints : .editHints))
         hints.font = .systemFont(ofSize: 11)
         hints.textColor = .secondaryLabelColor
+        let titleField = NSTextField(string: title ?? "")
+        titleField.placeholderString = L10n.text(.snippetTitle)
+        titleField.isHidden = !isSnippet
+        self.titleField = isSnippet ? titleField : nil
         let box = NSView()
-        for view in [scroll, keepAsNewItem, hints] as [NSView] {
+        for view in [titleField, scroll, keepAsNewItem, hints] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             box.addSubview(view)
         }
@@ -217,7 +265,11 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
             box.leadingAnchor.constraint(equalTo: previewColumn.leadingAnchor),
             box.trailingAnchor.constraint(equalTo: previewColumn.trailingAnchor),
             box.bottomAnchor.constraint(equalTo: previewColumn.bottomAnchor),
-            scroll.topAnchor.constraint(equalTo: box.topAnchor),
+            titleField.topAnchor.constraint(equalTo: box.topAnchor),
+            titleField.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            titleField.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: isSnippet ? titleField.bottomAnchor : box.topAnchor,
+                                        constant: isSnippet ? 6 : 0),
             scroll.leadingAnchor.constraint(equalTo: box.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: box.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: keepAsNewItem.topAnchor, constant: -6),
@@ -240,22 +292,182 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         editorBox?.removeFromSuperview()
         editorBox = nil
         editor = nil
+        titleField = nil
         previewColumn.isHidden = false
         focusSearch()
     }
 
-    /// Pastes (or copies) the edited text; the panel closes.
+    /// Pastes (or copies) the edited text, and the panel closes; or saves the snippet and goes
+    /// back to the list.
     func finishEditing(copyOnly: Bool) {
         guard let text = editor?.string, !text.isEmpty else { return }
+        if case let .snippet(id) = editPurpose {
+            do {
+                try model.saveSnippet(id: id, title: titleField?.stringValue ?? "", text: text)
+                endEditing()
+            } catch {
+                NSSound.beep()
+                problemLabel.stringValue = Self.message(of: error)
+            }
+            return
+        }
         let keep = keepAsNewItem.state == .on
         model.useEditedText(text, keepAsNewItem: keep, copyOnly: copyOnly)
     }
 
     @objc private func clicked() {
         let row = table.clickedRow
-        guard model.items.indices.contains(row) else { return }
+        guard row >= 0, row < model.rowCount else { return }
         model.selectedIndex = row
-        model.choose(model.items[row])
+        if model.source == .history {
+            model.choose(model.items[row])
+        } else {
+            model.chooseSnippet(model.snippetRows[row], copyOnly: false)
+        }
+    }
+
+    // MARK: Snippet groups (FR-9.5)
+
+    private func sourceChanged(_ source: PanelSource) {
+        rebuildSources()
+        hintsLabel.stringValue = L10n.text(source == .history ? .keyHints : .snippetKeyHints)
+        problemLabel.stringValue = ""
+        reload()
+    }
+
+    /// The menu of the source button: the history, each group, then the group commands.
+    private func rebuildSources() {
+        let menu = NSMenu()
+        let history = NSMenuItem(title: L10n.text(.historySource), action: nil, keyEquivalent: "")
+        history.representedObject = PanelSourceBox(.history)
+        menu.addItem(history)
+        for group in model.shelf.groups {
+            let item = NSMenuItem(title: "\(group.name) (\(group.count))", action: nil, keyEquivalent: "")
+            item.representedObject = PanelSourceBox(.group(group.id))
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let commands: [(L10nKey, GroupCommand)] = [(.newGroup, .create), (.renameGroup, .rename), (.deleteGroup, .delete)]
+        for (key, command) in commands {
+            if command != .create, model.source == .history { continue }
+            let item = NSMenuItem(title: L10n.text(key), action: nil, keyEquivalent: "")
+            item.representedObject = command.rawValue
+            menu.addItem(item)
+        }
+        sourceButton.menu = menu
+        let index = menu.items.firstIndex { ($0.representedObject as? PanelSourceBox)?.source == model.source } ?? 0
+        sourceButton.selectItem(at: index)
+    }
+
+    private enum GroupCommand: String { case create, rename, delete }
+
+    @objc private func sourceChosen() {
+        guard let item = sourceButton.selectedItem else { return }
+        if let box = item.representedObject as? PanelSourceBox {
+            model.show(box.source)
+        } else if let raw = item.representedObject as? String, let command = GroupCommand(rawValue: raw) {
+            rebuildSources()
+            run(command)
+        }
+        focusSearch()
+    }
+
+    private func run(_ command: GroupCommand) {
+        switch command {
+        case .create:
+            askName(L10n.text(.newGroup), initial: "") { [weak self] name in try self?.model.createGroup(named: name) }
+        case .rename:
+            guard case let .group(id) = model.source, let group = model.shelf.group(id) else { return }
+            askName(L10n.text(.renameGroup), initial: group.name) { [weak self] name in
+                try self?.model.shelf.renameGroup(id, to: name)
+                self?.rebuildSources()
+            }
+        case .delete:
+            guard case let .group(id) = model.source, let group = model.shelf.group(id), let window else { return }
+            let alert = NSAlert()
+            alert.messageText = String(format: L10n.text(.deleteGroupConfirm), group.name)
+            alert.addButton(withTitle: L10n.text(.delete))
+            alert.addButton(withTitle: L10n.text(.cancel))
+            alert.beginSheetModal(for: window) { [weak self] response in
+                guard response == .alertFirstButtonReturn else { return }
+                try? self?.model.deleteShownGroup()
+            }
+        }
+    }
+
+    /// Asks for a group name in a sheet on the panel, then runs `apply`; errors are shown.
+    private func askName(_ title: String, initial: String, apply: @escaping (String) throws -> Void) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = title
+        let field = NSTextField(string: initial)
+        field.placeholderString = L10n.text(.groupName)
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: L10n.text(.add))
+        alert.addButton(withTitle: L10n.text(.cancel))
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            do {
+                try apply(field.stringValue)
+            } catch {
+                NSSound.beep()
+                self?.problemLabel.stringValue = Self.message(of: error)
+            }
+        }
+    }
+
+    /// ⌘D: a menu of the groups at the selected row; choosing one adds `text` to it.
+    func offerToGroups(_ text: String) {
+        let menu = NSMenu()
+        for group in model.shelf.groups {
+            let item = NSMenuItem(title: group.name, action: #selector(addToGroup(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = GroupText(group: group.id, name: group.name, text: text)
+            menu.addItem(item)
+        }
+        if !model.shelf.groups.isEmpty { menu.addItem(.separator()) }
+        let create = NSMenuItem(title: L10n.text(.newGroup), action: #selector(addToNewGroup(_:)), keyEquivalent: "")
+        create.target = self
+        create.representedObject = text
+        menu.addItem(create)
+        let row = max(0, model.selectedIndex)
+        let rect = row < table.numberOfRows ? table.rect(ofRow: row) : table.visibleRect
+        menu.popUp(positioning: nil, at: NSPoint(x: rect.minX + 40, y: rect.maxY), in: table)
+    }
+
+    @objc private func addToGroup(_ sender: NSMenuItem) {
+        guard let target = sender.representedObject as? GroupText else { return }
+        add(target.text, to: target.group, name: target.name)
+    }
+
+    @objc private func addToNewGroup(_ sender: NSMenuItem) {
+        guard let text = sender.representedObject as? String else { return }
+        askName(L10n.text(.newGroup), initial: "") { [weak self] name in
+            guard let self else { return }
+            let id = try self.model.shelf.createGroup(named: name)
+            self.add(text, to: id, name: name)
+            self.rebuildSources()
+        }
+    }
+
+    private func add(_ text: String, to group: String, name: String) {
+        do {
+            try model.shelf.add(title: "", text: text, to: group)
+            problemLabel.textColor = .secondaryLabelColor
+            problemLabel.stringValue = String(format: L10n.text(.addedToGroup), name)
+            rebuildSources()
+        } catch {
+            NSSound.beep()
+            problemLabel.textColor = .systemRed
+            problemLabel.stringValue = Self.message(of: error)
+        }
+    }
+
+    /// The user-facing message of a core error (never content).
+    private static func message(of error: Error) -> String {
+        (error as? LocalizedError)?.errorDescription ?? String(describing: error)
     }
 
     func controlTextDidChange(_ notification: Notification) {
@@ -263,13 +475,19 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        model.items.count
+        model.rowCount
     }
 
     // MARK: Dragging rows out, and rearranging pinned items by drag and drop
 
     /// A row's content for another app, plus (for a pinned row) its row number for rearranging.
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        if model.source != .history {
+            guard model.snippetRows.indices.contains(row) else { return nil }
+            let item = NSPasteboardItem()
+            item.setString(model.snippetRows[row].text, forType: .string)
+            return item
+        }
         guard model.items.indices.contains(row) else { return nil }
         let item = NSPasteboardItem()
         let entries = PasteboardWriter.items(for: model.payload(of: model.items[row]), plainText: false).first ?? []
@@ -310,6 +528,12 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        if model.source != .history {
+            guard model.snippetRows.indices.contains(row) else { return nil }
+            let cell = (tableView.makeView(withIdentifier: HistoryCell.identifier, owner: self) as? HistoryCell) ?? HistoryCell()
+            cell.show(snippet: model.snippetRows[row], index: row, fontSize: Self.fontSize)
+            return cell
+        }
         guard model.items.indices.contains(row) else { return nil }
         if row >= model.items.count - 20 { DispatchQueue.main.async { [weak self] in self?.model.loadMore() } }
         let cell = (tableView.makeView(withIdentifier: HistoryCell.identifier, owner: self) as? HistoryCell) ?? HistoryCell()
@@ -379,5 +603,34 @@ final class HistoryCell: NSTableCellView {
         let locked = item.sensitiveUntilMs != nil ? "🔒 " : ""
         hint.stringValue = locked + pinned + RowPresentation.hint(for: item, index: index)
         setAccessibilityLabel(title.stringValue)
+    }
+
+    func show(snippet: Snippet, index: Int, fontSize: CGFloat) {
+        icon.image = NSImage(systemSymbolName: "text.quote", accessibilityDescription: nil)
+        icon.contentTintColor = .secondaryLabelColor
+        iconHeight.constant = 16
+        iconWidth.constant = 16
+        title.attributedStringValue = NSAttributedString(
+            string: SnippetShelf.title(of: snippet), attributes: [.font: NSFont.systemFont(ofSize: fontSize)])
+        hint.stringValue = index < 9 ? "⌘\(index + 1)" : ""
+        setAccessibilityLabel(title.stringValue)
+    }
+}
+
+/// A source in a menu item (menu items hold objects).
+private final class PanelSourceBox {
+    let source: PanelSource
+    init(_ source: PanelSource) { self.source = source }
+}
+
+/// A text to add to a group, held by its menu item.
+private final class GroupText {
+    let group: String
+    let name: String
+    let text: String
+    init(group: String, name: String, text: String) {
+        self.group = group
+        self.name = name
+        self.text = text
     }
 }

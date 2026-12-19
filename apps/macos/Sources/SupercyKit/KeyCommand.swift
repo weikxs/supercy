@@ -24,11 +24,18 @@ public enum KeyCommand: Equatable {
     case extendUp, extendDown
     /// ⌘M pastes the selected rows merged into one text; ⌥⌘M copies it.
     case merge(copyOnly: Bool)
+    /// ⌘[ / ⌘]: list the previous or next of the history and the snippet groups.
+    case previousSource, nextSource
+    /// ⌘D: add the selected text to a snippet group.
+    case addToSnippets
+    /// ⌘N: write a new snippet in the listed group.
+    case newSnippet
 
     private enum Code {
         static let returnKey: UInt16 = 36, enter: UInt16 = 76, escape: UInt16 = 53
         static let up: UInt16 = 126, down: UInt16 = 125, delete: UInt16 = 51
         static let p: UInt16 = 35, comma: UInt16 = 43, t: UInt16 = 17, c: UInt16 = 8, e: UInt16 = 14, o: UInt16 = 31, m: UInt16 = 46
+        static let leftBracket: UInt16 = 33, rightBracket: UInt16 = 30, d: UInt16 = 2, n: UInt16 = 45
         static let digits: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
     }
 
@@ -38,6 +45,10 @@ public enum KeyCommand: Equatable {
         switch keyCode {
         case Code.up where flags == .shift: return .extendUp
         case Code.down where flags == .shift: return .extendDown
+        case Code.leftBracket where flags == .command: return .previousSource
+        case Code.rightBracket where flags == .command: return .nextSource
+        case Code.d where flags == .command: return .addToSnippets
+        case Code.n where flags == .command: return .newSnippet
         case Code.m where flags == .command: return .merge(copyOnly: false)
         case Code.m where flags == [.option, .command]: return .merge(copyOnly: true)
         case Code.up where flags == [.option, .command]: return .movePinUp
@@ -85,6 +96,7 @@ extension HistoryViewModel {
     /// Runs `command`; returns whether it was handled.
     @discardableResult
     public func perform(_ command: KeyCommand, nowMs: UInt64) -> Bool {
+        if source != .history { return performInSnippets(command) }
         switch command {
         case .moveUp: moveSelection(by: -1)
         case .moveDown: moveSelection(by: 1)
@@ -115,6 +127,12 @@ extension HistoryViewModel {
         case .extendDown: extendSelection(by: 1)
         case let .merge(copyOnly):
             return mergeSelected(copyOnly: copyOnly)
+        case .previousSource: cycleSource(by: -1)
+        case .nextSource: cycleSource(by: 1)
+        case .addToSnippets:
+            return addSelectedToSnippets()
+        case .newSnippet:
+            return false
         }
         return true
     }

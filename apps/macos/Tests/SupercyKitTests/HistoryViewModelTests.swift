@@ -133,7 +133,8 @@ final class KeyCommandTests: XCTestCase {
             (51, [.option, .command, .shift], .clearAll), (43, .command, .openSettings),
             (18, .command, .selectNumber(1)), (25, .command, .selectNumber(9)),
             (0, .control, .pinKey("a")), (40, .control, .pinKey("k")), (17, .option, .pinToScreen), (8, [.command, .shift], .copyText), (14, .command, .edit), (31, .command, .openLink), (126, .shift, .extendUp), (125, .shift, .extendDown),
-            (46, .command, .merge(copyOnly: false)), (46, [.option, .command], .merge(copyOnly: true)),
+            (46, .command, .merge(copyOnly: false)), (33, .command, .previousSource),
+            (30, .command, .nextSource), (2, .command, .addToSnippets), (45, .command, .newSnippet), (46, [.option, .command], .merge(copyOnly: true)),
             (0, [], nil), (51, [], nil), (18, [], nil), (36, .command, nil),
         ]
         for (code, flags, expected) in cases {
