@@ -171,8 +171,9 @@ final class PinWindow: NSObject {
     @objc private func closeAll() { delegate?.pinWantsCloseAll(self) }
 }
 
-/// The pin's content: the bitmap as a layer, scaled by the window size.
-private final class PinView: NSView {
+/// The pin's content: the bitmap as a layer, scaled by the window size. ⌘-drag drops the image
+/// into another app (FR-12.6); a plain drag moves the pin.
+private final class PinView: NSView, NSDraggingSource {
     weak var pin: PinWindow?
 
     override init(frame: NSRect) {
@@ -203,7 +204,24 @@ private final class PinView: NSView {
         }
         window?.makeKey()
         window?.makeFirstResponder(self)
-        window?.performDrag(with: event)
+        if event.modifierFlags.contains(.command) {
+            dragImageOut(with: event)
+        } else {
+            window?.performDrag(with: event)
+        }
+    }
+
+    private func dragImageOut(with event: NSEvent) {
+        guard let image = pin?.image, let png = CaptureImage.png(image) else { return }
+        let item = NSPasteboardItem()
+        item.setData(png, forType: .png)
+        let dragging = NSDraggingItem(pasteboardWriter: item)
+        dragging.setDraggingFrame(bounds, contents: NSImage(cgImage: image, size: bounds.size))
+        beginDraggingSession(with: [dragging], event: event, source: self)
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .outsideApplication ? .copy : []
     }
 
     override func scrollWheel(with event: NSEvent) { pin?.scrolled(event) }

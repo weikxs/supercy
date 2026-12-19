@@ -49,7 +49,7 @@ Nothing has been released yet. This section records what exists on `main` so far
   app as a copy.
 - Merge: select several rows with ⇧↑ and ⇧↓, then ⌘M pastes their texts as one (a line each, in list order) and
   ⌥⌘M copies it.
-- Pins can be turned by 90° (⌘R, ⇧⌘R or their menu).
+- Pins can be turned by 90° (⌘R, ⇧⌘R or their menu), and ⌘-dragging a pin drops its image into another app.
 - ⌥T on a text item in the history pins it to the screen as a card, like an image.
 - Check for Updates… in the menu bar menu asks GitHub once whether a newer release exists and offers its page.
   It only runs when you choose it; the request carries no cookies and nothing about you or your history.
