@@ -8,6 +8,15 @@ final class CaptureOutput {
     /// The folder of the last save, this session only (no core setting yet).
     private var saveDirectory: URL?
     private var savePanel: NSSavePanel?
+    /// What ⏎ does after choosing an area (FR-10.11).
+    var returnAction: CaptureAction {
+        switch (try? controller.engine.settings())?.captureDefault ?? .copy {
+        case .copy: return .copy
+        case .annotate: return .edit
+        case .pin: return .pin
+        }
+    }
+
     /// Opens the editor on a screenshot (set by the owner of the editors).
     var onEdit: ((CGImage, CGFloat) -> Void)?
     /// Text Supercy copies (a picked colour, recognized text) is recorded as copied from Supercy.

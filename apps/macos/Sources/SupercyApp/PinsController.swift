@@ -13,6 +13,8 @@ final class PinsController: PinWindowDelegate {
     var onSave: ((CGImage) -> Void)?
     /// Called after a pin closed (to hand its memory back).
     var onClosed: (() -> Void)?
+    /// Called after a pin was added or closed, to keep the pins for the next start.
+    var onChanged: (() -> Void)?
 
     var count: Int { pins.count }
 
@@ -37,6 +39,29 @@ final class PinsController: PinWindowDelegate {
         let pin = PinWindow(image: bitmap, scale: pinScale, frame: frame)
         pin.delegate = self
         pins.append(pin)
+        onChanged?()
+    }
+
+    /// The open pins as an archive (FR-13.10).
+    func archive() -> Data? {
+        let saved = pins.compactMap { pin -> PinArchive.Pin? in
+            guard let image = pin.image, let png = CaptureImage.png(image), let frame = pin.frame else { return nil }
+            return PinArchive.Pin(png: png, frame: frame, scale: pin.scale, zoom: pin.zoom, opacity: pin.opacity)
+        }
+        return saved.isEmpty ? nil : PinArchive.encode(saved)
+    }
+
+    /// Opens the pins of an archive where they were, with their zoom and opacity.
+    func restore(_ data: Data) {
+        for saved in PinArchive.decode(data) {
+            guard let image = saved.image else { continue }
+            let frame = saved.frame
+            let pin = PinWindow(image: image, scale: saved.scale, frame: frame)
+            pin.delegate = self
+            pins.append(pin)
+            pin.setZoom(saved.zoom, anchor: CGPoint(x: frame.minX, y: frame.maxY))
+            pin.setOpacity(saved.opacity)
+        }
     }
 
     /// Pins a text item as a card in the middle of the screen with the pointer (FR-13.2).
@@ -93,6 +118,7 @@ final class PinsController: PinWindowDelegate {
     func pinDidClose(_ pin: PinWindow) {
         pins.removeAll { $0 === pin }
         onClosed?()
+        onChanged?()
     }
 
     func pinWantsCloseAll(_ pin: PinWindow) {

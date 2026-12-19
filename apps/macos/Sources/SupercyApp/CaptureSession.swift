@@ -30,10 +30,10 @@ final class CaptureSession: SelectionViewDelegate {
     }
 
     /// Opens the overlays; `preset` (display and region) selects the last region again.
-    init(shots: [DisplayShot], preset: (displayID: CGDirectDisplayID, rect: CGRect)?) {
+    init(shots: [DisplayShot], preset: (displayID: CGDirectDisplayID, rect: CGRect)?, returnAction: CaptureAction = .copy) {
         for shot in shots {
             let rect = preset.flatMap { $0.displayID == shot.displayID ? $0.rect : nil }
-            let view = SelectionView(shot: shot, preset: rect)
+            let view = SelectionView(shot: shot, preset: rect, returnAction: returnAction)
             view.delegate = self
             let window = OverlayWindow(contentRect: shot.screen.frame, styleMask: .borderless, backing: .buffered,
                                        defer: false)

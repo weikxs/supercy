@@ -129,6 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         pins.onSave = { [weak output] image in output?.save(image) }
         pins.onCopyText = { [weak output] image in output?.copyText(in: image) }
         pins.onClosed = { Self.releaseFreedMemory() }
+        pins.onChanged = { [weak self] in self?.savePins() }
+        if let saved = try? controller.engine.savedPins() { pins.restore(saved) }
         let editors = AnnotationEditors(output: output, pins: pins)
         editors.onClosed = { Self.releaseFreedMemory() }
         output.onEdit = { [weak editors] image, scale in editors?.open(image, scale: scale) }
@@ -169,7 +171,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    /// Keeps the open pins for the next start, when the setting asks for it (FR-13.10).
+    private func savePins() {
+        guard let controller, (try? controller.engine.settings().restorePins) == true else { return }
+        try? controller.engine.savePins(pins: capture?.pins.archive())
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        savePins()
         settingsProcess?.close()
         controller?.stop()
         if let controller, (try? controller.engine.settings().clearOnQuit) == true {

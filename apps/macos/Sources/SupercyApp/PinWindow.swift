@@ -59,6 +59,9 @@ final class PinWindow: NSObject {
 
     var isClickThrough: Bool { panel?.ignoresMouseEvents ?? false }
 
+    /// Where the pin is now, in AppKit screen coordinates.
+    var frame: CGRect? { panel?.frame }
+
     func setClickThrough(_ on: Bool) {
         panel?.ignoresMouseEvents = on
     }
