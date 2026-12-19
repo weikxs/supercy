@@ -94,9 +94,17 @@ fn perf_export_5k_png_with_50_shapes() {
     let blur_start = Instant::now();
     std::hint::black_box(render_region(&doc, None, Rect::new(3540.0, 40.0, 400.0, 300.0)).unwrap());
     let blur_preview = blur_start.elapsed();
+    // The same size where there are no shapes: the cost of the canvas alone.
+    let plain_start = Instant::now();
+    std::hint::black_box(render_region(&doc, None, Rect::new(40.0, 2500.0, 400.0, 300.0)).unwrap());
+    let plain_region = plain_start.elapsed();
+    // The blur area again, now that everything is warm.
+    let warm_start = Instant::now();
+    std::hint::black_box(render_region(&doc, None, Rect::new(3540.0, 40.0, 400.0, 300.0)).unwrap());
+    let warm_blur = warm_start.elapsed();
     eprintln!(
         "perf: 5K export with 50 shapes: PNG median {median:?} (runs {times:?}); JPEG q85 {jpeg_time:?} \
-         ({} bytes); blur area preview {blur_preview:?}",
+         ({} bytes); blur area preview {blur_preview:?} (again {warm_blur:?}); plain area {plain_region:?}",
         jpeg.len()
     );
     if !cfg!(debug_assertions) {
