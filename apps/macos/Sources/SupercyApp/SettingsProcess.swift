@@ -18,8 +18,6 @@ final class SettingsProcess {
         self.onExit = onExit
     }
 
-    var isRunning: Bool { process?.isRunning ?? false }
-
     /// Opens the settings, or brings the open window forward.
     func open(extraArguments: [String]) {
         if let process, process.isRunning {

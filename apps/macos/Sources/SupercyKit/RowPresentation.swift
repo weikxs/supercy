@@ -17,6 +17,17 @@ public enum RowPresentation {
         }
     }
 
+    /// The kind's name, read out by VoiceOver for the row's icon.
+    public static func kindName(_ kind: ItemKind) -> String {
+        switch kind {
+        case .text: return L10n.text(.kindText)
+        case .richText: return L10n.text(.kindRichText)
+        case .url: return L10n.text(.kindLink)
+        case .image: return L10n.text(.kindImage)
+        case .fileRef: return L10n.text(.kindFiles)
+        }
+    }
+
     /// The shortcut hint: ⌃ + letter for pinned items, ⌘1–⌘9 for the first nine rows.
     public static func hint(for item: ItemSummary, index: Int) -> String {
         if let key = item.pinKey { return "⌃" + key.uppercased() }
@@ -28,7 +39,7 @@ public enum RowPresentation {
                              maxLength: Int = defaultTitleLength) -> NSAttributedString {
         if item.kind == .image {
             let size = item.imageWidth.map { "\($0)×\(item.imageHeight ?? 0)" } ?? ""
-            return NSAttributedString(string: "\(L10n.text(.kindImage)) \(size)", attributes: [.font: NSFont.systemFont(ofSize: fontSize)])
+            return NSAttributedString(string: "\(kindName(.image)) \(size)", attributes: [.font: NSFont.systemFont(ofSize: fontSize)])
         }
         let title = cut(PreviewFormatter.title(item.preview, showSpecialChars: showSpecialChars), to: maxLength)
         return highlighted(title, matches: item.matches, fontSize: fontSize)

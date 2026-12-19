@@ -54,10 +54,7 @@ final class CaptureOutput {
 
     private func copyRecognized(_ text: String?) {
         guard let text, !text.isEmpty else {
-            let alert = NSAlert()
-            alert.messageText = L10n.text(.noTextFound)
-            NSApp.activate(ignoringOtherApps: true)
-            alert.runModal()
+            Alerts.inform(.noTextFound)
             return
         }
         copy(text: text)
@@ -105,10 +102,7 @@ final class CaptureOutput {
             if record { self.record(png, of: image, copy: false) }
         } catch {
             NSLog("Supercy: saving a screenshot failed: %@", error.localizedDescription)
-            let alert = NSAlert()
-            alert.messageText = L10n.text(.saveFailed)
-            alert.informativeText = error.localizedDescription
-            alert.runModal()
+            Alerts.inform(.saveFailed, detail: error.localizedDescription)
         }
     }
 
@@ -123,6 +117,11 @@ final class CaptureOutput {
     /// Copies an image exported from the editor; it goes into the history as a new item (FR-11.14).
     func copyEdited(_ png: Data, image: CGImage) {
         record(png, of: image, copy: true, origin: .edited)
+    }
+
+    /// Records an image the editor saved as PNG.
+    func recordEdited(png: Data, image: CGImage) {
+        record(png, of: image, copy: false, origin: .edited)
     }
 
     /// Records an image the editor saved to a file or pinned (always as PNG in the history).

@@ -112,7 +112,7 @@ public final class HistoryViewModel: ObservableObject {
     /// left out. `nil` when fewer than two rows have text.
     public var mergedSelection: String? {
         let texts = selectedRows.compactMap { row -> String? in
-            guard items[row].kind != .image else { return nil }
+            guard items.indices.contains(row), items[row].kind != .image else { return nil }
             return PasteboardWriter.plainTextOf(payload(of: items[row]))
         }
         return texts.count >= 2 ? texts.joined(separator: "\n") : nil
@@ -149,11 +149,15 @@ public final class HistoryViewModel: ObservableObject {
         return items[index]
     }
 
-    /// The pinned item with letter `key`.
-    public func select(pinKey key: String) -> ItemSummary? {
-        guard let index = items.firstIndex(where: { $0.pinned && $0.pinKey == key.lowercased() }) else { return nil }
-        selectedIndex = index
-        return items[index]
+    /// The id of the pinned item with letter `key`, selecting its row when it is listed. Pins
+    /// further down than the loaded rows, or outside a search's results, are found too.
+    public func select(pinKey key: String) -> String? {
+        let key = key.lowercased()
+        if let index = items.firstIndex(where: { $0.pinned && $0.pinKey == key }) {
+            selectedIndex = index
+            return items[index].id
+        }
+        return (try? controller.engine.itemForPinKey(key: key)) ?? nil
     }
 
     /// Chooses the selected item: copy, and paste unless `copyOnly`.
@@ -165,19 +169,34 @@ public final class HistoryViewModel: ObservableObject {
 
     @discardableResult
     public func choose(_ item: ItemSummary, plainText: Bool? = nil, copyOnly: Bool = false) -> ChooseResult {
-        let settings = self.settings
+        choose(id: item.id, plainText: plainText, copyOnly: copyOnly)
+    }
+
+    @discardableResult
+    func choose(id: String, plainText: Bool? = nil, copyOnly: Bool = false) -> ChooseResult {
         let plain = plainText ?? settings?.pastePlainByDefault ?? false
-        let paste = !copyOnly && (settings?.pasteAutomatically ?? true)
+        let paste = shouldPaste(copyOnly: copyOnly)
         onClose?()
-        let result = controller.choose(id: item.id, plainText: plain, paste: paste)
+        return finish(controller.choose(id: id, plainText: plain, paste: paste))
+    }
+
+    /// Whether choosing pastes: unless only copying was asked for, or automatic pasting is off.
+    private func shouldPaste(copyOnly: Bool) -> Bool {
+        !copyOnly && (settings?.pasteAutomatically ?? true)
+    }
+
+    /// Asks for the Accessibility permission when pasting needed it.
+    private func finish(_ result: ChooseResult) -> ChooseResult {
         if result == .needsAccessibility { onNeedsAccessibility?() }
         return result
     }
 
+    /// Pins or unpins the selected item; the selection follows it into or out of the pinned rows.
     public func togglePinSelected(nowMs: UInt64) {
         guard let item = selected else { return }
         try? controller.engine.setPinned(id: item.id, pinned: !item.pinned, nowMs: nowMs)
         refresh()
+        selectedIndex = items.firstIndex { $0.id == item.id } ?? selectedIndex
     }
 
     /// Rows of the pinned items when they can be rearranged: in the plain list, not in search
@@ -253,7 +272,9 @@ public final class HistoryViewModel: ObservableObject {
     /// selection is not an image or the editor is not available (FR-11.13).
     @discardableResult
     public func annotateSelected() -> Bool {
-        guard let item = selected, item.kind == .image, let onAnnotateImage, let bytes = imageBytes(of: item) else {
+        // The editor reads PNG only; JPEG and GIF copies are converted first.
+        guard let item = selected, item.kind == .image, let onAnnotateImage,
+              let bytes = imageBytes(of: item).flatMap(CaptureImage.asPNG) else {
             return false
         }
         onClose?()
@@ -276,11 +297,9 @@ public final class HistoryViewModel: ObservableObject {
     /// from is unchanged; with `keepAsNewItem` the edited text is added to the history too.
     @discardableResult
     public func useEditedText(_ text: String, keepAsNewItem: Bool, copyOnly: Bool) -> ChooseResult {
-        let paste = !copyOnly && (settings?.pasteAutomatically ?? true)
+        let paste = shouldPaste(copyOnly: copyOnly)
         onClose?()
-        let result = controller.useText(text, record: keepAsNewItem, paste: paste)
-        if result == .needsAccessibility { onNeedsAccessibility?() }
-        return result
+        return finish(controller.useText(text, record: keepAsNewItem, paste: paste))
     }
 
     /// Opens the selected link item in the browser and closes the panel; false for anything but
@@ -306,9 +325,12 @@ public final class HistoryViewModel: ObservableObject {
         return nil
     }
 
+    /// Deletes the selected row, or every row of a ⇧↑/⇧↓ range.
     public func deleteSelected() {
-        guard let item = selected else { return }
-        _ = try? controller.engine.delete(id: item.id)
+        let ids = selectedRows.filter { items.indices.contains($0) }.map { items[$0].id }
+        guard !ids.isEmpty else { return }
+        for id in ids { _ = try? controller.engine.delete(id: id) }
+        selectedIndex = selectedRows.lowerBound
         refresh()
     }
 
@@ -338,9 +360,7 @@ public final class HistoryViewModel: ObservableObject {
             // The small thumbnail stored at copy time; only items from before it existed fall
             // back to the full image.
             if let stored = try? controller.engine.thumbnail(id: item.id) { return stored }
-            let representations = (try? controller.engine.payload(id: item.id)) ?? []
-            for case let .image(_, _, _, bytes) in representations { return bytes }
-            return nil
+            return imageBytes(of: item)
         }
     }
 }

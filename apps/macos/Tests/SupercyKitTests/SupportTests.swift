@@ -40,7 +40,7 @@ final class L10nTests: XCTestCase {
         XCTAssertEqual(UILanguage.resolve(.system, preferred: []), .english)
         XCTAssertEqual(UILanguage.resolve(.simplifiedChinese, preferred: ["en"]), .chinese)
         XCTAssertEqual(UILanguage.resolve(.english, preferred: ["zh-Hans"]), .english)
-        XCTAssertEqual(L10n.text(.paste, .chinese), "粘贴")
+        XCTAssertEqual(L10n.text(.delete, .chinese), "删除")
     }
 }
 
@@ -119,7 +119,11 @@ final class PreviewFormatterTests: XCTestCase {
     func testTitlesAreOneLineAndSpecialCharactersCanBeShown() {
         XCTAssertEqual(PreviewFormatter.title("line one\nline\ttwo  ", showSpecialChars: false), "line one line two")
         XCTAssertEqual(PreviewFormatter.title("a b\tc\n", showSpecialChars: true), "a·b⇥c↩")
-        XCTAssertEqual(PreviewFormatter.title(String(repeating: "x", count: 200), showSpecialChars: false).count, 121)
+        XCTAssertEqual(PreviewFormatter.title(String(repeating: "x", count: 200), showSpecialChars: false).count, 200,
+                       "rows cut the title to the user's length")
+        let crlf = PreviewFormatter.title("a\r\nb", showSpecialChars: false)
+        XCTAssertEqual(crlf.utf16.count, "a\r\nb".utf16.count, "highlight ranges after a CRLF stay in place")
+        XCTAssertEqual(PreviewFormatter.title("a\r\nb", showSpecialChars: true).utf16.count, 4)
     }
 
     func testObjectReplacementAndControlCharactersAreNeverRendered() {

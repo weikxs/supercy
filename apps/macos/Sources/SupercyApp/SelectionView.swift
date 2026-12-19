@@ -37,7 +37,7 @@ final class SelectionView: NSView {
     /// What ⏎ does (the setting); ⌘C always copies.
     private let returnAction: CaptureAction
 
-    init(shot: DisplayShot, preset: CGRect?, returnAction: CaptureAction = .copy) {
+    init(shot: DisplayShot, preset: CGRect?, returnAction: CaptureAction) {
         self.returnAction = returnAction
         self.shot = shot
         state = SelectionState(bounds: shot.bounds, windows: shot.windows, selection: preset)
@@ -147,9 +147,9 @@ final class SelectionView: NSView {
         let point = location(event)
         pointer = point
         if state.handle(at: point) == nil { delegate?.selectionViewDidStartSelecting(self) }
-        // A double-click inside the selection copies it, as Return does.
+        // A double-click inside the selection does what Return does.
         if event.clickCount == 2, state.hasSelection, state.handle(at: point) == .inside {
-            choose(.copy)
+            choose(returnAction)
             return
         }
         update(state.pressed(at: point))

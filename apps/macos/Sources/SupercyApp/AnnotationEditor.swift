@@ -1,12 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// A window that keys go to although Supercy is a menu-bar app.
-private final class EditorWindow: NSWindow {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
-}
-
 /// What the editor hands back: the exported image and the action asked for.
 protocol AnnotationEditorDelegate: AnyObject {
     func editor(_ editor: AnnotationEditor, copy png: Data, image: CGImage)
@@ -20,7 +14,7 @@ protocol AnnotationEditorDelegate: AnyObject {
 /// The document, the font and the window exist only while it is open (NFR-12).
 final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelegate {
     weak var delegate: AnnotationEditorDelegate?
-    private var window: EditorWindow?
+    private var window: KeyableWindow?
     private var canvas: AnnotationCanvasView?
     private var toolButtons: NSSegmentedControl?
     private var colorButtons: NSSegmentedControl?
@@ -38,10 +32,15 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
     /// Opens an editor over `png` (taken at `scale` pixels per point); `nil` when it cannot be read.
     init?(png: Data, scale: CGFloat) {
         guard let document = try? AnnotationDocument.fromPng(png: png, scale: Float(scale)),
-              let source = CGImageSourceCreateWithData(png as CFData, nil),
-              let base = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+              let base = CaptureImage.decode(png) else { return nil }
         let font = AnnotationFont.load()
-        if let font { try? document.setFont(font: font.data, index: font.index) }
+        if let font {
+            do {
+                try document.setFont(font: font.data, index: font.index)
+            } catch {
+                NSLog("Supercy: the annotation font could not be used: %@", SettingsModel.message(error))
+            }
+        }
         super.init()
         let canvas = AnnotationCanvasView(document: document, base: base, font: font)
         canvas.delegate = self
@@ -62,14 +61,13 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
     // MARK: Window
 
     private func makeWindow(canvas: AnnotationCanvasView, imagePixels: CGSize, scale: CGFloat) {
-        let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let visible = NSScreen.underPointer?.visibleFrame ?? NSScreen.fallbackFrame
         let natural = NSSize(width: imagePixels.width / scale + 32, height: imagePixels.height / scale + 32 + Self.toolbarHeight)
         let size = NSSize(width: min(max(natural.width, Self.minimumSize.width), visible.width * 0.9),
                           height: min(max(natural.height, Self.minimumSize.height), visible.height * 0.9))
         let frame = NSRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2, width: size.width,
                            height: size.height)
-        let window = EditorWindow(contentRect: frame, styleMask: [.titled, .closable, .resizable, .miniaturizable],
+        let window = KeyableWindow(contentRect: frame, styleMask: [.titled, .closable, .resizable, .miniaturizable],
                                   backing: .buffered, defer: false)
         window.title = L10n.text(.editorTitle)
         window.isReleasedWhenClosed = false
@@ -203,13 +201,16 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
     /// The finished image (shapes composited, cropped) as PNG and as a bitmap.
     private func exported(_ format: ExportImageFormat = .png) -> (data: Data, image: CGImage)? {
         canvas?.finishTextEditing()
-        guard let canvas, let data = try? canvas.document.export(format: format),
-              let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+        guard let canvas else { return nil }
+        do {
+            let data = try canvas.document.export(format: format)
+            guard let image = CaptureImage.decode(data) else { throw CocoaError(.fileReadCorruptFile) }
+            return (data, image)
+        } catch {
+            NSLog("Supercy: exporting an annotated image failed: %@", SettingsModel.message(error))
             showExportFailure()
             return nil
         }
-        return (data, image)
     }
 
     @objc private func copyClicked() {
@@ -267,7 +268,7 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
     // MARK: Keys (the window's own; the canvas handles tools, arrows and delete)
 
     /// Handles the editor's key equivalents; returns whether `event` was used.
-    func handleKeyEquivalent(_ event: NSEvent) -> Bool {
+    private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         guard let canvas, !canvas.isEditingText || event.modifierFlags.contains(.command) else { return false }
         let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
         switch (event.keyCode, flags) {

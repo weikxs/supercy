@@ -29,7 +29,13 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// The title of a snippet being written or changed.
     private var titleField: NSTextField?
     /// What finishing the editor does: paste the edited text, or save snippet `id` (`nil` for a new one).
-    private enum EditPurpose { case paste, snippet(id: String?) }
+    /// What the editor is for; a new snippet keeps the group listed when editing began.
+    private enum EditPurpose { case paste, snippet(id: String?, group: String?) }
+    /// Ids of the listed rows, to tell an added page from a new list.
+    private var shownIds: [String] = []
+    private var loadMoreQueued = false
+    /// Rows from the end at which the next page is fetched.
+    private static let loadMoreMargin = 20
     private var editPurpose = EditPurpose.paste
     private static let listWidth: CGFloat = 380
     private static let panelWidth: CGFloat = 760
@@ -48,8 +54,11 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         let rows = CGFloat(settings?.visibleItems ?? 20)
         super.init(frame: NSRect(x: 0, y: 0, width: Self.panelWidth, height: rows * RowPresentation.rowHeight + 110))
         build(isPaused: isPaused)
-        model.$items.sink { [weak self] _ in self?.reload() }.store(in: &subscriptions)
-        model.$selectedIndex.sink { [weak self] index in self?.select(index) }.store(in: &subscriptions)
+        // @Published sends before the value changes: the view reads the model once it has.
+        model.$items.receive(on: DispatchQueue.main)
+            .sink { [weak self] items in self?.itemsChanged(items) }.store(in: &subscriptions)
+        model.$selectedIndex.receive(on: DispatchQueue.main)
+            .sink { [weak self] index in self?.select(index) }.store(in: &subscriptions)
         model.$selectionAnchor.sink { [weak self] _ in
             DispatchQueue.main.async { self?.select(self?.model.selectedIndex ?? 0) }
         }.store(in: &subscriptions)
@@ -166,8 +175,23 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
     // MARK: Data
 
     private func reload() {
+        shownIds = model.items.map(\.id)
         table.reloadData()
         select(model.selectedIndex)
+    }
+
+    /// A page added while scrolling is inserted without moving the list back to the selection;
+    /// anything else reloads it.
+    private func itemsChanged(_ items: [ItemSummary]) {
+        loadMoreQueued = false
+        let shown = shownIds.count
+        guard model.source == .history, shown > 0, items.count > shown,
+              items.prefix(shown).map(\.id) == shownIds else {
+            reload()
+            return
+        }
+        shownIds = items.map(\.id)
+        table.insertRows(at: IndexSet(integersIn: shown..<items.count), withAnimation: [])
     }
 
     private func select(_ index: Int) {
@@ -219,7 +243,7 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     /// Opens a snippet in the editor with its title, or an empty one for a new snippet.
     func beginEditing(snippet: Snippet?) {
-        beginEditing(snippet?.text ?? "", purpose: .snippet(id: snippet?.id), title: snippet?.title ?? "")
+        beginEditing(snippet?.text ?? "", purpose: .snippet(id: snippet?.id, group: model.shownGroup), title: snippet?.title ?? "")
     }
 
     private func beginEditing(_ text: String, purpose: EditPurpose, title: String? = nil) {
@@ -301,13 +325,13 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// back to the list.
     func finishEditing(copyOnly: Bool) {
         guard let text = editor?.string, !text.isEmpty else { return }
-        if case let .snippet(id) = editPurpose {
+        if case let .snippet(id, group) = editPurpose {
             do {
-                try model.saveSnippet(id: id, title: titleField?.stringValue ?? "", text: text)
+                try model.saveSnippet(id: id, title: titleField?.stringValue ?? "", text: text, in: group)
                 endEditing()
             } catch {
                 NSSound.beep()
-                problemLabel.stringValue = Self.message(of: error)
+                problemLabel.stringValue = SettingsModel.message(error)
             }
             return
         }
@@ -390,7 +414,12 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
             alert.addButton(withTitle: L10n.text(.cancel))
             alert.beginSheetModal(for: window) { [weak self] response in
                 guard response == .alertFirstButtonReturn else { return }
-                try? self?.model.deleteShownGroup()
+                do {
+                    try self?.model.deleteShownGroup()
+                } catch {
+                    NSSound.beep()
+                    self?.problemLabel.stringValue = SettingsModel.message(error)
+                }
             }
         }
     }
@@ -413,7 +442,7 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
                 try apply(field.stringValue)
             } catch {
                 NSSound.beep()
-                self?.problemLabel.stringValue = Self.message(of: error)
+                self?.problemLabel.stringValue = SettingsModel.message(error)
             }
         }
     }
@@ -461,13 +490,8 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         } catch {
             NSSound.beep()
             problemLabel.textColor = .systemRed
-            problemLabel.stringValue = Self.message(of: error)
+            problemLabel.stringValue = SettingsModel.message(error)
         }
-    }
-
-    /// The user-facing message of a core error (never content).
-    private static func message(of error: Error) -> String {
-        (error as? LocalizedError)?.errorDescription ?? String(describing: error)
     }
 
     func controlTextDidChange(_ notification: Notification) {
@@ -489,11 +513,8 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
             return item
         }
         guard model.items.indices.contains(row) else { return nil }
-        let item = NSPasteboardItem()
         let entries = PasteboardWriter.items(for: model.payload(of: model.items[row]), plainText: false).first ?? []
-        for entry in entries {
-            if let data = entry.data { item.setData(data, forType: NSPasteboard.PasteboardType(entry.type)) }
-        }
+        let item = NSPasteboardItem(entries: entries)
         if model.pinnedRows?.contains(row) == true { item.setString(String(row), forType: Self.pinnedRowType) }
         return item.types.isEmpty ? nil : item
     }
@@ -535,7 +556,13 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
             return cell
         }
         guard model.items.indices.contains(row) else { return nil }
-        if row >= model.items.count - 20 { DispatchQueue.main.async { [weak self] in self?.model.loadMore() } }
+        if row >= model.items.count - Self.loadMoreMargin, !loadMoreQueued {
+            loadMoreQueued = true
+            DispatchQueue.main.async { [weak self] in
+                self?.model.loadMore()
+                self?.loadMoreQueued = false
+            }
+        }
         let cell = (tableView.makeView(withIdentifier: HistoryCell.identifier, owner: self) as? HistoryCell) ?? HistoryCell()
         let item = model.items[row]
         let thumbnail = item.kind == .image && !Self.thumbnailsOff
@@ -592,14 +619,15 @@ final class HistoryCell: NSTableCellView {
             iconHeight.constant = imageHeight
             iconWidth.constant = min(imageHeight * 3, imageHeight * CGFloat(thumbnail.width) / CGFloat(max(1, thumbnail.height)))
         } else {
-            icon.image = NSImage(systemSymbolName: RowPresentation.symbol(item.kind), accessibilityDescription: nil)
+            icon.image = NSImage(systemSymbolName: RowPresentation.symbol(item.kind),
+                                 accessibilityDescription: RowPresentation.kindName(item.kind))
             icon.contentTintColor = .secondaryLabelColor
             iconHeight.constant = 16
             iconWidth.constant = 16
         }
         title.attributedStringValue = RowPresentation.title(for: item, showSpecialChars: settings?.showSpecialChars ?? false,
                                                            fontSize: fontSize,
-                                                           maxLength: Int(settings?.titleLength ?? 300))
+                                                           maxLength: Int(settings?.titleLength ?? UInt32(RowPresentation.defaultTitleLength)))
         let pinned = item.pinned ? "📌 " : ""
         let locked = item.sensitiveUntilMs != nil ? "🔒 " : ""
         hint.stringValue = locked + pinned + RowPresentation.hint(for: item, index: index)

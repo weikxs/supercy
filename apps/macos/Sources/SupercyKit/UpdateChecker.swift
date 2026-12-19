@@ -99,6 +99,9 @@ public final class URLSessionReleaseFetcher: ReleaseFetching {
 
     public init() {}
 
+    /// A session lives until invalidated; the request under way still finishes.
+    deinit { session.finishTasksAndInvalidate() }
+
     public func fetch(_ request: URLRequest, completion: @escaping ((data: Data, status: Int)?) -> Void) {
         session.dataTask(with: request) { data, response, _ in
             guard let data, let status = (response as? HTTPURLResponse)?.statusCode else {

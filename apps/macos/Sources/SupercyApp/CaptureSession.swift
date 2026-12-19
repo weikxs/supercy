@@ -1,10 +1,7 @@
 import AppKit
 
 /// A borderless window over a whole display, above everything else, for the overlay.
-final class OverlayWindow: NSWindow {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
-}
+typealias OverlayWindow = KeyableWindow
 
 /// A finished selection: which display, which region (display space), and the window when a
 /// click chose a whole window.
@@ -30,7 +27,7 @@ final class CaptureSession: SelectionViewDelegate {
     }
 
     /// Opens the overlays; `preset` (display and region) selects the last region again.
-    init(shots: [DisplayShot], preset: (displayID: CGDirectDisplayID, rect: CGRect)?, returnAction: CaptureAction = .copy) {
+    init(shots: [DisplayShot], preset: (displayID: CGDirectDisplayID, rect: CGRect)?, returnAction: CaptureAction) {
         for shot in shots {
             let rect = preset.flatMap { $0.displayID == shot.displayID ? $0.rect : nil }
             let view = SelectionView(shot: shot, preset: rect, returnAction: returnAction)

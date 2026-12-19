@@ -85,7 +85,7 @@ public final class ClipboardController {
             watcher.resync()
         }
         let thumbnail = ThumbnailCache.decode(png, maxPixels: SnapshotReader.thumbnailPixels)
-            .flatMap(SnapshotReader.pngData)
+            .flatMap(CaptureImage.png)
         let image = CapturedImage(format: .png, bytes: png, width: UInt32(clamping: width), height: UInt32(clamping: height),
                                   thumbnail: thumbnail, origin: origin)
         guard let result = try? engine.ingestImage(image: image, nowMs: clock.nowMs()) else { return }

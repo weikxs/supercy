@@ -40,9 +40,10 @@ public struct SnapshotReader {
         let types = Set(item.map(\.type))
         if types.contains(PasteboardType.tiff), !types.contains(PasteboardType.png),
            let tiff = item.first(where: { $0.type == PasteboardType.tiff })?.data,
+           tiff.count <= Self.maxEntryBytes,
            let png = Self.pngData(fromTIFF: tiff) {
             entries.removeAll { $0.typeId == PasteboardType.tiff }
-            entries.append(ClipEntry(typeId: PasteboardType.png, data: png, size: UInt64(png.count)))
+            entries.append(clipEntry(PasteboardEntry(type: PasteboardType.png, data: png)))
         }
         return entries
     }
@@ -62,14 +63,7 @@ public struct SnapshotReader {
         guard let image = entries.first(where: { imageTypes.contains($0.typeId) })?.data,
               let small = ThumbnailCache.decode(image, maxPixels: thumbnailPixels)
         else { return nil }
-        return pngData(small)
-    }
-
-    static func pngData(_ image: CGImage) -> Data? {
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, nil)
-        return CGImageDestinationFinalize(destination) ? data as Data : nil
+        return CaptureImage.png(small)
     }
 
     static func pngData(fromTIFF tiff: Data) -> Data? {

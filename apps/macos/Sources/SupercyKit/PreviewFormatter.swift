@@ -2,32 +2,49 @@ import Foundation
 
 /// Turns item previews into what the list shows.
 public enum PreviewFormatter {
-    /// Longest title shown in a row.
-    public static let titleLength = 120
-
-    /// The row title: the preview on one line, with special characters shown when asked.
+    /// The row title: the preview on one line, with special characters shown when asked. It
+    /// is as long as the preview (rows cut it to the user's length), and every character keeps
+    /// its UTF-16 length so the core's highlight ranges still fit.
     public static func title(_ preview: String, showSpecialChars: Bool) -> String {
         let safe = displayable(preview)
-        let text = showSpecialChars ? visible(safe) : safe
-            .replacingOccurrences(of: "\r\n", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "\t", with: " ")
+        if showSpecialChars { return visible(safe) }
+        let text = oneLine(safe)
         // Only trailing space is trimmed: trimming the start would shift the highlight ranges.
-        let trimmed = showSpecialChars ? text : String(text.reversed().drop(while: \.isWhitespace).reversed())
-        return trimmed.count > titleLength ? String(trimmed.prefix(titleLength)) + "…" : trimmed
+        return String(text.reversed().drop(while: \.isWhitespace).reversed())
     }
 
-    /// Spaces, tabs and line breaks as visible symbols (one character each, so highlight ranges
-    /// stay valid).
-    public static func visible(_ text: String) -> String {
-        String(text.map { char -> Character in
+    /// A CRLF is two UTF-16 units: it becomes a zero-width space and the symbol or space.
+    private static let crlfFiller = "\u{200B}"
+
+    /// Line breaks and tabs as spaces.
+    static func oneLine(_ text: String) -> String {
+        var result = ""
+        result.reserveCapacity(text.utf8.count)
+        for char in text {
             switch char {
-            case " ": return "·"
-            case "\t": return "⇥"
-            case "\n", "\r\n": return "↩"
-            default: return char
+            case "\r\n": result += crlfFiller + " "
+            case "\n", "\t", "\r": result.append(" ")
+            default: result.append(char)
             }
-        })
+        }
+        return result
+    }
+
+    /// Spaces, tabs and line breaks as visible symbols, keeping each character's UTF-16 length
+    /// so highlight ranges stay valid.
+    public static func visible(_ text: String) -> String {
+        var result = ""
+        result.reserveCapacity(text.utf8.count)
+        for char in text {
+            switch char {
+            case " ": result.append("·")
+            case "\t": result.append("⇥")
+            case "\n", "\r": result.append("↩")
+            case "\r\n": result += crlfFiller + "↩"
+            default: result.append(char)
+            }
+        }
+        return result
     }
 
     /// Shown in place of characters that must not be rendered.

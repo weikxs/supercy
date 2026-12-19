@@ -4,7 +4,7 @@ import SwiftUI
 /// Wires everything together according to the launch mode (see `LaunchMode`): the isolated mode
 /// never touches the user's clipboard, keychain or shortcuts; the trial reads the real clipboard
 /// but keeps everything under /tmp and never uses the keychain or login items.
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: ClipboardController?
     private var statusItem: StatusItemController?
     private var panel: HistoryPanelController?
@@ -26,6 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var settingsUI: SettingsUIApp?
     private var launchMode: LaunchMode = .normal
     private static let reliefDelay: TimeInterval = 1
+    /// Pins are kept a moment after the last change, so closing several encodes them once.
+    private var pinsSaveTimer: Timer?
+    private static let pinsSaveDelay: TimeInterval = 2
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if CommandLine.arguments.contains("--settings-ui") {
@@ -94,11 +97,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if mode.allowsScreenCapture { setUpCapture(controller: controller, panel: panel, statusItem: statusItem) }
         if mode.registersGlobalShortcut {
             let hotKey = HotKey { [weak self] in self?.panel?.toggle(near: self?.statusItem?.button) }
-            if let shortcut = Shortcut(text: settings.historyShortcut) { hotKey.register(shortcut) }
+            register(hotKey, settings.historyShortcut)
             self.hotKey = hotKey
             if capture != nil {
                 let captureHotKey = HotKey { [weak self] in self?.capture?.start() }
-                if let shortcut = Shortcut(text: settings.captureShortcut) { captureHotKey.register(shortcut) }
+                register(captureHotKey, settings.captureShortcut)
                 self.captureHotKey = captureHotKey
             }
         }
@@ -129,8 +132,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         pins.onSave = { [weak output] image in output?.save(image) }
         pins.onCopyText = { [weak output] image in output?.copyText(in: image) }
         pins.onClosed = { Self.releaseFreedMemory() }
-        pins.onChanged = { [weak self] in self?.savePins() }
-        if let saved = try? controller.engine.savedPins() { pins.restore(saved) }
+        pins.onChanged = { [weak self] in self?.scheduleSavePins() }
+        do {
+            if let saved = try controller.engine.savedPins() { pins.restore(saved) }
+        } catch {
+            NSLog("Supercy: the saved pins could not be read: %@", SettingsModel.message(error))
+        }
         let editors = AnnotationEditors(output: output, pins: pins)
         editors.onClosed = { Self.releaseFreedMemory() }
         output.onEdit = { [weak editors] image, scale in editors?.open(image, scale: scale) }
@@ -171,18 +178,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    private func scheduleSavePins() {
+        pinsSaveTimer?.invalidate()
+        pinsSaveTimer = Timer.scheduledTimer(withTimeInterval: Self.pinsSaveDelay, repeats: false) { [weak self] _ in
+            self?.pinsSaveTimer = nil
+            self?.savePins()
+        }
+        pinsSaveTimer?.tolerance = 1
+    }
+
     /// Keeps the open pins for the next start, when the setting asks for it (FR-13.10).
     private func savePins() {
+        pinsSaveTimer?.invalidate()
+        pinsSaveTimer = nil
         guard let controller, (try? controller.engine.settings().restorePins) == true else { return }
-        try? controller.engine.savePins(pins: capture?.pins.archive())
+        do {
+            try controller.engine.savePins(pins: capture?.pins.archive())
+        } catch {
+            NSLog("Supercy: the pins could not be kept: %@", SettingsModel.message(error))
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         savePins()
         settingsProcess?.close()
         controller?.stop()
-        if let controller, (try? controller.engine.settings().clearOnQuit) == true {
-            _ = try? controller.engine.clear(keepPinned: true)
+        guard let controller, (try? controller.engine.settings().clearOnQuit) == true else { return }
+        do {
+            _ = try controller.engine.clear(keepPinned: true)
+        } catch {
+            NSLog("Supercy: clearing the history on quit failed: %@", SettingsModel.message(error))
         }
     }
 
@@ -222,7 +247,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.title = L10n.text(.settings).replacingOccurrences(of: "…", with: "")
         window.contentView = NSHostingView(rootView: SettingsView(model: model))
         window.isReleasedWhenClosed = false
-        window.delegate = self
         settingsWindow = window
         if offscreen {
             window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
@@ -232,14 +256,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
         }
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        guard !baseline, let window = notification.object as? NSWindow, window === settingsWindow else { return }
-        window.contentView = nil
-        window.delegate = nil
-        settingsWindow = nil
-        DispatchQueue.main.async { Self.releaseFreedMemory() }
     }
 
     /// After copies stop for a moment, hands freed memory back (no timer runs otherwise).
@@ -264,9 +280,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         L10n.language = UILanguage.resolve(settings.language)
         controller?.applyPollInterval(settings.pollIntervalMs)
         statusItem?.apply(settings)
-        if let shortcut = Shortcut(text: settings.historyShortcut) { hotKey?.register(shortcut) }
-        if let shortcut = Shortcut(text: settings.captureShortcut) { captureHotKey?.register(shortcut) }
+        if let hotKey { register(hotKey, settings.historyShortcut) }
+        if let captureHotKey { register(captureHotKey, settings.captureShortcut) }
         statusItem?.captureShortcut = Shortcut(text: settings.captureShortcut)
+    }
+
+    /// Registers a global shortcut; says so when another app already has it.
+    private func register(_ hotKey: HotKey, _ text: String) {
+        guard let shortcut = Shortcut(text: text), !hotKey.register(shortcut) else { return }
+        NSLog("Supercy: the shortcut %@ could not be registered", shortcut.text)
+        Alerts.inform(.shortcutUnavailable, detail: shortcut.text)
     }
 
     private func explainAccessibility() {
