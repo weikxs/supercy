@@ -20,11 +20,15 @@ public enum KeyCommand: Equatable {
     case edit
     /// ⌘O: open the selected link in the browser.
     case openLink
+    /// ⇧↑ / ⇧↓: grow or shrink the selection.
+    case extendUp, extendDown
+    /// ⌘M pastes the selected rows merged into one text; ⌥⌘M copies it.
+    case merge(copyOnly: Bool)
 
     private enum Code {
         static let returnKey: UInt16 = 36, enter: UInt16 = 76, escape: UInt16 = 53
         static let up: UInt16 = 126, down: UInt16 = 125, delete: UInt16 = 51
-        static let p: UInt16 = 35, comma: UInt16 = 43, t: UInt16 = 17, c: UInt16 = 8, e: UInt16 = 14, o: UInt16 = 31
+        static let p: UInt16 = 35, comma: UInt16 = 43, t: UInt16 = 17, c: UInt16 = 8, e: UInt16 = 14, o: UInt16 = 31, m: UInt16 = 46
         static let digits: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
     }
 
@@ -32,6 +36,10 @@ public enum KeyCommand: Equatable {
     public static func from(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> KeyCommand? {
         let flags = modifiers.intersection([.command, .option, .shift, .control])
         switch keyCode {
+        case Code.up where flags == .shift: return .extendUp
+        case Code.down where flags == .shift: return .extendDown
+        case Code.m where flags == .command: return .merge(copyOnly: false)
+        case Code.m where flags == [.option, .command]: return .merge(copyOnly: true)
         case Code.up where flags == [.option, .command]: return .movePinUp
         case Code.down where flags == [.option, .command]: return .movePinDown
         case Code.up: return .moveUp
@@ -103,6 +111,10 @@ extension HistoryViewModel {
             return editSelected()
         case .openLink:
             return openSelectedLink()
+        case .extendUp: extendSelection(by: -1)
+        case .extendDown: extendSelection(by: 1)
+        case let .merge(copyOnly):
+            return mergeSelected(copyOnly: copyOnly)
         }
         return true
     }

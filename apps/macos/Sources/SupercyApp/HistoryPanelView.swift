@@ -42,6 +42,9 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         build(isPaused: isPaused)
         model.$items.sink { [weak self] _ in self?.reload() }.store(in: &subscriptions)
         model.$selectedIndex.sink { [weak self] index in self?.select(index) }.store(in: &subscriptions)
+        model.$selectionAnchor.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.select(self?.model.selectedIndex ?? 0) }
+        }.store(in: &subscriptions)
         model.$queryProblem.sink { [weak self] problem in
             self?.problemLabel.stringValue = problem == nil ? "" : L10n.text(.invalidRegex)
         }.store(in: &subscriptions)
@@ -76,6 +79,7 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
         table.addTableColumn(column)
         table.headerView = nil
+        table.allowsMultipleSelection = true
         table.dataSource = self
         table.delegate = self
         table.target = self
@@ -151,7 +155,7 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
             showPreview(nil)
             return
         }
-        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        table.selectRowIndexes(IndexSet(integersIn: model.selectedRows), byExtendingSelection: false)
         table.scrollRowToVisible(index)
         showPreview(model.items[index])
     }
@@ -294,7 +298,8 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         let row = table.selectedRow
-        if row >= 0, row != model.selectedIndex { model.selectedIndex = row }
+        // Clicks select one row; ranges come from ⇧↑/⇧↓ (the model's selection).
+        if row >= 0, row != model.selectedIndex, table.selectedRowIndexes.count == 1 { model.selectedIndex = row }
     }
 
     private var imageHeight: CGFloat { CGFloat(settings?.imagePreviewHeight ?? 40) }

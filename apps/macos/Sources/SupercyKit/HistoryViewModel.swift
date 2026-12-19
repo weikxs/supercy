@@ -8,6 +8,8 @@ public final class HistoryViewModel: ObservableObject {
     @Published public var query = "" { didSet { refresh() } }
     @Published public private(set) var items: [ItemSummary] = []
     @Published public var selectedIndex = 0
+    /// Where a ⇧↑/⇧↓ selection started; the rows from it to `selectedIndex` are selected.
+    @Published public private(set) var selectionAnchor: Int?
     /// Why the query is not a valid regular expression (regex mode), if it is not.
     @Published public private(set) var queryProblem: String?
 
@@ -69,6 +71,40 @@ public final class HistoryViewModel: ObservableObject {
             items = (try? engine.search(query: trimmed, mode: mode, kind: nil, limit: Self.pageSize)) ?? []
         }
         selectedIndex = items.isEmpty ? 0 : min(selectedIndex, items.count - 1)
+        selectionAnchor = nil
+    }
+
+    /// The selected rows: one, or the range made with ⇧↑/⇧↓.
+    public var selectedRows: ClosedRange<Int> {
+        guard let anchor = selectionAnchor, items.indices.contains(anchor) else { return selectedIndex...selectedIndex }
+        return min(anchor, selectedIndex)...max(anchor, selectedIndex)
+    }
+
+    /// ⇧↑/⇧↓: grows or shrinks the selection by one row.
+    public func extendSelection(by offset: Int) {
+        guard !items.isEmpty else { return }
+        let anchor = selectionAnchor ?? selectedIndex
+        if selectedIndex + offset >= items.count - 1 { loadMore() }
+        selectedIndex = max(0, min(items.count - 1, selectedIndex + offset))
+        selectionAnchor = anchor
+    }
+
+    /// The texts of the selected rows joined with new lines, in list order (FR-9.7); images are
+    /// left out. `nil` when fewer than two rows have text.
+    public var mergedSelection: String? {
+        let texts = selectedRows.compactMap { row -> String? in
+            guard items[row].kind != .image else { return nil }
+            return PasteboardWriter.plainTextOf(payload(of: items[row]))
+        }
+        return texts.count >= 2 ? texts.joined(separator: "\n") : nil
+    }
+
+    /// Pastes (or copies) the selected rows merged into one text; false when there is nothing to merge.
+    @discardableResult
+    public func mergeSelected(copyOnly: Bool) -> Bool {
+        guard let text = mergedSelection else { return false }
+        useEditedText(text, keepAsNewItem: false, copyOnly: copyOnly)
+        return true
     }
 
     /// Fetches the next page of the plain list (called when scrolling near the end).
@@ -80,6 +116,7 @@ public final class HistoryViewModel: ObservableObject {
     }
 
     public func moveSelection(by offset: Int) {
+        selectionAnchor = nil
         guard !items.isEmpty else { return }
         if selectedIndex + offset >= items.count - 1 { loadMore() }
         selectedIndex = max(0, min(items.count - 1, selectedIndex + offset))
