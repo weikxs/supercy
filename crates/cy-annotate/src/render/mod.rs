@@ -105,9 +105,13 @@ pub fn render_region(
             draw(&mut canvas, shape, origin, metrics);
         }
     }
-    let pixmap = canvas
-        .clone_rect(int_rect(&wanted.offset(-work.x, -work.y))?)
-        .ok_or(AnnotateError::InvalidRegion)?;
+    let pixmap = if wanted == work {
+        canvas
+    } else {
+        canvas
+            .clone_rect(int_rect(&wanted.offset(-work.x, -work.y))?)
+            .ok_or(AnnotateError::InvalidRegion)?
+    };
     Ok(Rendered {
         x: to_pixel(wanted.x),
         y: to_pixel(wanted.y),

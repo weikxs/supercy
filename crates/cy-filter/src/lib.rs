@@ -14,8 +14,9 @@ use std::collections::BTreeSet;
 
 use cy_model::{ClipboardSnapshot, Representation, Sensitivity, SourceApp};
 
-pub use markers::{Marker, find_marker};
-pub use patterns::{MAX_PATTERN_LEN, MAX_PATTERNS, PatternError, PatternSet, validate_pattern};
+pub use capture::MAX_FILES;
+use markers::{Marker, find_marker};
+pub use patterns::{PatternError, PatternSet, validate_pattern};
 pub use sensitive::detect_sensitive;
 
 /// Default text limit: 1 MiB; longer text is cut.

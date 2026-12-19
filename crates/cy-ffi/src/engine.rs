@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use cy_engine::Engine;
 use cy_model::ItemId;
 
+use crate::convert::{to_u32, to_usize};
 use crate::keystore::ShellKeystore;
 use crate::{
     ClipboardSnapshot, IngestResult, ItemKind, ItemSummary, Keystore, PasteRepresentation,
@@ -35,10 +36,6 @@ pub(crate) fn parse_id(id: &str) -> Result<ItemId, SupercyError> {
     ItemId::from_hex(id).map_err(|e| SupercyError::InvalidId {
         message: e.to_string(),
     })
-}
-
-fn to_count(value: u32) -> usize {
-    usize::try_from(value).unwrap_or(usize::MAX)
 }
 
 impl SupercyEngine {
@@ -94,7 +91,7 @@ impl SupercyEngine {
     ) -> Result<Vec<ItemSummary>, SupercyError> {
         let engine = self.engine()?;
         Ok(engine
-            .list(kind.map(Into::into), to_count(offset), to_count(limit))
+            .list(kind.map(Into::into), to_usize(offset), to_usize(limit))
             .into_iter()
             .map(Into::into)
             .collect())
@@ -113,7 +110,7 @@ impl SupercyEngine {
         limit: u32,
     ) -> Result<Vec<ItemSummary>, SupercyError> {
         let engine = self.engine()?;
-        let found = engine.search(&query, mode.into(), kind.map(Into::into), to_count(limit));
+        let found = engine.search(&query, mode.into(), kind.map(Into::into), to_usize(limit));
         Ok(found.into_iter().map(Into::into).collect())
     }
 
@@ -275,8 +272,9 @@ impl SupercyEngine {
     ///
     /// `InvalidId`, `NotFound`, `InvalidPinKey` (not pinned) or `Internal`.
     pub fn move_pin(&self, id: String, to_index: u32, now_ms: u64) -> Result<(), SupercyError> {
-        let to = usize::try_from(to_index).unwrap_or(usize::MAX);
-        Ok(self.engine()?.move_pin(parse_id(&id)?, to, now_ms)?)
+        Ok(self
+            .engine()?
+            .move_pin(parse_id(&id)?, to_usize(to_index), now_ms)?)
     }
 
     /// Writes the pinned items to the file at `path` (JSON, not encrypted, readable by this
@@ -287,7 +285,7 @@ impl SupercyEngine {
     /// `PinsFile` when the file cannot be written; `Internal`.
     pub fn export_pins(&self, path: String) -> Result<u32, SupercyError> {
         let count = self.engine()?.export_pins(Path::new(&path))?;
-        Ok(u32::try_from(count).unwrap_or(u32::MAX))
+        Ok(to_u32(count))
     }
 
     /// Pins the items of the pins file at `path`, after the pinned items already here.

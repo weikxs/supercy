@@ -12,12 +12,12 @@ use cy_engine::{
     ANNOTATION_SOURCE_ID, DropReason, Engine, ImageOrigin, IngestOutcome, MAX_SCREENSHOT_BYTES,
     OwnImage, SCREENSHOT_SOURCE_ID, Settings,
 };
-use cy_model::{ImageFormat, ItemId, RepKind, Representation};
+use cy_model::{ImageFormat, ItemId, PNG_SIGNATURE, RepKind, Representation};
 use cy_platform::MemoryKeyStore;
 
 const T0: u64 = 1_700_000_000_000;
 const MIB: usize = 1024 * 1024;
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+const MIB_U32: u32 = 1024 * 1024;
 
 /// PNG-signed demo bytes of `size` (the engine checks the signature, not the whole image).
 fn png_like(size: usize, fill: u8) -> Vec<u8> {
@@ -134,6 +134,7 @@ fn screenshots_count_toward_the_image_total() {
     let mut engine = open(&dir, &keys);
     engine
         .update_settings(Settings {
+            max_image_bytes: MIB_U32,
             max_image_total_bytes: 2 * MIB as u64,
             ..Settings::default()
         })
@@ -153,6 +154,33 @@ fn screenshots_count_toward_the_image_total() {
     };
     let ids: Vec<ItemId> = engine.list(None, 0, 10).iter().map(|s| s.id).collect();
     assert_eq!(ids, [third, second]);
+}
+
+#[test]
+fn a_screenshot_larger_than_the_image_total_is_dropped_not_reported_stored() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = MemoryKeyStore::new();
+    let mut engine = open(&dir, &keys);
+    engine
+        .update_settings(Settings {
+            max_image_bytes: MIB_U32,
+            max_image_total_bytes: MIB as u64,
+            ..Settings::default()
+        })
+        .unwrap();
+
+    let outcome = engine
+        .ingest_image(screenshot(png_like(3 * MIB, 4)), T0)
+        .unwrap()
+        .outcome;
+
+    assert_eq!(
+        outcome,
+        IngestOutcome::Dropped {
+            reason: DropReason::TooLarge
+        }
+    );
+    assert!(engine.is_empty());
 }
 
 #[test]

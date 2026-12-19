@@ -1,55 +1,19 @@
-//! The engine: one open history with its search index and in-memory summaries.
+//! The engine: one open history with its search index and in-memory summaries. Taking in
+//! snapshots is in `ingest`, reading the history in `query`.
 
 use std::collections::HashMap;
 use std::path::Path;
 
-use cy_filter::{Capture, DropReason, FilterDecision, FilterPolicy, decide};
-use cy_model::{
-    ClipboardSnapshot, DeviceTag, Fingerprint, Hlc, HlcClock, Item, ItemId, RepKind, Representation,
-};
+use cy_filter::FilterPolicy;
+use cy_model::{DeviceTag, Hlc, HlcClock, Item, ItemId};
 use cy_platform::KeyStore;
-use cy_search::{IndexDoc, MatchMode, Query, SearchIndex, highlight};
+use cy_search::{IndexDoc, SearchIndex};
 use cy_store::Store;
 
-use crate::pause::{Gate, PauseState};
-use crate::persist::{SETTINGS_KEY, load_or_create_device, load_settings};
+use crate::pause::PauseState;
+use crate::persist::{load_or_create_device, load_settings, save_settings};
 use crate::snippets::SnippetBook;
 use crate::{EngineError, ItemSummary, Settings};
-
-/// What happened to a snapshot.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum IngestOutcome {
-    /// A new item was stored; `evicted` items were removed by the limits.
-    Stored {
-        /// The new item.
-        id: ItemId,
-        /// Items removed to stay within the limits.
-        evicted: Vec<ItemId>,
-    },
-    /// The content was already in the history; that item moved to the top.
-    Updated {
-        /// The existing item.
-        id: ItemId,
-    },
-    /// Nothing was kept.
-    Dropped {
-        /// Why.
-        reason: DropReason,
-    },
-    /// Recording is paused; nothing was read.
-    Paused,
-    /// This copy was skipped on request ("ignore the next copy").
-    Skipped,
-}
-
-/// The result of [`Engine::ingest`].
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct IngestReport {
-    /// What happened.
-    pub outcome: IngestOutcome,
-    /// When the shell should call [`Engine::tick`] next, if ever.
-    pub next_tick_ms: Option<u64>,
-}
 
 /// One open history. Methods that change it take `&mut self`; wrap it in a mutex to share it.
 pub struct Engine {
@@ -58,12 +22,15 @@ pub struct Engine {
     pub(crate) summaries: HashMap<ItemId, ItemSummary>,
     clock: HlcClock,
     settings: Settings,
-    policy: FilterPolicy,
+    pub(crate) policy: FilterPolicy,
     pub(crate) pause: PauseState,
     unreadable: usize,
     pub(crate) snippets: SnippetBook,
     /// The snippets record could not be read: it is left untouched and changes are refused.
     pub(crate) snippets_damaged: bool,
+    /// The settings record could not be read: the defaults apply, the record is left untouched
+    /// and changes are refused.
+    settings_damaged: bool,
 }
 
 impl std::fmt::Debug for Engine {
@@ -83,7 +50,7 @@ impl Engine {
     pub fn open(dir: &Path, keystore: &dyn KeyStore, now_ms: u64) -> Result<Self, EngineError> {
         let mut store = Store::open(dir, keystore)?;
         let device = load_or_create_device(&mut store)?;
-        let settings = load_settings(&store)?;
+        let loaded_settings = load_settings(&store)?;
         store.expire(now_ms)?;
         let loaded = Loaded::from_store(&store)?;
         let snippets = SnippetBook::load(&store)?;
@@ -95,11 +62,12 @@ impl Engine {
             summaries: loaded.summaries,
             store,
             clock,
-            policy: settings.filter_policy(),
-            settings,
+            policy: loaded_settings.policy,
+            settings: loaded_settings.settings,
             pause: PauseState::default(),
             unreadable: loaded.unreadable,
             snippets_damaged: snippets.is_none(),
+            settings_damaged: loaded_settings.damaged,
             snippets: snippets.unwrap_or_default(),
         })
     }
@@ -134,148 +102,6 @@ impl Engine {
         self.unreadable
     }
 
-    /// Filters `snapshot` and stores what is kept: a new item, or the existing item with the
-    /// same content moved to the top.
-    ///
-    /// # Errors
-    ///
-    /// Storage failures; the history is unchanged then.
-    pub fn ingest(&mut self, snapshot: &ClipboardSnapshot) -> Result<IngestReport, EngineError> {
-        let now_ms = snapshot.captured_at_ms;
-        let (pause, gate) = self.pause.gate(now_ms);
-        self.pause = pause;
-        let outcome = match gate {
-            Gate::Paused => IngestOutcome::Paused,
-            Gate::Skipped => IngestOutcome::Skipped,
-            Gate::Record => match decide(snapshot, &self.policy) {
-                FilterDecision::Drop(reason) => IngestOutcome::Dropped { reason },
-                FilterDecision::Keep(capture) => self.keep(capture, now_ms)?,
-            },
-        };
-        self.keep_thumbnail(snapshot, &outcome)?;
-        Ok(IngestReport {
-            outcome,
-            next_tick_ms: self.next_tick(),
-        })
-    }
-
-    pub(crate) fn keep(
-        &mut self,
-        capture: Capture,
-        now_ms: u64,
-    ) -> Result<IngestOutcome, EngineError> {
-        let fingerprint = Fingerprint::of(self.store.fingerprint_key(), &capture.reps)
-            .ok_or(EngineError::Internal)?;
-        let at = self.stamp(now_ms);
-        let existing = match self.store.find_by_fingerprint(&fingerprint)? {
-            Some(id) => self.readable_or_remove(id)?,
-            None => None,
-        };
-        let (item, is_new) = match existing {
-            Some(old) => (refreshed(&old, capture, at), false),
-            None => (self.new_item(capture, fingerprint, at, now_ms)?, true),
-        };
-        let evicted = self.store.save(&item, &self.settings.limits())?;
-        self.remember(&item);
-        self.forget(&evicted);
-        Ok(if is_new {
-            IngestOutcome::Stored {
-                id: item.id,
-                evicted,
-            }
-        } else {
-            IngestOutcome::Updated { id: item.id }
-        })
-    }
-
-    /// The stored item `id`, or `None` after removing a row that can no longer be read (its
-    /// content is lost either way; a fresh copy replaces it).
-    fn readable_or_remove(&mut self, id: ItemId) -> Result<Option<Item>, EngineError> {
-        match self.store.get(id) {
-            Ok(item) => Ok(item),
-            Err(cy_store::StoreError::Unseal) => {
-                self.store.delete(id)?;
-                self.forget(&[id]);
-                Ok(None)
-            }
-            Err(error) => Err(error.into()),
-        }
-    }
-
-    fn new_item(
-        &self,
-        capture: Capture,
-        fingerprint: Fingerprint,
-        at: Hlc,
-        now_ms: u64,
-    ) -> Result<Item, EngineError> {
-        Ok(Item {
-            id: ItemId::random().map_err(|_| EngineError::Random)?,
-            fingerprint,
-            reps: capture.reps,
-            source: capture.source,
-            origin: self.device(),
-            first_copied_ms: now_ms,
-            last_used: at,
-            pinned: false,
-            pinned_at: None,
-            sensitivity: capture.sensitivity,
-            truncated: capture.truncated,
-            copy_count: 1,
-            pin_key: None,
-        })
-    }
-
-    /// Items in the list order of the settings (sort and pinned position), optionally of one
-    /// kind.
-    #[must_use]
-    pub fn list(&self, kind: Option<RepKind>, offset: usize, limit: usize) -> Vec<ItemSummary> {
-        self.summaries_of(
-            self.index
-                .list(kind, self.settings.list_order(), offset, limit),
-        )
-    }
-
-    /// The best `limit` matches for `query`; an empty query lists the history.
-    #[must_use]
-    pub fn search(
-        &self,
-        query: &str,
-        mode: MatchMode,
-        kind: Option<RepKind>,
-        limit: usize,
-    ) -> Vec<ItemSummary> {
-        let query = Query::parse(query, mode);
-        let hits = self
-            .index
-            .search(&query, kind, self.settings.list_order(), limit);
-        self.summaries_of(hits.into_iter().map(|hit| hit.id).collect())
-            .into_iter()
-            .map(|summary| ItemSummary {
-                matches: highlight(&summary.preview, &query),
-                ..summary
-            })
-            .collect()
-    }
-
-    /// Why `query` is not a valid regular expression in `mode`, if it is not (for the search
-    /// field); `None` in the other modes.
-    #[must_use]
-    pub fn query_error(query: &str, mode: MatchMode) -> Option<String> {
-        (mode == MatchMode::Regex)
-            .then(|| Query::parse(query, mode).regex_error().map(str::to_owned))
-            .flatten()
-    }
-
-    /// The full content of `id`, for pasting.
-    ///
-    /// # Errors
-    ///
-    /// [`EngineError::NotFound`] for an unknown id; storage failures.
-    pub fn payload(&self, id: ItemId) -> Result<Vec<Representation>, EngineError> {
-        Ok(self.store.get(id)?.ok_or(EngineError::NotFound)?.reps)
-    }
-
     /// Pins or unpins `id`.
     ///
     /// # Errors
@@ -306,12 +132,10 @@ impl Engine {
     pub(crate) fn update(
         &mut self,
         id: ItemId,
-        change: impl FnOnce(&Item) -> Item,
+        change: impl FnOnce(Item) -> Item,
     ) -> Result<(), EngineError> {
-        let item = change(&self.store.get(id)?.ok_or(EngineError::NotFound)?);
-        let evicted = self.store.save(&item, &self.settings.limits())?;
-        self.remember(&item);
-        self.forget(&evicted);
+        let item = change(self.store.get(id)?.ok_or(EngineError::NotFound)?);
+        self.persist(&item)?;
         Ok(())
     }
 
@@ -375,19 +199,17 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// [`EngineError::Setting`] for a value out of range (nothing changes); storage failures.
+    /// [`EngineError::Setting`] for a value out of range (nothing changes); storage failures,
+    /// among them `Corrupt` when the stored settings record is damaged (it is kept as it is).
     pub fn update_settings(&mut self, settings: Settings) -> Result<&Settings, EngineError> {
-        settings.validate()?;
-        let mut encoded = Vec::new();
-        ciborium::into_writer(&settings, &mut encoded)
-            .map_err(|_| cy_store::StoreError::Corrupt)?;
-        self.store.write_meta(SETTINGS_KEY, &encoded)?;
+        let policy = settings.validated_policy()?;
+        save_settings(&mut self.store, &settings, self.settings_damaged)?;
         let removed = self.store.apply_limits(&settings.limits())?;
         self.forget(&removed);
         if self.settings.restore_pins && !settings.restore_pins {
             self.forget_saved_pins()?;
         }
-        self.policy = settings.filter_policy();
+        self.policy = policy;
         self.settings = settings;
         Ok(&self.settings)
     }
@@ -411,6 +233,15 @@ impl Engine {
         stamp
     }
 
+    /// Saves `item`, applies the limits and updates the in-memory state; returns the items the
+    /// limits removed (which may include `item` itself).
+    pub(crate) fn persist(&mut self, item: &Item) -> Result<Vec<ItemId>, EngineError> {
+        let evicted = self.store.save(item, &self.settings.limits())?;
+        self.remember(item);
+        self.forget(&evicted);
+        Ok(evicted)
+    }
+
     pub(crate) fn remember(&mut self, item: &Item) {
         self.index.upsert(&IndexDoc::from_item(item));
         self.summaries.insert(item.id, ItemSummary::of(item));
@@ -421,23 +252,6 @@ impl Engine {
             self.index.remove(*id);
             self.summaries.remove(id);
         }
-    }
-
-    fn summaries_of(&self, ids: Vec<ItemId>) -> Vec<ItemSummary> {
-        ids.into_iter()
-            .filter_map(|id| self.summaries.get(&id).cloned())
-            .collect()
-    }
-}
-
-/// The existing item copied again: new last use, missing forms added, and the source app,
-/// sensitivity and truncation of the latest copy.
-fn refreshed(old: &Item, capture: Capture, at: Hlc) -> Item {
-    Item {
-        source: capture.source,
-        sensitivity: capture.sensitivity,
-        truncated: capture.truncated,
-        ..old.merged_with(&capture.reps, at)
     }
 }
 

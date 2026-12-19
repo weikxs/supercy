@@ -6,7 +6,7 @@
 //! the alternate form, kept only when some character has more than one reading, uses the second
 //! reading of every such character ("银行" is found as "yinhang" as well as "yinxing").
 
-use pinyin::{ToPinyin, ToPinyinMulti};
+use pinyin::{PinyinMulti, ToPinyin, ToPinyinMulti};
 
 /// Pinyin forms of one text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,7 +30,17 @@ pub(crate) fn pinyin_forms(folded: &str, limit: usize) -> Option<PinyinForms> {
     let mut alternate = String::new();
     let mut has_alternate = false;
     for c in folded.chars() {
-        let (first, second) = readings(c);
+        let Some(multi) = c.to_pinyin_multi() else {
+            // Not Chinese: the character itself in both forms, without allocating.
+            let len = c.len_utf8();
+            if primary.len() + len > limit || alternate.len() + len > limit {
+                break;
+            }
+            primary.push(c);
+            alternate.push(c);
+            continue;
+        };
+        let (first, second) = readings(c, multi);
         if primary.len() + first.len() > limit || alternate.len() + second.len() > limit {
             break;
         }
@@ -44,12 +54,8 @@ pub(crate) fn pinyin_forms(folded: &str, limit: usize) -> Option<PinyinForms> {
     })
 }
 
-/// The first and second readings of `c` as capitalized syllables; the character itself when it
-/// is not Chinese.
-fn readings(c: char) -> (String, String) {
-    let Some(multi) = c.to_pinyin_multi() else {
-        return (c.to_string(), c.to_string());
-    };
+/// The first and second readings of the Chinese character `c` as capitalized syllables.
+fn readings(c: char, multi: PinyinMulti) -> (String, String) {
     let mut plain = multi.into_iter().map(|p| capitalize(p.plain()));
     let first = plain.next().unwrap_or_else(|| c.to_string());
     let second = plain.next().unwrap_or_else(|| first.clone());

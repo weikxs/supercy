@@ -1,11 +1,11 @@
 //! Turns clipboard types into representations, applying the per-type switches and size limits.
 
-use cy_model::{ClipEntry, ImageFormat, Representation, SecretBytes, SecretString};
+use cy_model::{ClipEntry, ImageFormat, PNG_SIGNATURE, Representation, SecretBytes, SecretString};
 
 use crate::{DropReason, FilterPolicy};
 
 /// Most file references kept from one copy.
-const MAX_FILES: usize = 1_000;
+pub const MAX_FILES: usize = 1_000;
 
 /// Representations built from one snapshot.
 pub(crate) struct Built {
@@ -273,7 +273,6 @@ fn read_image(
 
 /// Width and height from a PNG header; (0, 0) for other formats or a short header.
 fn image_size(format: ImageFormat, bytes: &[u8]) -> (u32, u32) {
-    const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
     let read_u32 = |at: usize| {
         bytes
             .get(at..at + 4)

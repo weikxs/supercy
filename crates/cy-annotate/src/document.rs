@@ -177,13 +177,30 @@ pub(crate) fn mul_div_255(a: u16, b: u16) -> u8 {
 }
 
 /// One version of an annotation.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Document {
     pub(crate) base: BaseImage,
     pub(crate) shapes: Vec<Arc<Shape>>,
     pub(crate) crop: Option<Rect>,
     pub(crate) next_step_number: u32,
     pub(crate) next_id: u64,
+}
+
+/// Equal content. Versions share unchanged shapes, so a shared shape is equal without comparing
+/// its fields.
+impl PartialEq for Document {
+    fn eq(&self, other: &Self) -> bool {
+        self.next_step_number == other.next_step_number
+            && self.next_id == other.next_id
+            && self.crop == other.crop
+            && self.shapes.len() == other.shapes.len()
+            && self
+                .shapes
+                .iter()
+                .zip(&other.shapes)
+                .all(|(a, b)| Arc::ptr_eq(a, b) || a == b)
+            && self.base == other.base
+    }
 }
 
 impl Document {

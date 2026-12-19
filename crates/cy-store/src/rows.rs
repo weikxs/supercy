@@ -4,7 +4,7 @@ use cy_model::{DeviceTag, Fingerprint, Hlc, Item, ItemId, Sensitivity};
 use rusqlite::{Row, Transaction, params};
 
 use crate::StoreError;
-use crate::codec::{BodyRef, decode, encode};
+use crate::codec::{BodyRef, MAX_BODY_BYTES, decode, encode};
 use crate::crypto::{open, seal};
 use crate::keys::Keys;
 
@@ -28,6 +28,8 @@ fn to_u64(value: i64) -> Result<u64, StoreError> {
 }
 
 /// Inserts `item`, or replaces the row with the same id.
+///
+/// [`StoreError::OutOfRange`] when its encoded body is larger than [`MAX_BODY_BYTES`].
 pub(crate) fn upsert(tx: &Transaction<'_>, keys: &Keys, item: &Item) -> Result<(), StoreError> {
     let (expires_at, sensitive) = match item.sensitivity {
         Sensitivity::Normal => (None, None),
@@ -42,6 +44,10 @@ pub(crate) fn upsert(tx: &Transaction<'_>, keys: &Keys, item: &Item) -> Result<(
         truncated: item.truncated,
         sensitive,
     })?;
+    // A body the decoder would refuse is never written: the item would be unreadable.
+    if body.len() > MAX_BODY_BYTES {
+        return Err(StoreError::OutOfRange);
+    }
     let sealed = seal(&keys.content, &aad(item.id), &body)?;
     tx.execute(
         "INSERT INTO items (id, fingerprint, kind, first_copied, last_used, pinned, pinned_at, expires_at, origin, size,

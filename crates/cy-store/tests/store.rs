@@ -401,7 +401,7 @@ fn saving_the_same_id_updates_in_place_and_fingerprints_are_unique() {
     let first = item(&store, 1, text("demo"));
     store.save(&first, &Limits::default()).unwrap();
 
-    let touched = first.touched(Hlc::new(9_999, 0, DEVICE));
+    let touched = first.clone().touched(Hlc::new(9_999, 0, DEVICE));
     store.save(&touched, &Limits::default()).unwrap();
     let duplicate = item(&store, 2, text("demo"));
 
@@ -665,7 +665,10 @@ fn thumbnails_are_sealed_bounded_and_go_with_their_item() {
         thumb.as_slice()
     );
     store
-        .save(&it.touched(Hlc::new(9_000, 0, DEVICE)), &Limits::default())
+        .save(
+            &it.clone().touched(Hlc::new(9_000, 0, DEVICE)),
+            &Limits::default(),
+        )
         .unwrap();
     assert!(
         store.thumbnail(it.id).unwrap().is_some(),
@@ -731,4 +734,18 @@ fn deleting_evicting_and_expiring_leave_no_ciphertext_in_the_files() {
             "{way} left the ciphertext behind"
         );
     }
+}
+
+#[test]
+fn an_item_too_large_to_read_back_is_refused() {
+    let dir = temp_dir();
+    let keys = MemoryKeyStore::new();
+    let mut store = Store::open(dir.path(), &keys).unwrap();
+    let huge = item(&store, 1, image(33 * 1024 * 1024, 5));
+
+    assert!(matches!(
+        store.save(&huge, &Limits::default()),
+        Err(StoreError::OutOfRange)
+    ));
+    assert!(store.get(huge.id).unwrap().is_none());
 }

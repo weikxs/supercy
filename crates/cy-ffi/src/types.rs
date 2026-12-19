@@ -2,6 +2,8 @@
 
 use cy_model as model;
 
+use crate::convert::to_u32;
+
 /// The kind of an item's primary content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum ItemKind {
@@ -80,12 +82,11 @@ pub struct PinsImport {
 
 impl From<cy_engine::PinsImport> for PinsImport {
     fn from(report: cy_engine::PinsImport) -> Self {
-        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
         Self {
-            added: count(report.added),
-            pinned_existing: count(report.pinned_existing),
-            already_pinned: count(report.already_pinned),
-            skipped: count(report.skipped),
+            added: to_u32(report.added),
+            pinned_existing: to_u32(report.pinned_existing),
+            already_pinned: to_u32(report.already_pinned),
+            skipped: to_u32(report.skipped),
         }
     }
 }
@@ -299,14 +300,16 @@ pub struct TextRange {
 
 /// Converts character ranges of `text` to UTF-16 ranges.
 fn utf16_ranges(text: &str, ranges: &[(usize, usize)]) -> Vec<TextRange> {
+    if ranges.is_empty() {
+        return Vec::new();
+    }
     let offsets: Vec<usize> = std::iter::once(0)
         .chain(text.chars().scan(0, |at, c| {
             *at += c.len_utf16();
             Some(*at)
         }))
         .collect();
-    let at =
-        |index: usize| u32::try_from(offsets.get(index).copied().unwrap_or(0)).unwrap_or(u32::MAX);
+    let at = |index: usize| to_u32(offsets.get(index).copied().unwrap_or(0));
     ranges
         .iter()
         .filter(|(start, end)| start < end && *end < offsets.len())
@@ -322,10 +325,11 @@ impl From<cy_engine::ItemSummary> for ItemSummary {
         let (source_bundle_id, source_name) = summary
             .source
             .map_or((None, None), |app| (Some(app.bundle_id), Some(app.name)));
+        let matches = utf16_ranges(&summary.preview, &summary.matches);
         Self {
             id: summary.id.to_string(),
             kind: summary.kind.into(),
-            preview: summary.preview.clone(),
+            preview: summary.preview,
             pinned: summary.pinned,
             last_used_ms: summary.last_used.wall_ms(),
             first_copied_ms: summary.first_copied_ms,
@@ -338,7 +342,7 @@ impl From<cy_engine::ItemSummary> for ItemSummary {
             truncated: summary.truncated,
             copy_count: summary.copy_count,
             pin_key: summary.pin_key.map(String::from),
-            matches: utf16_ranges(&summary.preview, &summary.matches),
+            matches,
         }
     }
 }

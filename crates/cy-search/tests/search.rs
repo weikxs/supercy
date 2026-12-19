@@ -346,3 +346,33 @@ fn pinned_items_keep_their_pin_order_whatever_the_use_or_sort() {
         );
     }
 }
+
+#[test]
+fn pages_of_the_list_match_the_whole_list() {
+    let mut index = SearchIndex::new();
+    for n in 0..40u8 {
+        let mut entry = doc(n, "demo");
+        // Not in id order, so the partial sort has work to do.
+        entry.last_used = Hlc::new(u64::from(n) * 7 % 40, 0, DeviceTag::default());
+        entry.pinned = n.is_multiple_of(9);
+        index.upsert(&entry);
+    }
+    let order = ListOrder::default();
+    let whole = index.list(None, order, 0, 100);
+
+    assert_eq!(whole.len(), 40);
+    for (offset, limit) in [
+        (0, 1),
+        (0, 7),
+        (5, 10),
+        (35, 10),
+        (39, 1),
+        (40, 5),
+        (100, 5),
+    ] {
+        let page = index.list(None, order, offset, limit);
+        let expected: Vec<ItemId> = whole.iter().copied().skip(offset).take(limit).collect();
+        assert_eq!(page, expected, "offset {offset}, limit {limit}");
+    }
+    assert!(index.list(None, order, 0, 0).is_empty());
+}

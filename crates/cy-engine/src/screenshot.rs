@@ -6,7 +6,7 @@
 //! An edited export always becomes a new item; the item it was made from is left as it was.
 
 use cy_filter::{Capture, DropReason};
-use cy_model::{ImageFormat, Representation, SecretBytes, Sensitivity, SourceApp};
+use cy_model::{ImageFormat, PNG_SIGNATURE, Representation, SecretBytes, Sensitivity, SourceApp};
 
 use crate::{Engine, EngineError, IngestOutcome, IngestReport};
 
@@ -17,8 +17,6 @@ pub const SCREENSHOT_SOURCE_ID: &str = "io.github.weikxs.supercy.screenshot";
 /// The source recorded on edited exports.
 pub const ANNOTATION_SOURCE_ID: &str = "io.github.weikxs.supercy.annotation";
 
-/// The PNG file signature.
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// The start of every JPEG file.
 const JPEG_SIGNATURE: &[u8] = &[0xFF, 0xD8, 0xFF];
 
@@ -51,12 +49,10 @@ pub struct OwnImage {
 impl OwnImage {
     /// Why it cannot be kept, if it cannot.
     fn refusal(&self) -> Option<DropReason> {
-        let signature = match self.format {
-            ImageFormat::Png => PNG_SIGNATURE,
-            ImageFormat::Jpeg => JPEG_SIGNATURE,
-            ImageFormat::Tiff | ImageFormat::Gif => return Some(DropReason::Unsupported),
-        };
-        if !self.bytes.starts_with(signature) || self.width == 0 || self.height == 0 {
+        if matches!(self.format, ImageFormat::Tiff | ImageFormat::Gif) {
+            return Some(DropReason::Unsupported);
+        }
+        if !has_signature(self.format, &self.bytes) || self.width == 0 || self.height == 0 {
             return Some(DropReason::Unsupported);
         }
         (self.bytes.len() > MAX_SCREENSHOT_BYTES).then_some(DropReason::TooLarge)
@@ -71,6 +67,16 @@ impl OwnImage {
             bundle_id: bundle_id.into(),
             name: name.into(),
         }
+    }
+}
+
+/// Whether `bytes` start with the signature of `format`. TIFF and GIF are not checked (the
+/// clipboard hands them over as they are).
+pub(crate) fn has_signature(format: ImageFormat, bytes: &[u8]) -> bool {
+    match format {
+        ImageFormat::Png => bytes.starts_with(PNG_SIGNATURE),
+        ImageFormat::Jpeg => bytes.starts_with(JPEG_SIGNATURE),
+        ImageFormat::Tiff | ImageFormat::Gif => true,
     }
 }
 
