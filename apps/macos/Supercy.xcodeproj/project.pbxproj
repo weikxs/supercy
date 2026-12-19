@@ -5,6 +5,13 @@
 	};
 	objectVersion = 56;
 	objects = {
+		000AF7FC92B4A5683B115E90 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "HistoryViewModel+Pins.swift";
+			path = "Sources/SupercyKit/HistoryViewModel+Pins.swift";
+			sourceTree = SOURCE_ROOT;
+		};
 		0045510CEEAC3EC7E2A59EED = {
 			isa = PBXBuildFile;
 			fileRef = 74A9D0989EA4D47136121455;
@@ -50,6 +57,10 @@
 			isa = PBXBuildFile;
 			fileRef = 4F2DE1E63F117F268FD1B706;
 		};
+		0B33461E7100C3DC4772362D = {
+			isa = PBXBuildFile;
+			fileRef = B898C9702C14525FF1D11EF0;
+		};
 		0BAE5AFE2862C1D7F495C0DB = {
 			isa = PBXBuildFile;
 			fileRef = 866C68F0809EE0FFF55DA1C3;
@@ -58,12 +69,20 @@
 			isa = PBXBuildFile;
 			fileRef = 6EA43F133B79FD02264085AF;
 		};
+		0E24B3B79948A3F41A875CF0 = {
+			isa = PBXBuildFile;
+			fileRef = E28CD1368A63A66D7E3429CB;
+		};
 		0E51A6B86EB25DC55FBA5271 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			name = main.swift;
 			path = Sources/SupercyApp/main.swift;
 			sourceTree = SOURCE_ROOT;
+		};
+		0E6337064D92D8D4A5016BCC = {
+			isa = PBXBuildFile;
+			fileRef = 1C2B6755AB7AC15CBE522B0F;
 		};
 		0F10D4F5ABE5C3640A109B66 = {
 			isa = PBXBuildFile;
@@ -72,6 +91,13 @@
 		0F99DB380BEB5DD9AD09E0CC = {
 			isa = PBXBuildFile;
 			fileRef = 849FA2FFA30F837A7D5209DF;
+		};
+		1104D4E69EE6A83596ACC587 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = HotKey.swift;
+			path = Sources/SupercyApp/HotKey.swift;
+			sourceTree = SOURCE_ROOT;
 		};
 		11080F6C22D37086B91EB308 = {
 			isa = PBXBuildFile;
@@ -84,12 +110,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		11AF49E8B910E423FC365BB4 = {
+			isa = PBXBuildFile;
+			fileRef = 7F1A16CA38A0A83394277EBA;
+		};
 		12277FC1A581FBDAF3B28766 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			name = UpdateChecker.swift;
 			path = Sources/SupercyKit/UpdateChecker.swift;
 			sourceTree = SOURCE_ROOT;
+		};
+		123F124BEBB623E51AA90280 = {
+			isa = PBXBuildFile;
+			fileRef = 1602493503DB45645C682A48;
 		};
 		13F5F2AE80828A8E56E54E85 = {
 			isa = PBXBuildFile;
@@ -111,6 +145,13 @@
 		15751CDB70DF15E0AB8BFE57 = {
 			isa = PBXBuildFile;
 			fileRef = 8D06EAC446F2E034AF24853B;
+		};
+		1602493503DB45645C682A48 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ShortcutField.swift;
+			path = Sources/SupercyKit/ShortcutField.swift;
+			sourceTree = SOURCE_ROOT;
 		};
 		1774C574530B13D66A597203 = {
 			isa = PBXBuildFile;
@@ -135,11 +176,22 @@
 			isa = PBXBuildFile;
 			fileRef = 07E4E59CE95AD0AB0D7B5F44;
 		};
-		1BE32799EFD87E0EC1ED3F0B = {
+		1B5FA355EC3E04C7E044BC5E = {
+			isa = PBXBuildFile;
+			fileRef = AD76216154EB20A04D71309F;
+		};
+		1BD84D78B9AEDB179A8733D9 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
-			name = SystemServices.swift;
-			path = Sources/SupercyApp/SystemServices.swift;
+			name = PixelColor.swift;
+			path = Sources/SupercyKit/PixelColor.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		1C2B6755AB7AC15CBE522B0F = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "AnnotationCanvasView+Mouse.swift";
+			path = "Sources/SupercyApp/AnnotationCanvasView+Mouse.swift";
 			sourceTree = SOURCE_ROOT;
 		};
 		1C55E94D833C47F252CD143B = {
@@ -157,6 +209,10 @@
 			isa = PBXBuildFile;
 			fileRef = DA4D01C148297D2E202462A8;
 		};
+		21918F02321E18AA1A0836BC = {
+			isa = PBXBuildFile;
+			fileRef = 000AF7FC92B4A5683B115E90;
+		};
 		21953FDF0FF27CC351FEDA42 = {
 			isa = PBXBuildFile;
 			fileRef = 283DABD563AFDB13B55B7C7F;
@@ -166,6 +222,13 @@
 			lastKnownFileType = sourcecode.swift;
 			name = CaptureCoordinator.swift;
 			path = Sources/SupercyApp/CaptureCoordinator.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		253F2C00A270FEFD6AF50AEF = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = SettingsIgnoreTab.swift;
+			path = Sources/SupercyKit/SettingsIgnoreTab.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		283DABD563AFDB13B55B7C7F = {
@@ -180,6 +243,13 @@
 			lastKnownFileType = sourcecode.swift;
 			name = CaptureOutput.swift;
 			path = Sources/SupercyApp/CaptureOutput.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		28FF183ED3A0DF26BEDD4E63 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = SystemPasteboard.swift;
+			path = Sources/SupercyApp/SystemPasteboard.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		295995B7E7DD7A5042755312 = {
@@ -198,6 +268,10 @@
 			);
 			name = Products;
 			sourceTree = "<group>";
+		};
+		2CC8D832A431129EE25C2BFB = {
+			isa = PBXBuildFile;
+			fileRef = 000AF7FC92B4A5683B115E90;
 		};
 		2D0ECC818F0BCB4FB9570B41 = {
 			isa = PBXFileReference;
@@ -221,9 +295,23 @@
 			path = Sources/SupercyKit/TextRecognizer.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		3221369684200C2972BD3212 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "HistoryPanelView+Editor.swift";
+			path = "Sources/SupercyApp/HistoryPanelView+Editor.swift";
+			sourceTree = SOURCE_ROOT;
+		};
 		324DF87FB2A6EA226326E5AD = {
 			isa = PBXBuildFile;
 			fileRef = 47C6A87076FC940C71BBC01D;
+		};
+		33B086CDFABB3D25789975F4 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = SettingsAppearanceTab.swift;
+			path = Sources/SupercyKit/SettingsAppearanceTab.swift;
+			sourceTree = SOURCE_ROOT;
 		};
 		33BD50CF20918BC05EEB4F0B = {
 			isa = PBXFileReference;
@@ -231,6 +319,10 @@
 			name = LaunchOptions.swift;
 			path = Sources/SupercyKit/LaunchOptions.swift;
 			sourceTree = SOURCE_ROOT;
+		};
+		3440A05963EDEC71A933BA9D = {
+			isa = PBXBuildFile;
+			fileRef = C7D08CB6DE13211D64BF61A3;
 		};
 		3527E64CE69735F24AFD8DD1 = {
 			isa = PBXBuildFile;
@@ -240,9 +332,18 @@
 			isa = PBXBuildFile;
 			fileRef = B627A20A6F094FAF0A7A5F24;
 		};
+		3580B9E44252D29A79AD33B1 = {
+			isa = PBXBuildFile;
+			fileRef = 1104D4E69EE6A83596ACC587;
+		};
 		3679F0E2298215DC3B6F5BF6 = {
 			isa = PBXGroup;
 			children = (
+				A070FD3ED0C31ED2ECE35DA7,
+				E908A4DEC4A7DF6EC806D0AD,
+				F7C6E16C56D7ECB742462C58,
+				1C2B6755AB7AC15CBE522B0F,
+				9F2BD00FC0032176DC12C3EF,
 				1CE62D2A50DD14351392C168,
 				E7FE13F4E1B3F9420330EB73,
 				469D2F522FD33F28BD1AEC0B,
@@ -253,17 +354,29 @@
 				28C33D3A0AF7BC75CD72D52B,
 				0A86C8A642B7684A2CA804DE,
 				68FECFAEEE60C1DFEDDE8FC1,
+				7F1A16CA38A0A83394277EBA,
+				EC0CA744A3794286306C61F8,
 				555C4164DB01E24CE853E4A1,
+				3221369684200C2972BD3212,
+				4768863969244B6A2DF114C2,
+				4EFD8F2C8683B220BE4D41E9,
 				ED84963EE2BCB0455C3E299D,
+				1104D4E69EE6A83596ACC587,
+				B898C9702C14525FF1D11EF0,
+				FE2C5364F1C107CAE441EBD9,
+				50C455595F643F87E537D423,
 				283DABD563AFDB13B55B7C7F,
 				59542C2EE14BB0C1F12F9A7B,
 				E1D7BDEFECBB575FF03D7061,
 				C6F02BE49622511E53D53B8E,
+				C7D08CB6DE13211D64BF61A3,
 				D94561CA17E13A3BE7619EB3,
 				94ABFEA872F8BCC2C0A82BEF,
 				866C68F0809EE0FFF55DA1C3,
+				65EFDF757D37DC45DBA1D07F,
 				753F3E2592D629452688755F,
-				1BE32799EFD87E0EC1ED3F0B,
+				28FF183ED3A0DF26BEDD4E63,
+				E28CD1368A63A66D7E3429CB,
 				0E51A6B86EB25DC55FBA5271,
 				2D0ECC818F0BCB4FB9570B41,
 				477D9D91D4DD8846651E6A6A,
@@ -274,6 +387,13 @@
 		36865445BBF5E1AFF022893C = {
 			isa = PBXBuildFile;
 			fileRef = FAD44FE9A88644FF5BA811E4;
+		};
+		36E10482DB8CCC9682F36C71 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "HistoryViewModel+ItemActions.swift";
+			path = "Sources/SupercyKit/HistoryViewModel+ItemActions.swift";
+			sourceTree = SOURCE_ROOT;
 		};
 		37C053271B0E6B77806A4580 = {
 			isa = PBXFileReference;
@@ -303,6 +423,10 @@
 			isa = PBXBuildFile;
 			fileRef = 1CE62D2A50DD14351392C168;
 		};
+		3A199AA204A8AE543D8826E2 = {
+			isa = PBXBuildFile;
+			fileRef = 50C455595F643F87E537D423;
+		};
 		3A771745A9F90FD74C38178B = {
 			isa = PBXBuildFile;
 			fileRef = FC6A001566A5AD1FC8B17542;
@@ -325,6 +449,14 @@
 			);
 			name = Supercy;
 			sourceTree = "<group>";
+		};
+		3D1219E21B0BE0F2C349CE64 = {
+			isa = PBXBuildFile;
+			fileRef = DA3E1AED3B3F84EDF9D6CAC5;
+		};
+		3DB199A27C9749E0D687297F = {
+			isa = PBXBuildFile;
+			fileRef = CD44C90CC5D59A6F88D987CD;
 		};
 		3E07164BCD13E630CA3F5E5D = {
 			isa = PBXBuildFile;
@@ -360,9 +492,17 @@
 			isa = PBXBuildFile;
 			fileRef = 9C6CAC83A4665E6A0FAA12EC;
 		};
+		43642B4E6A7FFBC8DB42DB0C = {
+			isa = PBXBuildFile;
+			fileRef = B68AFADB0A27DCC5A0E9E3C9;
+		};
 		43D2ADE99F13D55689FB48BD = {
 			isa = PBXBuildFile;
 			fileRef = F47071BB97BC16403D59E4F3;
+		};
+		4454D2735FDA562294A1DC1A = {
+			isa = PBXBuildFile;
+			fileRef = DA3E1AED3B3F84EDF9D6CAC5;
 		};
 		44DCA2D60881FCBA49BA1334 = {
 			isa = PBXFileReference;
@@ -374,6 +514,10 @@
 		450A8281EB69E5133704399D = {
 			isa = PBXBuildFile;
 			fileRef = 639DEF8ACED0BB7726735495;
+		};
+		4631E8EE045A2E9B3BDC58D1 = {
+			isa = PBXBuildFile;
+			fileRef = 8327F2335D16E83FCD7B56EC;
 		};
 		469D2F522FD33F28BD1AEC0B = {
 			isa = PBXFileReference;
@@ -387,6 +531,13 @@
 			lastKnownFileType = sourcecode.swift;
 			name = RotationTests.swift;
 			path = Tests/SupercyKitTests/RotationTests.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		4768863969244B6A2DF114C2 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "HistoryPanelView+SnippetGroups.swift";
+			path = "Sources/SupercyApp/HistoryPanelView+SnippetGroups.swift";
 			sourceTree = SOURCE_ROOT;
 		};
 		477D7AB813F83E33345D66C2 = {
@@ -431,7 +582,9 @@
 			isa = PBXGroup;
 			children = (
 				9C6CAC83A4665E6A0FAA12EC,
+				CD44C90CC5D59A6F88D987CD,
 				B627A20A6F094FAF0A7A5F24,
+				E883A6A5A1A382B2FFED0B42,
 				D98F2958E3E3795F7C0FFC9B,
 				89FB75527DF0E99F7B1E747C,
 				FC0594AEE815C3F71555EEAB,
@@ -439,49 +592,99 @@
 				3FA107CD13B3813673EA9AA2,
 				814CA67000F71A4E2271E2CD,
 				4F2DE1E63F117F268FD1B706,
+				E3451EBD53DA4FB66CE99573,
+				FEFE37096BB0B3C6CDD1D273,
 				07E4E59CE95AD0AB0D7B5F44,
+				36E10482DB8CCC9682F36C71,
+				E75AA903B7F034F799C2BD67,
+				000AF7FC92B4A5683B115E90,
+				AD76216154EB20A04D71309F,
 				74A9D0989EA4D47136121455,
 				4B5D565C8EC281FE6E5B1E03,
 				CBE3ABB6E7B7E3F9ADC5BCE4,
 				55BA82D026AD73406D266CFD,
+				5461CF53A329ADE2E4F0A69E,
 				33BD50CF20918BC05EEB4F0B,
 				DA4D01C148297D2E202462A8,
 				584D785838DCD9E3EBF2F9E2,
+				B68AFADB0A27DCC5A0E9E3C9,
 				37C053271B0E6B77806A4580,
 				9361A571F96E0552648F4DA8,
 				3AAF4EDCB83A18469A4AD8C7,
 				0519F9BA6645B43646EE9AE3,
 				FC6A001566A5AD1FC8B17542,
 				FA473FF2A4A1A2DA1DE7A620,
+				1BD84D78B9AEDB179A8733D9,
 				639DEF8ACED0BB7726735495,
 				94F12836EAABFE2BF12C4A2D,
 				3FD35DE70625E12A64B019B8,
+				7E7E58CDB6BA096AC8F7D103,
 				8866567E4E6AC259024D1C71,
+				61436360E9540A0EABDBB91D,
+				33B086CDFABB3D25789975F4,
 				FAD44FE9A88644FF5BA811E4,
 				19EFE9DB901B166DDF00FE1A,
+				DA3E1AED3B3F84EDF9D6CAC5,
+				253F2C00A270FEFD6AF50AEF,
 				F1D411B7AF6339985E96DB1F,
+				4DB82FF6689E60357A57BBF8,
+				8327F2335D16E83FCD7B56EC,
 				849FA2FFA30F837A7D5209DF,
 				CD2B32BEAFE23494565A6405,
+				1602493503DB45645C682A48,
 				C0FF50272609FDB896678AE9,
 				9F290710598912B0C7264577,
 				8D06EAC446F2E034AF24853B,
 				F47071BB97BC16403D59E4F3,
 				2EC2A2CC5D94907441752407,
 				6EA43F133B79FD02264085AF,
+				4BDF4DD34C2367ECE25BABAE,
 				12277FC1A581FBDAF3B28766,
 			);
 			name = SupercyKit;
 			sourceTree = "<group>";
 		};
+		4BD3A8ED0CA303768162AB09 = {
+			isa = PBXBuildFile;
+			fileRef = E3451EBD53DA4FB66CE99573;
+		};
+		4BDF4DD34C2367ECE25BABAE = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = UILanguage.swift;
+			path = Sources/SupercyKit/UILanguage.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		4DB82FF6689E60357A57BBF8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = SettingsPermissionsTab.swift;
+			path = Sources/SupercyKit/SettingsPermissionsTab.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		4E7B9DD28BE46A32D5136747 = {
 			isa = PBXBuildFile;
 			fileRef = 37C053271B0E6B77806A4580;
+		};
+		4EFD8F2C8683B220BE4D41E9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "HistoryPanelView+Table.swift";
+			path = "Sources/SupercyApp/HistoryPanelView+Table.swift";
+			sourceTree = SOURCE_ROOT;
 		};
 		4F2DE1E63F117F268FD1B706 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			name = CaptureImage.swift;
 			path = Sources/SupercyKit/CaptureImage.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		50C455595F643F87E537D423 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = MacSystemIntegration.swift;
+			path = Sources/SupercyApp/MacSystemIntegration.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		5222542A5B87A515DC63668B = {
@@ -500,6 +703,13 @@
 			isa = PBXBuildFile;
 			fileRef = 3FD35DE70625E12A64B019B8;
 		};
+		5461CF53A329ADE2E4F0A69E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = L10nKey.swift;
+			path = Sources/SupercyKit/L10nKey.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		555C4164DB01E24CE853E4A1 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -514,12 +724,18 @@
 			path = Sources/SupercyKit/L10n.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		57EB0A0E061D0E45570AFBA1 = {
+			isa = PBXBuildFile;
+			fileRef = 4EFD8F2C8683B220BE4D41E9;
+		};
 		581799B5D3814B182B86F851 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				42D2C67F81C6AABADE56FBEB,
+				C7BC445C02C0291292A88CB4,
 				B992C59AF56A9A5F20C0E718,
+				78BB57AF57CB47723F448F0C,
 				A30973B5A631A74126A61419,
 				C7FE83F3B28E5050FF8D3D34,
 				428AFB2B1C60FA922528CCF0,
@@ -527,36 +743,59 @@
 				D6AA10AA89C6C39EE3AF8094,
 				AD518BD84F686FA18FE61B7F,
 				0AE35B53B44AEDA3B181F259,
+				4BD3A8ED0CA303768162AB09,
+				FA84366F3FC37735802956D6,
 				B89CF0428E3093599312C02A,
+				CE7887F63A2F76E440CC6407,
+				B2B03F97FDE13F2D3CA238D3,
+				2CC8D832A431129EE25C2BFB,
+				1B5FA355EC3E04C7E044BC5E,
 				0045510CEEAC3EC7E2A59EED,
 				F735AE77198E2E215B8B2163,
 				F32AB9268883F2B005455C27,
 				2E15BE4A6BE7AB3AE6DE5BFB,
+				7BBBE813B07B0FC4CD3F05FD,
 				61D7BC6FC7A16AAC3FD8953F,
 				18CA73B88D4438D1D214812B,
 				D377CDADCBABD189E1164DB8,
+				71616525FD12B2DC48D7B25A,
 				4E7B9DD28BE46A32D5136747,
 				4143A2E8E43E3011993A3A87,
 				F0F012D91F28B211E869F1A2,
 				87F7E8FB1E4B0196FC277DD4,
 				477D7AB813F83E33345D66C2,
 				978B5C851392020DC243285A,
+				C4E6FC523189CA813471A132,
 				EE2C1EF29C9EBC3BAFA15003,
 				6735782F83BD6E2844748D16,
 				5428CF351BA300DEA5BAE5DA,
+				69CCCD8C9E6FA8ECE6BE7DDB,
 				CA694F1F37889461B70B5026,
+				933E9813B88BE2B9EA5CF5E4,
+				841419EA0133D42E3F832396,
 				DA72D83E61D4B456D26153DD,
 				BDA2F31C758761FB5E5BD111,
+				4454D2735FDA562294A1DC1A,
+				B42FB0998D76AF33DDCE898E,
 				D35586CCDD38B2A605585042,
+				F2EE7F48BF60511F031435DF,
+				4631E8EE045A2E9B3BDC58D1,
 				8874F642ED8AEC4168E499F6,
 				2D273FF4853AA096BD48A1DE,
+				123F124BEBB623E51AA90280,
 				A484B931B68F91DBA5EDF0EC,
 				B9E6DB6EA5287B1DE3C8CA40,
 				15751CDB70DF15E0AB8BFE57,
 				43D2ADE99F13D55689FB48BD,
 				93216F3D995890ABF3259783,
 				0D7C502F483E9C412B44994C,
+				9C74D8C94BD938C0CF6F0DC8,
 				DDEC9325337F96F875CD6289,
+				D5D383CF9D4CA6F1442990C1,
+				B74A255B4E5E41865F4697E3,
+				A3CDFA6476534675A8477B97,
+				0E6337064D92D8D4A5016BCC,
+				5E0BD6865231D7DFFBF9E8BF,
 				3A01EB8DF98AA69BE57146B4,
 				3527E64CE69735F24AFD8DD1,
 				ACB90725CA02EF8D9A779026,
@@ -567,17 +806,29 @@
 				D84EEB5A903CF37C43F547EC,
 				D5C94B21082D51B17AB1D100,
 				863CD4610897FF878891B713,
+				11AF49E8B910E423FC365BB4,
+				F20C320A2D5D0945473D41C8,
 				A0318ECA6C5A7AE1448C5E13,
+				9E4B26DCDC3D5684942A1D8A,
+				78DDDFAB201833624156EE24,
+				57EB0A0E061D0E45570AFBA1,
 				D2B01304578417F2CD703F35,
+				3580B9E44252D29A79AD33B1,
+				0B33461E7100C3DC4772362D,
+				A4AF423D8BD61B207B2BE45C,
+				3A199AA204A8AE543D8826E2,
 				21953FDF0FF27CC351FEDA42,
 				E7FBB617B99556DE11B83D55,
 				C2D1EB05B2BDDA9815B6955C,
 				952E8AE8303FC76886866DF3,
+				3440A05963EDEC71A933BA9D,
 				A3BAC9379E595CB14792634C,
 				5222542A5B87A515DC63668B,
 				0BAE5AFE2862C1D7F495C0DB,
+				B6EE44A9CBA757DC0AD1686B,
 				D5E367E13B8434FAD779789C,
-				D63D240C4692E6456CA64F5F,
+				7ECD02E4A8EA9D590B2DDC17,
+				0E24B3B79948A3F41A875CF0,
 				ABC436CC4C92B5B05625FF61,
 				D9B32EB9A63819D2FF8451D9,
 			);
@@ -597,12 +848,20 @@
 			path = Sources/SupercyApp/AppKitSupport.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		586C4768F1AEB18BFBFF0F5E = {
+			isa = PBXBuildFile;
+			fileRef = 4DB82FF6689E60357A57BBF8;
+		};
 		59542C2EE14BB0C1F12F9A7B = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			name = MeasurementScript.swift;
 			path = Sources/SupercyApp/MeasurementScript.swift;
 			sourceTree = SOURCE_ROOT;
+		};
+		5A48FDF68F99953EA4B76832 = {
+			isa = PBXBuildFile;
+			fileRef = 36E10482DB8CCC9682F36C71;
 		};
 		5AC7399C2BA2F328CD431DED = {
 			isa = PBXFileReference;
@@ -614,6 +873,10 @@
 		5AE3B40CC703C4FF0AA65142 = {
 			isa = PBXBuildFile;
 			fileRef = 477D9D91D4DD8846651E6A6A;
+		};
+		5E0BD6865231D7DFFBF9E8BF = {
+			isa = PBXBuildFile;
+			fileRef = 9F2BD00FC0032176DC12C3EF;
 		};
 		5F4CDEB46261F830F3ADFF7B = {
 			isa = PBXFileReference;
@@ -658,6 +921,13 @@
 			};
 			name = Release;
 		};
+		61436360E9540A0EABDBB91D = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = SettingsAboutTab.swift;
+			path = Sources/SupercyKit/SettingsAboutTab.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		61D7BC6FC7A16AAC3FD8953F = {
 			isa = PBXBuildFile;
 			fileRef = 33BD50CF20918BC05EEB4F0B;
@@ -675,6 +945,13 @@
 			includeInIndex = 0;
 			path = SupercyKitTests.xctest;
 			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		65EFDF757D37DC45DBA1D07F = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = SettingsUIApp.swift;
+			path = Sources/SupercyApp/SettingsUIApp.swift;
+			sourceTree = SOURCE_ROOT;
 		};
 		66380E39C93AFF8382930552 = {
 			isa = PBXFileReference;
@@ -697,6 +974,10 @@
 			name = CountdownPanel.swift;
 			path = Sources/SupercyApp/CountdownPanel.swift;
 			sourceTree = SOURCE_ROOT;
+		};
+		69CCCD8C9E6FA8ECE6BE7DDB = {
+			isa = PBXBuildFile;
+			fileRef = 7E7E58CDB6BA096AC8F7D103;
 		};
 		6A5298F331E60BB972450690 = {
 			isa = PBXBuildFile;
@@ -750,6 +1031,10 @@
 			isa = PBXBuildFile;
 			fileRef = B5A803D46E1D27A02C1E9000;
 		};
+		71616525FD12B2DC48D7B25A = {
+			isa = PBXBuildFile;
+			fileRef = B68AFADB0A27DCC5A0E9E3C9;
+		};
 		743676AFC5D4EAD2B6406C2C = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -775,12 +1060,22 @@
 			isa = PBXBuildFile;
 			fileRef = 74A9D0989EA4D47136121455;
 		};
+		78BB57AF57CB47723F448F0C = {
+			isa = PBXBuildFile;
+			fileRef = E883A6A5A1A382B2FFED0B42;
+		};
+		78DDDFAB201833624156EE24 = {
+			isa = PBXBuildFile;
+			fileRef = 4768863969244B6A2DF114C2;
+		};
 		7A751C76ACCA72AEB16E3A35 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				DFD27D2BB0AE3F55E9E283B2,
+				3DB199A27C9749E0D687297F,
 				3542B5274E14509EE8DD1226,
+				B514E7C6564B13CAE3ACC79C,
 				1543190D04CAD90EDE05A7F5,
 				42357D0474C9B7031E805060,
 				EFB8A846C1A4CC1917D4CDE4,
@@ -788,35 +1083,53 @@
 				B25E6872D5ECD99517F25BCB,
 				F5A594AFAFD4BC19A5D90302,
 				53E8D377785DD059F9D1098E,
+				F6E5C0E72F106F2D05896278,
+				F722D5175294DD04269DDFB8,
 				1A2120112BFA0FCC8691C34B,
+				5A48FDF68F99953EA4B76832,
+				7B1457A51ED1AF6C7479D791,
+				21918F02321E18AA1A0836BC,
+				90E70EF68A32C4003713912A,
 				76CFF2D7B2DC3FB144174642,
 				EC9EFBB6C1B26C1D3B8C3933,
 				D4B735DD3E4A23FE8FE0F566,
 				D1621B0BB26DAE0176A4924A,
+				8F82A389005ACB1C87FC7D5B,
 				FFF1B21347875D7485DBB7CB,
 				2168E52FCB81586F3955CC5F,
 				BA117510D6DC958EE24AE442,
+				43642B4E6A7FFBC8DB42DB0C,
 				9C824E9AC28854818A1A65F7,
 				03117EDA19B77B580FA02D34,
 				295995B7E7DD7A5042755312,
 				A4B59DA6B8F9AC506F7EFEE2,
 				3A771745A9F90FD74C38178B,
 				1C55E94D833C47F252CD143B,
+				92D5D39B8D657B2611985BBB,
 				450A8281EB69E5133704399D,
 				8E9F9F3AABE5E48CA605E1DA,
 				13F5F2AE80828A8E56E54E85,
+				98047FF4AE762DB0313C75A5,
 				CA9528CDDC94A3C9787E1793,
+				E8A88BB50117B4373E7392AF,
+				D6419C958D32506C1CE56308,
 				36865445BBF5E1AFF022893C,
 				81F75B60530B4CB8FE057EE5,
+				3D1219E21B0BE0F2C349CE64,
+				85510B97C3D2FFFA75A58F3B,
 				EB066EF68B669ABCAF78E973,
+				586C4768F1AEB18BFBFF0F5E,
+				86BCEA0E6C4E5D25D7007057,
 				0F99DB380BEB5DD9AD09E0CC,
 				C5C45D5409A1E8021AC0FEEB,
+				C572B5B22FFB4DC0E3E42575,
 				3E07164BCD13E630CA3F5E5D,
 				C67C7B9BE74849FBDDA4D519,
 				B3C340B4A4D0A5EBE0FAE5BF,
 				EFAC13106A77A85D9BCC98E6,
 				800FFA384FE6C748BBD4DB50,
 				A192DB92A2D42293B4B6003C,
+				DF39B0BF64B7BA042653C2A9,
 				0F10D4F5ABE5C3640A109B66,
 				AFE8897415A1278F6DF3E879,
 				486E428930B44ECFF2C22591,
@@ -843,6 +1156,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7B1457A51ED1AF6C7479D791 = {
+			isa = PBXBuildFile;
+			fileRef = E75AA903B7F034F799C2BD67;
+		};
+		7BBBE813B07B0FC4CD3F05FD = {
+			isa = PBXBuildFile;
+			fileRef = 5461CF53A329ADE2E4F0A69E;
+		};
 		7CBCDE4730426D1AC8661B70 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -855,6 +1176,24 @@
 			lastKnownFileType = sourcecode.swift;
 			name = CaptureOutputTests.swift;
 			path = Tests/SupercyKitTests/CaptureOutputTests.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		7E7E58CDB6BA096AC8F7D103 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = SelectionHandle.swift;
+			path = Sources/SupercyKit/SelectionHandle.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		7ECD02E4A8EA9D590B2DDC17 = {
+			isa = PBXBuildFile;
+			fileRef = 28FF183ED3A0DF26BEDD4E63;
+		};
+		7F1A16CA38A0A83394277EBA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = DisplayShot.swift;
+			path = Sources/SupercyApp/DisplayShot.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		800FFA384FE6C748BBD4DB50 = {
@@ -910,6 +1249,13 @@
 			isa = PBXBuildFile;
 			fileRef = 19EFE9DB901B166DDF00FE1A;
 		};
+		8327F2335D16E83FCD7B56EC = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = SettingsStorageTab.swift;
+			path = Sources/SupercyKit/SettingsStorageTab.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		833C3915CE6966FE92600D81 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -917,12 +1263,20 @@
 			path = Tests/SupercyKitTests/TestSupport.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		841419EA0133D42E3F832396 = {
+			isa = PBXBuildFile;
+			fileRef = 33B086CDFABB3D25789975F4;
+		};
 		849FA2FFA30F837A7D5209DF = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			name = SettingsView.swift;
 			path = Sources/SupercyKit/SettingsView.swift;
 			sourceTree = SOURCE_ROOT;
+		};
+		85510B97C3D2FFFA75A58F3B = {
+			isa = PBXBuildFile;
+			fileRef = 253F2C00A270FEFD6AF50AEF;
 		};
 		863CD4610897FF878891B713 = {
 			isa = PBXBuildFile;
@@ -934,6 +1288,10 @@
 			name = SettingsProcess.swift;
 			path = Sources/SupercyApp/SettingsProcess.swift;
 			sourceTree = SOURCE_ROOT;
+		};
+		86BCEA0E6C4E5D25D7007057 = {
+			isa = PBXBuildFile;
+			fileRef = 8327F2335D16E83FCD7B56EC;
 		};
 		87F7E8FB1E4B0196FC277DD4 = {
 			isa = PBXBuildFile;
@@ -1007,6 +1365,14 @@
 			isa = PBXBuildFile;
 			fileRef = 94F12836EAABFE2BF12C4A2D;
 		};
+		8F82A389005ACB1C87FC7D5B = {
+			isa = PBXBuildFile;
+			fileRef = 5461CF53A329ADE2E4F0A69E;
+		};
+		90E70EF68A32C4003713912A = {
+			isa = PBXBuildFile;
+			fileRef = AD76216154EB20A04D71309F;
+		};
 		91B9D196A51BD93A6F51B945 = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -1014,9 +1380,17 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		92D5D39B8D657B2611985BBB = {
+			isa = PBXBuildFile;
+			fileRef = 1BD84D78B9AEDB179A8733D9;
+		};
 		93216F3D995890ABF3259783 = {
 			isa = PBXBuildFile;
 			fileRef = 2EC2A2CC5D94907441752407;
+		};
+		933E9813B88BE2B9EA5CF5E4 = {
+			isa = PBXBuildFile;
+			fileRef = 61436360E9540A0EABDBB91D;
 		};
 		9361A571F96E0552648F4DA8 = {
 			isa = PBXFileReference;
@@ -1077,6 +1451,10 @@
 			isa = PBXBuildFile;
 			fileRef = FA473FF2A4A1A2DA1DE7A620;
 		};
+		98047FF4AE762DB0313C75A5 = {
+			isa = PBXBuildFile;
+			fileRef = 7E7E58CDB6BA096AC8F7D103;
+		};
 		99A72A448CF5A9DDB939CE4F = {
 			isa = PBXGroup;
 			children = (
@@ -1096,9 +1474,17 @@
 			path = Sources/SupercyKit/AnnotationFont.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		9C74D8C94BD938C0CF6F0DC8 = {
+			isa = PBXBuildFile;
+			fileRef = 4BDF4DD34C2367ECE25BABAE;
+		};
 		9C824E9AC28854818A1A65F7 = {
 			isa = PBXBuildFile;
 			fileRef = 37C053271B0E6B77806A4580;
+		};
+		9E4B26DCDC3D5684942A1D8A = {
+			isa = PBXBuildFile;
+			fileRef = 3221369684200C2972BD3212;
 		};
 		9E9144D6EB3645506D5A4944 = {
 			isa = PBXFileReference;
@@ -1114,9 +1500,23 @@
 			path = Sources/SupercyKit/SnippetShelf.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		9F2BD00FC0032176DC12C3EF = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "AnnotationCanvasView+Text.swift";
+			path = "Sources/SupercyApp/AnnotationCanvasView+Text.swift";
+			sourceTree = SOURCE_ROOT;
+		};
 		A0318ECA6C5A7AE1448C5E13 = {
 			isa = PBXBuildFile;
 			fileRef = 555C4164DB01E24CE853E4A1;
+		};
+		A070FD3ED0C31ED2ECE35DA7 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = AccessibilityPaster.swift;
+			path = Sources/SupercyApp/AccessibilityPaster.swift;
+			sourceTree = SOURCE_ROOT;
 		};
 		A1806D8FE767B99D399E13F3 = {
 			isa = XCConfigurationList;
@@ -1143,6 +1543,10 @@
 			isa = PBXBuildFile;
 			fileRef = D94561CA17E13A3BE7619EB3;
 		};
+		A3CDFA6476534675A8477B97 = {
+			isa = PBXBuildFile;
+			fileRef = F7C6E16C56D7ECB742462C58;
+		};
 		A41AFED4A024AF3478BD5674 = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -1155,6 +1559,10 @@
 		A484B931B68F91DBA5EDF0EC = {
 			isa = PBXBuildFile;
 			fileRef = C0FF50272609FDB896678AE9;
+		};
+		A4AF423D8BD61B207B2BE45C = {
+			isa = PBXBuildFile;
+			fileRef = FE2C5364F1C107CAE441EBD9;
 		};
 		A4B59DA6B8F9AC506F7EFEE2 = {
 			isa = PBXBuildFile;
@@ -1202,6 +1610,13 @@
 			isa = PBXBuildFile;
 			fileRef = 814CA67000F71A4E2271E2CD;
 		};
+		AD76216154EB20A04D71309F = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "HistoryViewModel+Selection.swift";
+			path = "Sources/SupercyKit/HistoryViewModel+Selection.swift";
+			sourceTree = SOURCE_ROOT;
+		};
 		AFA697BD18708F287A94A7C5 = {
 			isa = PBXBuildFile;
 			fileRef = 5F4CDEB46261F830F3ADFF7B;
@@ -1214,6 +1629,10 @@
 			isa = PBXBuildFile;
 			fileRef = 3FA107CD13B3813673EA9AA2;
 		};
+		B2B03F97FDE13F2D3CA238D3 = {
+			isa = PBXBuildFile;
+			fileRef = E75AA903B7F034F799C2BD67;
+		};
 		B2C6509C6F8880D7CC15B692 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -1224,6 +1643,14 @@
 		B3C340B4A4D0A5EBE0FAE5BF = {
 			isa = PBXBuildFile;
 			fileRef = 8D06EAC446F2E034AF24853B;
+		};
+		B42FB0998D76AF33DDCE898E = {
+			isa = PBXBuildFile;
+			fileRef = 253F2C00A270FEFD6AF50AEF;
+		};
+		B514E7C6564B13CAE3ACC79C = {
+			isa = PBXBuildFile;
+			fileRef = E883A6A5A1A382B2FFED0B42;
 		};
 		B5A803D46E1D27A02C1E9000 = {
 			isa = PBXFileReference;
@@ -1239,11 +1666,33 @@
 			path = Sources/SupercyKit/AnnotationGesture.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		B68AFADB0A27DCC5A0E9E3C9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = PanelSource.swift;
+			path = Sources/SupercyKit/PanelSource.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		B6A2D9B008A2BBF26B46588F = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			name = SelectionStateTests.swift;
 			path = Tests/SupercyKitTests/SelectionStateTests.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		B6EE44A9CBA757DC0AD1686B = {
+			isa = PBXBuildFile;
+			fileRef = 65EFDF757D37DC45DBA1D07F;
+		};
+		B74A255B4E5E41865F4697E3 = {
+			isa = PBXBuildFile;
+			fileRef = E908A4DEC4A7DF6EC806D0AD;
+		};
+		B898C9702C14525FF1D11EF0 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = KeychainKeystore.swift;
+			path = Sources/SupercyApp/KeychainKeystore.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		B89CF0428E3093599312C02A = {
@@ -1289,6 +1738,14 @@
 			isa = PBXBuildFile;
 			fileRef = E1D7BDEFECBB575FF03D7061;
 		};
+		C4E6FC523189CA813471A132 = {
+			isa = PBXBuildFile;
+			fileRef = 1BD84D78B9AEDB179A8733D9;
+		};
+		C572B5B22FFB4DC0E3E42575 = {
+			isa = PBXBuildFile;
+			fileRef = 1602493503DB45645C682A48;
+		};
 		C5C45D5409A1E8021AC0FEEB = {
 			isa = PBXBuildFile;
 			fileRef = CD2B32BEAFE23494565A6405;
@@ -1302,6 +1759,17 @@
 			lastKnownFileType = sourcecode.swift;
 			name = PinsController.swift;
 			path = Sources/SupercyApp/PinsController.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		C7BC445C02C0291292A88CB4 = {
+			isa = PBXBuildFile;
+			fileRef = CD44C90CC5D59A6F88D987CD;
+		};
+		C7D08CB6DE13211D64BF61A3 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ScreenCapturePermission.swift;
+			path = Sources/SupercyApp/ScreenCapturePermission.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		C7FE83F3B28E5050FF8D3D34 = {
@@ -1337,6 +1805,17 @@
 			name = Shortcut.swift;
 			path = Sources/SupercyKit/Shortcut.swift;
 			sourceTree = SOURCE_ROOT;
+		};
+		CD44C90CC5D59A6F88D987CD = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "AnnotationGesture+Resize.swift";
+			path = "Sources/SupercyKit/AnnotationGesture+Resize.swift";
+			sourceTree = SOURCE_ROOT;
+		};
+		CE7887F63A2F76E440CC6407 = {
+			isa = PBXBuildFile;
+			fileRef = 36E10482DB8CCC9682F36C71;
 		};
 		CF052370AFDE71D3B7745306 = {
 			isa = PBXGroup;
@@ -1450,13 +1929,17 @@
 			isa = PBXBuildFile;
 			fileRef = 0A86C8A642B7684A2CA804DE;
 		};
+		D5D383CF9D4CA6F1442990C1 = {
+			isa = PBXBuildFile;
+			fileRef = A070FD3ED0C31ED2ECE35DA7;
+		};
 		D5E367E13B8434FAD779789C = {
 			isa = PBXBuildFile;
 			fileRef = 753F3E2592D629452688755F;
 		};
-		D63D240C4692E6456CA64F5F = {
+		D6419C958D32506C1CE56308 = {
 			isa = PBXBuildFile;
-			fileRef = 1BE32799EFD87E0EC1ED3F0B;
+			fileRef = 33B086CDFABB3D25789975F4;
 		};
 		D6AA10AA89C6C39EE3AF8094 = {
 			isa = PBXBuildFile;
@@ -1498,6 +1981,13 @@
 			isa = PBXBuildFile;
 			fileRef = 743676AFC5D4EAD2B6406C2C;
 		};
+		DA3E1AED3B3F84EDF9D6CAC5 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = SettingsGeneralTab.swift;
+			path = Sources/SupercyKit/SettingsGeneralTab.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		DA4D01C148297D2E202462A8 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -1512,6 +2002,10 @@
 		DDEC9325337F96F875CD6289 = {
 			isa = PBXBuildFile;
 			fileRef = 12277FC1A581FBDAF3B28766;
+		};
+		DF39B0BF64B7BA042653C2A9 = {
+			isa = PBXBuildFile;
+			fileRef = 4BDF4DD34C2367ECE25BABAE;
 		};
 		DFD27D2BB0AE3F55E9E283B2 = {
 			isa = PBXBuildFile;
@@ -1531,11 +2025,32 @@
 			path = Sources/SupercyApp/PinWindow.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		E28CD1368A63A66D7E3429CB = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = WorkspaceFrontApp.swift;
+			path = Sources/SupercyApp/WorkspaceFrontApp.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		E3451EBD53DA4FB66CE99573 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = CaptureWindow.swift;
+			path = Sources/SupercyKit/CaptureWindow.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		E4C9154F838015D8F40D0E82 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			name = AnnotationViewport.swift;
 			path = Sources/SupercyKit/AnnotationViewport.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		E75AA903B7F034F799C2BD67 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "HistoryViewModel+Keys.swift";
+			path = "Sources/SupercyKit/HistoryViewModel+Keys.swift";
 			sourceTree = SOURCE_ROOT;
 		};
 		E7FBB617B99556DE11B83D55 = {
@@ -1549,9 +2064,34 @@
 			path = Sources/SupercyApp/AnnotationEditor.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		E883A6A5A1A382B2FFED0B42 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = AnnotationHandles.swift;
+			path = Sources/SupercyKit/AnnotationHandles.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		E8A88BB50117B4373E7392AF = {
+			isa = PBXBuildFile;
+			fileRef = 61436360E9540A0EABDBB91D;
+		};
+		E908A4DEC4A7DF6EC806D0AD = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "AnnotationCanvasView+Drawing.swift";
+			path = "Sources/SupercyApp/AnnotationCanvasView+Drawing.swift";
+			sourceTree = SOURCE_ROOT;
+		};
 		EB066EF68B669ABCAF78E973 = {
 			isa = PBXBuildFile;
 			fileRef = F1D411B7AF6339985E96DB1F;
+		};
+		EC0CA744A3794286306C61F8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = HistoryCell.swift;
+			path = Sources/SupercyApp/HistoryCell.swift;
+			sourceTree = SOURCE_ROOT;
 		};
 		EC9EFBB6C1B26C1D3B8C3933 = {
 			isa = PBXBuildFile;
@@ -1598,6 +2138,14 @@
 			path = Sources/SupercyKit/SettingsModel.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		F20C320A2D5D0945473D41C8 = {
+			isa = PBXBuildFile;
+			fileRef = EC0CA744A3794286306C61F8;
+		};
+		F2EE7F48BF60511F031435DF = {
+			isa = PBXBuildFile;
+			fileRef = 4DB82FF6689E60357A57BBF8;
+		};
 		F32AB9268883F2B005455C27 = {
 			isa = PBXBuildFile;
 			fileRef = CBE3ABB6E7B7E3F9ADC5BCE4;
@@ -1620,9 +2168,24 @@
 			isa = PBXBuildFile;
 			fileRef = 814CA67000F71A4E2271E2CD;
 		};
+		F6E5C0E72F106F2D05896278 = {
+			isa = PBXBuildFile;
+			fileRef = E3451EBD53DA4FB66CE99573;
+		};
+		F722D5175294DD04269DDFB8 = {
+			isa = PBXBuildFile;
+			fileRef = FEFE37096BB0B3C6CDD1D273;
+		};
 		F735AE77198E2E215B8B2163 = {
 			isa = PBXBuildFile;
 			fileRef = 4B5D565C8EC281FE6E5B1E03;
+		};
+		F7C6E16C56D7ECB742462C58 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = "AnnotationCanvasView+Keys.swift";
+			path = "Sources/SupercyApp/AnnotationCanvasView+Keys.swift";
+			sourceTree = SOURCE_ROOT;
 		};
 		FA473FF2A4A1A2DA1DE7A620 = {
 			isa = PBXFileReference;
@@ -1630,6 +2193,10 @@
 			name = PinMetrics.swift;
 			path = Sources/SupercyKit/PinMetrics.swift;
 			sourceTree = SOURCE_ROOT;
+		};
+		FA84366F3FC37735802956D6 = {
+			isa = PBXBuildFile;
+			fileRef = FEFE37096BB0B3C6CDD1D273;
 		};
 		FAD44FE9A88644FF5BA811E4 = {
 			isa = PBXFileReference;
@@ -1683,6 +2250,20 @@
 			lastKnownFileType = sourcecode.swift;
 			name = PinArchive.swift;
 			path = Sources/SupercyKit/PinArchive.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		FE2C5364F1C107CAE441EBD9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = LineReader.swift;
+			path = Sources/SupercyApp/LineReader.swift;
+			sourceTree = SOURCE_ROOT;
+		};
+		FEFE37096BB0B3C6CDD1D273 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = ChooseResult.swift;
+			path = Sources/SupercyKit/ChooseResult.swift;
 			sourceTree = SOURCE_ROOT;
 		};
 		FF4C8B5BA2BAA52E0F77469C = {

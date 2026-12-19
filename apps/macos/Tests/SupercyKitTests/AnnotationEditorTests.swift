@@ -63,6 +63,21 @@ final class AnnotationGestureTests: XCTestCase {
                        AnnotationRect(x: 0, y: 0, width: 40, height: 60))
         XCTAssertNil(AnnotationGesture.cropBox(from: point(50, 50), to: point(80, 80), imageWidth: 40, imageHeight: 40))
     }
+
+    func testResizingByAHandleMovesOnlyItsEdges() {
+        let rect = AnnotationShapeKind.rect(rect: AnnotationRect(x: 10, y: 10, width: 40, height: 30), filled: false)
+        guard case let .rect(moved, _)? = AnnotationGesture.resized(rect, handle: .topLeft, to: point(0, 5)) else {
+            return XCTFail("a box resizes")
+        }
+        XCTAssertEqual(moved, AnnotationRect(x: 0, y: 5, width: 50, height: 35))
+        let line = AnnotationShapeKind.line(from: point(0, 0), to: point(10, 10))
+        guard case let .line(from, to)? = AnnotationGesture.resized(line, handle: .end, to: point(20, 5)) else {
+            return XCTFail("a line end moves")
+        }
+        XCTAssertEqual(from, point(0, 0))
+        XCTAssertEqual(to, point(20, 5))
+        XCTAssertNil(AnnotationGesture.resized(line, handle: .topLeft, to: point(1, 1)))
+    }
 }
 
 final class AnnotationToolTests: XCTestCase {
