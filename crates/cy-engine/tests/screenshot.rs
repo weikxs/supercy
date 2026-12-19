@@ -17,6 +17,7 @@ use cy_platform::MemoryKeyStore;
 
 const T0: u64 = 1_700_000_000_000;
 const MIB: usize = 1024 * 1024;
+const MIB_U32: u32 = 1024 * 1024;
 
 /// PNG-signed demo bytes of `size` (the engine checks the signature, not the whole image).
 fn png_like(size: usize, fill: u8) -> Vec<u8> {
@@ -133,7 +134,7 @@ fn screenshots_count_toward_the_image_total() {
     let mut engine = open(&dir, &keys);
     engine
         .update_settings(Settings {
-            max_image_bytes: MIB as u32,
+            max_image_bytes: MIB_U32,
             max_image_total_bytes: 2 * MIB as u64,
             ..Settings::default()
         })
@@ -162,7 +163,7 @@ fn a_screenshot_larger_than_the_image_total_is_dropped_not_reported_stored() {
     let mut engine = open(&dir, &keys);
     engine
         .update_settings(Settings {
-            max_image_bytes: MIB as u32,
+            max_image_bytes: MIB_U32,
             max_image_total_bytes: MIB as u64,
             ..Settings::default()
         })
