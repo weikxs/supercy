@@ -16,14 +16,7 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
     weak var delegate: AnnotationEditorDelegate?
     private var window: KeyableWindow?
     private var canvas: AnnotationCanvasView?
-    private var toolButtons: NSSegmentedControl?
-    private var colorButtons: NSSegmentedControl?
-    private var widthButtons: NSSegmentedControl?
-    private var sizeButtons: NSPopUpButton?
-    private var undoButton: NSButton?
-    private var redoButton: NSButton?
-    /// Copy Text, Pin, Save and Copy: off while an export runs.
-    private var outputButtons: [NSButton] = []
+    private var toolbar: AnnotationToolbar?
     /// Whether the finished image is being made (off the main thread).
     private var isExporting = false
     /// Whether there are edits not yet copied, saved or pinned.
@@ -79,7 +72,8 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
         window.delegate = self
         window.collectionBehavior = [.fullScreenAuxiliary]
         let content = NSView(frame: NSRect(origin: .zero, size: size))
-        let toolbar = makeToolbar()
+        let toolbar = AnnotationToolbar(editor: self)
+        self.toolbar = toolbar
         toolbar.frame = NSRect(x: 0, y: size.height - Self.toolbarHeight, width: size.width, height: Self.toolbarHeight)
         toolbar.autoresizingMask = [.width, .minYMargin]
         canvas.frame = NSRect(x: 0, y: 0, width: size.width, height: size.height - Self.toolbarHeight)
@@ -91,115 +85,37 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
         refreshControls()
     }
 
-    private func makeToolbar() -> NSView {
-        let bar = NSVisualEffectView()
-        bar.material = .titlebar
-        let tools = NSSegmentedControl(images: AnnotationTool.allCases.map { tool in
-            let title = "\(L10n.text(tool.titleKey)) (\(tool.key.uppercased()))"
-            return NSImage(systemSymbolName: tool.symbolName, accessibilityDescription: title) ?? NSImage()
-        }, trackingMode: .selectOne, target: self, action: #selector(toolChosen(_:)))
-        for (index, tool) in AnnotationTool.allCases.enumerated() {
-            tools.setToolTip("\(L10n.text(tool.titleKey)) (\(tool.key.uppercased()))", forSegment: index)
-        }
-        let colors = NSSegmentedControl(images: AnnotationPalette.colors.map(Self.swatch), trackingMode: .selectOne,
-                                        target: self, action: #selector(colorChosen(_:)))
-        colors.setAccessibilityLabel(L10n.text(.color))
-        let widths = NSSegmentedControl(labels: AnnotationPalette.widths.map { "\(Int($0))" }, trackingMode: .selectOne,
-                                        target: self, action: #selector(widthChosen(_:)))
-        widths.toolTip = L10n.text(.lineWidth)
-        let sizes = NSPopUpButton(frame: .zero, pullsDown: false)
-        sizes.addItems(withTitles: AnnotationPalette.fontSizes.map { "\(Int($0)) pt" })
-        sizes.target = self
-        sizes.action = #selector(sizeChosen(_:))
-        sizes.toolTip = L10n.text(.textSize)
-        let undo = symbolButton("arrow.uturn.backward", .undo, "⌘Z", #selector(undoClicked))
-        let redo = symbolButton("arrow.uturn.forward", .redo, "⇧⌘Z", #selector(redoClicked))
-        let actions = [
-            symbolButton("text.viewfinder", .copyText, "⌘⇧C", #selector(copyTextClicked)),
-            symbolButton("pin", .pinToScreen, "⌥T", #selector(pinClicked)),
-            symbolButton("square.and.arrow.down", .save, "⌘S", #selector(saveClicked)),
-            symbolButton("doc.on.doc", .copy, "⌘C", #selector(copyClicked)),
-        ]
-        let stack = NSStackView(views: [tools, colors, widths, sizes, undo, redo, NSView()] + actions)
-        stack.orientation = .horizontal
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
-        stack.setHuggingPriority(.defaultLow, for: .horizontal)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        bar.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
-            stack.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-        ])
-        toolButtons = tools
-        colorButtons = colors
-        widthButtons = widths
-        sizeButtons = sizes
-        undoButton = undo
-        redoButton = redo
-        outputButtons = actions
-        return bar
-    }
-
-    private func symbolButton(_ symbol: String, _ title: L10nKey, _ shortcut: String, _ action: Selector) -> NSButton {
-        let label = L10n.text(title).replacingOccurrences(of: "…", with: "")
-        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage(),
-                              target: self, action: action)
-        button.toolTip = "\(label) (\(shortcut))"
-        button.setAccessibilityLabel(label)
-        return button
-    }
-
-    /// A small round swatch of `color` for the colour buttons.
-    private static func swatch(_ color: AnnotationColor) -> NSImage {
-        NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
-            let fill = NSColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255,
-                               blue: CGFloat(color.b) / 255, alpha: 1)
-            fill.setFill()
-            let circle = NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1))
-            circle.fill()
-            NSColor.separatorColor.setStroke()
-            circle.stroke()
-            return true
-        }
-    }
-
     private func refreshControls() {
         guard let canvas else { return }
-        toolButtons?.selectedSegment = AnnotationTool.allCases.firstIndex(of: canvas.tool) ?? 0
-        colorButtons?.selectedSegment = canvas.palette.colorIndex
-        widthButtons?.selectedSegment = canvas.palette.widthIndex
-        sizeButtons?.selectItem(at: canvas.palette.fontSizeIndex)
-        undoButton?.isEnabled = canvas.document.canUndo()
-        redoButton?.isEnabled = canvas.document.canRedo()
+        toolbar?.show(tool: canvas.tool, palette: canvas.palette, canUndo: canvas.document.canUndo(),
+                      canRedo: canvas.document.canRedo())
     }
 
-    // MARK: Controls
+    // MARK: Controls (the toolbar's actions)
 
-    @objc private func toolChosen(_ sender: NSSegmentedControl) {
+    @objc func toolChosen(_ sender: NSSegmentedControl) {
         guard AnnotationTool.allCases.indices.contains(sender.selectedSegment) else { return }
         canvas?.tool = AnnotationTool.allCases[sender.selectedSegment]
         window?.makeFirstResponder(canvas)
     }
 
-    @objc private func colorChosen(_ sender: NSSegmentedControl) {
+    @objc func colorChosen(_ sender: NSSegmentedControl) {
         canvas?.palette.colorIndex = sender.selectedSegment
         canvas?.paletteChanged()
     }
 
-    @objc private func widthChosen(_ sender: NSSegmentedControl) {
+    @objc func widthChosen(_ sender: NSSegmentedControl) {
         canvas?.palette.widthIndex = sender.selectedSegment
         canvas?.paletteChanged()
     }
 
-    @objc private func sizeChosen(_ sender: NSPopUpButton) {
+    @objc func sizeChosen(_ sender: NSPopUpButton) {
         canvas?.palette.fontSizeIndex = sender.indexOfSelectedItem
         canvas?.paletteChanged()
     }
 
-    @objc private func undoClicked() { canvas?.undo() }
-    @objc private func redoClicked() { canvas?.redo() }
+    @objc func undoClicked() { canvas?.undo() }
+    @objc func redoClicked() { canvas?.redo() }
 
     // MARK: Output
 
@@ -234,10 +150,10 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
 
     private func setExporting(_ exporting: Bool) {
         isExporting = exporting
-        for button in outputButtons { button.isEnabled = !exporting }
+        toolbar?.setOutputsEnabled(!exporting)
     }
 
-    @objc private func copyClicked() {
+    @objc func copyClicked() {
         export { [weak self] data, image in
             guard let self else { return }
             self.hasUnsavedEdits = false
@@ -246,7 +162,7 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
         }
     }
 
-    @objc private func saveClicked() {
+    @objc func saveClicked() {
         guard let canvas, !isExporting else { return }
         canvas.finishTextEditing()
         let panel = NSSavePanel()
@@ -275,7 +191,7 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
         }
     }
 
-    @objc private func pinClicked() {
+    @objc func pinClicked() {
         guard let canvas else { return }
         let scale = CGFloat(canvas.document.imageScale())
         export { [weak self] _, image in
@@ -286,7 +202,7 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
         }
     }
 
-    @objc private func copyTextClicked() {
+    @objc func copyTextClicked() {
         export { [weak self] _, image in
             guard let self else { return }
             self.delegate?.editor(self, copyTextIn: image)
@@ -305,17 +221,17 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
     /// Handles the editor's key equivalents; returns whether `event` was used.
     private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         guard let canvas, !canvas.isEditingText || event.modifierFlags.contains(.command) else { return false }
-        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let flags = event.modifierFlags.intersection(.shortcutRelevant)
         switch (event.keyCode, flags) {
-        case (6, .command): canvas.undo() // ⌘Z
-        case (6, [.command, .shift]): canvas.redo() // ⇧⌘Z
-        case (8, .command): if !canvas.isEditingText { copyClicked() } else { return false } // ⌘C
-        case (8, [.command, .shift]): copyTextClicked() // ⌘⇧C
-        case (1, .command): saveClicked() // ⌘S
-        case (0, .command): if !canvas.isEditingText { canvas.selectAll() } else { return false } // ⌘A
-        case (17, .option): pinClicked() // ⌥T
-        case (13, .command): window?.performClose(nil) // ⌘W
-        case (53, []): // Esc: first the selection, then the window
+        case (KeyCode.z, .command): canvas.undo()
+        case (KeyCode.z, [.command, .shift]): canvas.redo()
+        case (KeyCode.c, .command): if !canvas.isEditingText { copyClicked() } else { return false }
+        case (KeyCode.c, [.command, .shift]): copyTextClicked()
+        case (KeyCode.s, .command): saveClicked()
+        case (KeyCode.a, .command): if !canvas.isEditingText { canvas.selectAll() } else { return false }
+        case (KeyCode.t, .option): pinClicked()
+        case (KeyCode.w, .command): window?.performClose(nil)
+        case (KeyCode.escape, []): // first the selection, then the window
             if canvas.selection.isEmpty { window?.performClose(nil) } else { canvas.clearSelection() }
         default: return false
         }
@@ -367,6 +283,7 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
         window?.contentView = nil
         window = nil
         canvas = nil
+        toolbar = nil
         delegate?.editorDidClose(self)
     }
 }

@@ -39,6 +39,20 @@ extension NSPasteboardItem {
     }
 }
 
+extension NSButton {
+    /// A button showing the SF Symbol `symbol`, named from the strings table (without "…") for
+    /// VoiceOver, with its shortcut in the tooltip.
+    static func symbol(_ symbol: String, title: L10nKey, shortcut: String, target: AnyObject?,
+                       action: Selector) -> NSButton {
+        let label = L10n.text(title).replacingOccurrences(of: "…", with: "")
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage()
+        let button = NSButton(image: image, target: target, action: action)
+        button.toolTip = "\(label) (\(shortcut))"
+        button.setAccessibilityLabel(label)
+        return button
+    }
+}
+
 extension NSMenuItem {
     /// A menu item titled from the strings table, sent to `target`.
     convenience init(_ key: L10nKey, action: Selector?, target: AnyObject?, keyEquivalent: String = "") {

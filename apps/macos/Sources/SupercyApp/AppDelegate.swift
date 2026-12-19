@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 /// Wires everything together according to the launch mode (see `LaunchMode`): the isolated mode
 /// never touches the user's clipboard, keychain or shortcuts; the trial reads the real clipboard
@@ -13,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Screenshots and pins (not in the isolated mode).
     private var capture: CaptureCoordinator?
     private var editors: AnnotationEditors?
-    private var settingsWindow: NSWindow?
+    private var settingsPresenter: SettingsPresenter?
     private var system: SystemIntegration = MacSystemIntegration()
     private let clock = SystemClock()
     private var measurement: MeasurementScript?
@@ -22,9 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var baseline = false
     /// One-shot timer that hands freed memory back after a burst of copies.
     private var reliefTimer: Timer?
-    private var settingsProcess: SettingsProcess?
     private var settingsUI: SettingsUIApp?
-    private var launchMode: LaunchMode = .normal
     private static let reliefDelay: TimeInterval = 1
     /// Pins are kept a moment after the last change, so closing several encodes them once.
     private var pinsSaveTimer: Timer?
@@ -60,7 +57,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func start(_ options: LaunchOptions) throws {
         let mode = options.mode
-        launchMode = mode
         let keystore: Keystore
         switch mode {
         case .normal: keystore = KeychainKeystore()
@@ -85,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         baseline = mode == .isolated && ProcessInfo.processInfo.environment["SUPERCY_MEASURE_BASELINE"] == "1"
         if !baseline { panel.onClosed = { Self.releaseFreedMemory() } }
         statusItem.onOpenSettings = { [weak self] in self?.openSettings() }
-        if mode.allowsUpdateCheck { statusItem.onCheckForUpdates = { [weak self] in self?.checkForUpdates() } }
+        if mode.allowsUpdateCheck { statusItem.onCheckForUpdates = { UpdateAlert.check() } }
         controller.onIngest = { [weak self, weak statusItem] _ in
             statusItem?.refresh()
             self?.scheduleRelief()
@@ -94,7 +90,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.controller = controller
         self.panel = panel
         self.statusItem = statusItem
-        if mode.allowsScreenCapture { setUpCapture(controller: controller, panel: panel, statusItem: statusItem) }
+        settingsPresenter = SettingsPresenter(engine: engine, system: system, launchMode: mode, inProcess: baseline,
+                                              onSaved: { [weak self] settings in self?.settingsChanged(settings) })
+        if mode.allowsScreenCapture {
+            let wiring = CaptureWiring(controller: controller, panel: panel, statusItem: statusItem,
+                                       onPinsChanged: { [weak self] in self?.scheduleSavePins() })
+            capture = wiring.capture
+            editors = wiring.editors
+        }
         if mode.registersGlobalShortcut {
             let hotKey = HotKey { [weak self] in self?.panel?.toggle(near: self?.statusItem?.button) }
             register(hotKey, settings.historyShortcut)
@@ -114,67 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.offscreen = true
             let script = MeasurementScript(controller: controller, pasteboard: memory, panel: panel,
                                            openSettings: { [weak self] in self?.openSettings(offscreen: true) },
-                                           closeSettings: { [weak self] in
-                                               self?.settingsWindow?.close()
-                                               self?.settingsProcess?.close()
-                                           })
+                                           closeSettings: { [weak self] in self?.settingsPresenter?.close() })
             measurement = script
             script.run(scenario)
-        }
-    }
-
-    /// Screenshots and pins: small objects only; windows and images exist only while in use.
-    private func setUpCapture(controller: ClipboardController, panel: HistoryPanelController,
-                              statusItem: StatusItemController) {
-        let pins = PinsController()
-        let output = CaptureOutput(controller: controller, pins: pins)
-        pins.onCopy = { [weak output] image in output?.copy(image) }
-        pins.onSave = { [weak output] image in output?.save(image) }
-        pins.onCopyText = { [weak output] image in output?.copyText(in: image) }
-        pins.onClosed = { Self.releaseFreedMemory() }
-        pins.onChanged = { [weak self] in self?.scheduleSavePins() }
-        do {
-            if let saved = try controller.engine.savedPins() { pins.restore(saved) }
-        } catch {
-            NSLog("Supercy: the saved pins could not be read: %@", SettingsModel.message(error))
-        }
-        let editors = AnnotationEditors(output: output, pins: pins)
-        editors.onClosed = { Self.releaseFreedMemory() }
-        output.onEdit = { [weak editors] image, scale in editors?.open(image, scale: scale) }
-        pins.onAnnotate = { [weak editors] image, scale in editors?.open(image, scale: scale) }
-        panel.onAnnotateImage = { [weak editors] data in editors?.open(imageData: data) }
-        self.editors = editors
-        let capture = CaptureCoordinator(output: output, pins: pins)
-        capture.onFinished = { Self.releaseFreedMemory() }
-        panel.onPinImage = { [weak pins] data in pins?.pin(imageData: data) }
-        panel.onPinText = { [weak pins] text in pins?.pin(text: text) }
-        panel.onCopyText = { [weak output] data in output?.copyText(inImageData: data) }
-        statusItem.capture = capture
-        self.capture = capture
-    }
-
-    /// FR-8.15: one request to GitHub's public release information, only when asked.
-    private func checkForUpdates() {
-        let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        UpdateChecker(fetcher: URLSessionReleaseFetcher()).check(currentVersion: current) { result in
-            let alert = NSAlert()
-            switch result {
-            case let .upToDate(version):
-                alert.messageText = String(format: L10n.text(.upToDate), version)
-            case let .available(release):
-                alert.messageText = String(format: L10n.text(.updateAvailable), release.version)
-                alert.informativeText = String(format: L10n.text(.updateAvailableDetail), current)
-                alert.addButton(withTitle: L10n.text(.openReleasePage))
-                alert.addButton(withTitle: L10n.text(.cancel))
-            case .noRelease:
-                alert.messageText = L10n.text(.noReleaseYet)
-            case .failed:
-                alert.messageText = L10n.text(.updateCheckFailed)
-            }
-            NSApp.activate(ignoringOtherApps: true)
-            if alert.runModal() == .alertFirstButtonReturn, case let .available(release) = result {
-                NSWorkspace.shared.open(release.page)
-            }
         }
     }
 
@@ -211,7 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         savePins()
-        settingsProcess?.close()
+        settingsPresenter?.close()
         controller?.stop()
         guard let controller, (try? controller.engine.settings().clearOnQuit) == true else { return }
         do {
@@ -226,46 +171,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // menu bar icon is hidden.
         openSettings()
         return false
-    }
-
-    /// Opens the settings in their own short-lived process (in-process only for the
-    /// measurement baseline).
-    private func openSettings(offscreen: Bool = false) {
-        guard !baseline else {
-            openSettingsInProcess(offscreen: offscreen)
-            return
-        }
-        guard let controller else { return }
-        let process = settingsProcess ?? SettingsProcess(
-            store: EngineSettingsStore(engine: controller.engine),
-            onSaved: { [weak self] settings in self?.settingsChanged(settings) },
-            onExit: { Self.releaseFreedMemory() }
-        )
-        settingsProcess = process
-        var arguments: [String] = []
-        if launchMode == .trial { arguments.append("--trial") }
-        if offscreen { arguments.append("--offscreen") }
-        process.open(extraArguments: arguments)
-    }
-
-    /// The settings window inside this process (measurement baseline only).
-    private func openSettingsInProcess(offscreen: Bool) {
-        guard let controller, let model = try? SettingsModel(engine: controller.engine, system: system) else { return }
-        model.onSaved = { [weak self] settings in self?.settingsChanged(settings) }
-        let window = settingsWindow ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 520),
-                                                styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = L10n.text(.settings).replacingOccurrences(of: "…", with: "")
-        window.contentView = NSHostingView(rootView: SettingsView(model: model))
-        window.isReleasedWhenClosed = false
-        settingsWindow = window
-        if offscreen {
-            window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-            window.orderFront(nil)
-        } else {
-            window.center()
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
-        }
     }
 
     /// After copies stop for a moment, hands freed memory back (no timer runs otherwise).
@@ -283,6 +188,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// goes back down instead of keeping the peak.
     static func releaseFreedMemory() {
         malloc_zone_pressure_relief(nil, 0)
+    }
+
+    private func openSettings(offscreen: Bool = false) {
+        settingsPresenter?.open(offscreen: offscreen)
     }
 
     private func settingsChanged(_ settings: Settings) {

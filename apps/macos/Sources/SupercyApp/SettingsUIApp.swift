@@ -1,5 +1,5 @@
 import AppKit
-import SwiftUI
+
 
 /// The settings process: shows the settings window, sends changes to the main process, and
 /// quits when the window closes or the main process closes the pipe.
@@ -41,20 +41,10 @@ final class SettingsUIApp: NSObject, NSWindowDelegate {
     }
 
     private func show(_ model: SettingsModel, offscreen: Bool) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 520),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = L10n.text(.settings).replacingOccurrences(of: "…", with: "")
-        window.contentView = NSHostingView(rootView: SettingsView(model: model))
+        let window = SettingsWindow.make()
         window.delegate = self
         self.window = window
-        if offscreen {
-            window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-            window.orderFront(nil)
-        } else {
-            window.center()
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
-        }
+        SettingsWindow.show(model, in: window, offscreen: offscreen)
     }
 
     func windowWillClose(_ notification: Notification) {
