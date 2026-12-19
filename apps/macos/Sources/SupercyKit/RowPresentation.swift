@@ -24,13 +24,23 @@ public enum RowPresentation {
     }
 
     /// The row title with matches in bold.
-    public static func title(for item: ItemSummary, showSpecialChars: Bool, fontSize: CGFloat) -> NSAttributedString {
+    public static func title(for item: ItemSummary, showSpecialChars: Bool, fontSize: CGFloat,
+                             maxLength: Int = defaultTitleLength) -> NSAttributedString {
         if item.kind == .image {
             let size = item.imageWidth.map { "\($0)×\(item.imageHeight ?? 0)" } ?? ""
             return NSAttributedString(string: "\(L10n.text(.kindImage)) \(size)", attributes: [.font: NSFont.systemFont(ofSize: fontSize)])
         }
-        let title = PreviewFormatter.title(item.preview, showSpecialChars: showSpecialChars)
+        let title = cut(PreviewFormatter.title(item.preview, showSpecialChars: showSpecialChars), to: maxLength)
         return highlighted(title, matches: item.matches, fontSize: fontSize)
+    }
+
+    /// The core's default longest title (its whole preview).
+    public static let defaultTitleLength = 300
+
+    /// `text` cut to `length` characters, with an ellipsis when something was cut (P-31).
+    static func cut(_ text: String, to length: Int) -> String {
+        guard length > 0, text.count > length else { return text }
+        return String(text.prefix(length - 1)) + "…"
     }
 
     /// `text` with the UTF-16 `matches` in bold.

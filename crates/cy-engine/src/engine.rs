@@ -384,6 +384,9 @@ impl Engine {
         self.store.write_meta(SETTINGS_KEY, &encoded)?;
         let removed = self.store.apply_limits(&settings.limits())?;
         self.forget(&removed);
+        if self.settings.restore_pins && !settings.restore_pins {
+            self.forget_saved_pins()?;
+        }
         self.policy = settings.filter_policy();
         self.settings = settings;
         Ok(&self.settings)

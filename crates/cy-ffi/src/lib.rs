@@ -33,10 +33,13 @@ pub use engine::{
 };
 pub use error::{KeystoreError, SupercyError};
 pub use images::{
-    CapturedImage, ImageOrigin, annotation_source_id, max_screenshot_bytes, screenshot_source_id,
+    CapturedImage, ImageOrigin, annotation_source_id, max_saved_pins_bytes, max_screenshot_bytes,
+    screenshot_source_id,
 };
 pub use keystore::Keystore;
-pub use settings::{Language, MenuIcon, PinPosition, PopupPosition, Settings, SortOrder};
+pub use settings::{
+    CaptureDefault, Language, MenuIcon, PinPosition, PopupPosition, Settings, SortOrder,
+};
 pub use snippets::{Snippet, SnippetGroup};
 pub use types::{
     ClipEntry, ClipboardSnapshot, DropReason, ImageFormat, IngestOutcome, IngestResult, ItemKind,

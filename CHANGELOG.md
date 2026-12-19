@@ -52,6 +52,9 @@ Nothing has been released yet. This section records what exists on `main` so far
   creates, renames and deletes groups. In a group: ⏎ pastes, ⌥⏎ copies, ⌘N writes a new snippet, ⌘E edits one,
   ⌥⌫ deletes it, and search (pinyin included) works as in the history. ⌘D in the history adds the selected text,
   or the merged selection, to a group.
+- Settings: what Return does after choosing a screenshot area (copy, annotate or pin), the longest row title in
+  the history, and keeping pins after Supercy restarts (off by default; the pins are then stored encrypted until
+  you close them, and turning it off forgets them).
 - Merge: select several rows with ⇧↑ and ⇧↓, then ⌘M pastes their texts as one (a line each, in list order) and
   ⌥⌘M copies it.
 - Pins can be turned by 90° (⌘R, ⇧⌘R or their menu), and ⌘-dragging a pin drops its image into another app.

@@ -552,6 +552,16 @@ void uniffi_cy_ffi_fn_method_supercyengine_rename_snippet_group(void*_Nonnull pt
 void uniffi_cy_ffi_fn_method_supercyengine_resume(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SAVE_PINS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SAVE_PINS
+void uniffi_cy_ffi_fn_method_supercyengine_save_pins(void*_Nonnull ptr, RustBuffer pins, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SAVED_PINS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SAVED_PINS
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_saved_pins(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SEARCH
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_search(void*_Nonnull ptr, RustBuffer query, RustBuffer mode, RustBuffer kind, uint32_t limit, RustCallStatus *_Nonnull out_status
@@ -642,6 +652,12 @@ RustBuffer uniffi_cy_ffi_fn_func_check_ignore_pattern(RustBuffer pattern, RustCa
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_CORE_VERSION
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_CORE_VERSION
 RustBuffer uniffi_cy_ffi_fn_func_core_version(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_MAX_SAVED_PINS_BYTES
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_MAX_SAVED_PINS_BYTES
+uint64_t uniffi_cy_ffi_fn_func_max_saved_pins_bytes(RustCallStatus *_Nonnull out_status
     
 );
 #endif
@@ -984,6 +1000,12 @@ uint16_t uniffi_cy_ffi_checksum_func_core_version(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_MAX_SAVED_PINS_BYTES
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_MAX_SAVED_PINS_BYTES
+uint16_t uniffi_cy_ffi_checksum_func_max_saved_pins_bytes(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_MAX_SCREENSHOT_BYTES
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_MAX_SCREENSHOT_BYTES
 uint16_t uniffi_cy_ffi_checksum_func_max_screenshot_bytes(void
@@ -1269,6 +1291,18 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_rename_snippet_group(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RESUME
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RESUME
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_resume(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SAVE_PINS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SAVE_PINS
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_save_pins(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SAVED_PINS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SAVED_PINS
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_saved_pins(void
     
 );
 #endif
