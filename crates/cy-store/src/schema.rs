@@ -70,7 +70,8 @@ pub(crate) fn migrate(conn: &mut Connection) -> Result<(), StoreError> {
     for (step, sql) in MIGRATIONS.iter().enumerate().skip(done) {
         let tx = conn.transaction().map_err(StoreError::from_sql)?;
         tx.execute_batch(sql).map_err(StoreError::from_sql)?;
-        tx.pragma_update(None, "user_version", step + 1)
+        let reached = i64::try_from(step + 1).map_err(|_| StoreError::Corrupt)?;
+        tx.pragma_update(None, "user_version", reached)
             .map_err(StoreError::from_sql)?;
         tx.commit().map_err(StoreError::from_sql)?;
     }
