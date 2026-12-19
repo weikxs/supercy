@@ -166,8 +166,10 @@ final class PinWindow: NSObject {
 
 /// The pin's content: the bitmap as a layer, scaled by the window size. ⌘-drag drops the image
 /// into another app (FR-12.6); a plain drag moves the pin.
-private final class PinView: NSView, NSDraggingSource {
+private final class PinView: NSView, NSDraggingSource, NSPasteboardItemDataProvider {
     weak var pin: PinWindow?
+    /// The image being dragged out, encoded only when the drop asks for its PNG.
+    private var draggedImage: CGImage?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -205,9 +207,10 @@ private final class PinView: NSView, NSDraggingSource {
     }
 
     private func dragImageOut(with event: NSEvent) {
-        guard let image = pin?.image, let png = CaptureImage.png(image) else { return }
+        guard let image = pin?.image else { return }
+        draggedImage = image
         let item = NSPasteboardItem()
-        item.setData(png, forType: .png)
+        item.setDataProvider(self, forTypes: [.png])
         let dragging = NSDraggingItem(pasteboardWriter: item)
         dragging.setDraggingFrame(bounds, contents: NSImage(cgImage: image, size: bounds.size))
         beginDraggingSession(with: [dragging], event: event, source: self)
@@ -216,6 +219,17 @@ private final class PinView: NSView, NSDraggingSource {
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         context == .outsideApplication ? .copy : []
     }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem,
+                    provideDataForType type: NSPasteboard.PasteboardType) {
+        guard type == .png, let image = draggedImage, let png = CaptureImage.png(image) else { return }
+        item.setData(png, forType: .png)
+    }
+
+    func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {
+        draggedImage = nil
+    }
+
 
     override func scrollWheel(with event: NSEvent) { pin?.scrolled(event) }
     override func magnify(with event: NSEvent) { pin?.pinched(event) }
