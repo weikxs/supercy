@@ -59,6 +59,17 @@ pub enum Language {
     English,
 }
 
+/// What ⏎ does after choosing a screenshot area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CaptureDefault {
+    /// Copy it.
+    Copy,
+    /// Open it in the annotation editor.
+    Annotate,
+    /// Pin it to the screen.
+    Pin,
+}
+
 /// Maps between the FFI enum and the engine's stored enum, both ways.
 macro_rules! both_ways {
     ($ffi:ident, $engine:ty, [$($variant:ident),+]) => {
@@ -81,6 +92,11 @@ both_ways!(
     [LastUsed, FirstCopied, CopyCount]
 );
 both_ways!(PinPosition, engine::PinPositionSetting, [Top, Bottom]);
+both_ways!(
+    CaptureDefault,
+    engine::CaptureDefault,
+    [Copy, Annotate, Pin]
+);
 both_ways!(
     MenuIcon,
     engine::MenuIcon,
@@ -173,6 +189,12 @@ pub struct Settings {
     pub visible_items: u32,
     /// Image preview height in the list, in points (16–400).
     pub image_preview_height: u32,
+    /// Longest row title in the list, in characters (20–300).
+    pub title_length: u32,
+    /// What ⏎ does after choosing a screenshot area.
+    pub capture_default: CaptureDefault,
+    /// Keep pins across restarts (off by default; they are stored encrypted).
+    pub restore_pins: bool,
     /// Interface language.
     pub language: Language,
 }
@@ -222,6 +244,9 @@ impl From<engine::Settings> for Settings {
                 clear_on_quit,
                 visible_items,
                 image_preview_height,
+                title_length,
+                capture_default,
+                restore_pins,
                 language
             ]
         )
@@ -265,6 +290,9 @@ impl From<Settings> for engine::Settings {
                 clear_on_quit,
                 visible_items,
                 image_preview_height,
+                title_length,
+                capture_default,
+                restore_pins,
                 language
             ]
         )
@@ -284,6 +312,9 @@ mod tests {
             language: engine::Language::SimplifiedChinese,
             menu_icon: engine::MenuIcon::Scissors,
             search_mode: engine::SearchModeSetting::Mixed,
+            capture_default: engine::CaptureDefault::Annotate,
+            restore_pins: true,
+            title_length: 60,
             ..engine::Settings::default()
         };
 
