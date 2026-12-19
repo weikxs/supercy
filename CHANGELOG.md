@@ -11,6 +11,11 @@ Nothing has been released yet. This section records what exists on `main` so far
 
 ### Added
 
+- A first Windows tray app (`apps/windows`, not released yet): it records the clipboard (text, HTML, RTF,
+  links, images and copied files) into the same encrypted history, keeps its key in Windows Credential Manager,
+  and opens a search window with Win+Shift+V (Ctrl+Alt+V when another app has that shortcut) to paste, paste
+  as plain text, copy, pin or delete. Content password managers mark as hidden from clipboard monitors is never
+  stored.
 - A macOS menu-bar app (macOS 14 or newer) that keeps a history of what you copy: text, rich text, links, images
   and references to copied files. It watches the clipboard only while recording is not paused.
 - A keyboard-first history panel, opened with a global shortcut (⇧⌘V by default): exact, fuzzy (with pinyin for

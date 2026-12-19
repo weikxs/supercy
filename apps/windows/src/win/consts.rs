@@ -1,0 +1,81 @@
+//! Win32 constants the shell uses, with their documented values (kept here, so the shell does not
+//! depend on where the bindings file each one).
+
+// Window messages.
+pub const WM_DESTROY: u32 = 0x0002;
+pub const WM_ACTIVATE: u32 = 0x0006;
+pub const WM_CLOSE: u32 = 0x0010;
+pub const WM_SETFONT: u32 = 0x0030;
+pub const WM_KEYDOWN: u32 = 0x0100;
+pub const WM_SYSKEYDOWN: u32 = 0x0104;
+pub const WM_COMMAND: u32 = 0x0111;
+pub const WM_TIMER: u32 = 0x0113;
+pub const WM_LBUTTONUP: u32 = 0x0202;
+pub const WM_RBUTTONUP: u32 = 0x0205;
+pub const WM_CONTEXTMENU: u32 = 0x007B;
+pub const WM_HOTKEY: u32 = 0x0312;
+pub const WM_CLIPBOARDUPDATE: u32 = 0x031D;
+pub const WM_APP: u32 = 0x8000;
+/// `WM_ACTIVATE`: the window lost activation.
+pub const WA_INACTIVE: usize = 0;
+
+// Window styles.
+pub const WS_POPUP: u32 = 0x8000_0000;
+pub const WS_CHILD: u32 = 0x4000_0000;
+pub const WS_VISIBLE: u32 = 0x1000_0000;
+pub const WS_BORDER: u32 = 0x0080_0000;
+pub const WS_VSCROLL: u32 = 0x0020_0000;
+pub const WS_TABSTOP: u32 = 0x0001_0000;
+pub const WS_EX_TOPMOST: u32 = 0x0000_0008;
+pub const WS_EX_TOOLWINDOW: u32 = 0x0000_0080;
+pub const WS_EX_CLIENTEDGE: u32 = 0x0000_0200;
+pub const ES_AUTOHSCROLL: u32 = 0x0080;
+pub const LBS_NOTIFY: u32 = 0x0001;
+pub const LBS_NOINTEGRALHEIGHT: u32 = 0x0100;
+pub const SW_HIDE: i32 = 0;
+pub const SW_SHOW: i32 = 5;
+/// `GetWindowLongPtrW` index of the window's own pointer.
+pub const GWLP_USERDATA: i32 = -21;
+/// `COLOR_WINDOW`: the background brush is the colour index plus one.
+pub const COLOR_WINDOW: usize = 5;
+pub const IDI_APPLICATION: usize = 32512;
+pub const IDC_ARROW: usize = 32512;
+pub const DEFAULT_GUI_FONT: i32 = 17;
+pub const MONITOR_DEFAULTTONEAREST: u32 = 2;
+/// `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2`.
+pub const PER_MONITOR_AWARE_V2: isize = -4;
+
+// Controls.
+pub const EN_CHANGE: u32 = 0x0300;
+pub const LBN_SELCHANGE: u32 = 1;
+pub const LBN_DBLCLK: u32 = 2;
+pub const LB_ADDSTRING: u32 = 0x0180;
+pub const LB_RESETCONTENT: u32 = 0x0184;
+pub const LB_SETCURSEL: u32 = 0x0186;
+pub const LB_GETCURSEL: u32 = 0x0188;
+
+// Tray and menus.
+pub const NIM_ADD: u32 = 0;
+pub const NIM_DELETE: u32 = 2;
+pub const NIF_MESSAGE: u32 = 0x1;
+pub const NIF_ICON: u32 = 0x2;
+pub const NIF_TIP: u32 = 0x4;
+pub const MF_STRING: u32 = 0x0;
+pub const MF_SEPARATOR: u32 = 0x800;
+pub const TPM_RIGHTBUTTON: u32 = 0x2;
+pub const TPM_NONOTIFY: u32 = 0x80;
+pub const TPM_RETURNCMD: u32 = 0x100;
+
+// Clipboard, memory, credentials, processes, input.
+pub const GMEM_MOVEABLE: u32 = 0x2;
+pub const CRED_TYPE_GENERIC: u32 = 1;
+pub const CRED_PERSIST_LOCAL_MACHINE: u32 = 2;
+pub const ERROR_NOT_FOUND: u32 = 1168;
+pub const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+pub const INPUT_KEYBOARD: u32 = 1;
+pub const KEYEVENTF_KEYUP: u32 = 0x2;
+pub const VK_SHIFT: u16 = 0x10;
+pub const VK_CONTROL: u16 = 0x11;
+pub const VK_MENU: u16 = 0x12;
+pub const MB_ICONINFORMATION: u32 = 0x40;
+pub const MB_ICONERROR: u32 = 0x10;

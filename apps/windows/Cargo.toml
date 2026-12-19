@@ -1,0 +1,54 @@
+[package]
+name = "supercy-windows"
+description = "Supercy for Windows: a tray app over the shared Rust core."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "supercy"
+path = "src/main.rs"
+
+[dependencies]
+cy-ffi.workspace = true
+png.workspace = true
+
+# Only the Win32 calls of the shell, raw bindings without a runtime of their own.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_Graphics_Gdi",
+  "Win32_Security_Credentials",
+  "Win32_System_DataExchange",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_Threading",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# The workspace lints, except `unsafe_code`, which is denied rather than forbidden: the `win`
+# module (Windows system calls only) allows it, as the FFI crate does for its scaffolding
+# (docs/development/standards.md, section 5). Everything else in this crate stays safe.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+module_name_repetitions = "allow"

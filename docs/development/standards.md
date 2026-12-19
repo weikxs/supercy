@@ -95,8 +95,9 @@ Enforced by `make privacy` (pre-commit hook) and review.
   size limit, never panics, and gets a fuzz target before the first release.
 - Network: listen only while sync is enabled or a pairing window is open, only on private addresses of
   physical interfaces.
-- `unsafe` is forbidden in the workspace; the FFI crate is the single exception, and only for generated
-  binding code.
+- `unsafe` is forbidden in the workspace, with two exceptions: the FFI crate, only for generated binding code,
+  and the `win` module of the Windows shell (`apps/windows/src/win`), only to call Win32 functions, each call
+  in a small function with a safe signature.
 
 ## 6. Supply chain
 

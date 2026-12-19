@@ -8,7 +8,8 @@ name: CI
 # alone runs only the privacy check, in seconds; a draft runs nothing. Merging to main starts
 # nothing, since the pull request was already tested. The macOS app build and its Swift tests, the
 # benchmarks and fuzzing are in full.yml, started by hand before a release; the release workflow
-# runs every check again before it publishes anything. Branch rules require this job, `check`.
+# runs every check again before it publishes anything. Branch rules require this job, `check`. A
+# second job, `windows`, builds and tests the Windows tray app on Windows.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -61,3 +62,21 @@ jobs:
       - name: Line coverage (at least 80%)
         if: steps.diff.outputs.code == 'true'
         run: make cover RUN=scripts/check.sh
+
+  # The Windows tray app (apps/windows): its Win32 code only compiles on Windows. Its plain-Rust
+  # modules are already tested by `check`; here they run again next to the Win32 code, with
+  # clippy on both and a release build of supercy.exe.
+  windows:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain
+      - name: Clippy
+        run: cargo clippy -p supercy-windows --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test -p supercy-windows --locked
+      - name: Release build
+        run: cargo build -p supercy-windows --release --locked

@@ -1,0 +1,20 @@
+//! Supercy for Windows: a tray app that records the clipboard into the shared Rust core and
+//! pastes from a search window.
+//!
+//! The shell stays thin (docs/development/standards.md, section 7): the modules at the top are
+//! plain Rust and tested on every platform; only `win` talks to Windows, and only it may use
+//! `unsafe`, for system calls.
+
+pub mod files;
+pub mod history;
+pub mod html;
+pub mod image;
+pub mod input;
+pub mod keystore;
+pub mod paste;
+pub mod snapshot;
+pub mod strings;
+pub mod text;
+
+#[cfg(windows)]
+pub mod win;
