@@ -132,23 +132,56 @@ pub(super) fn blur(canvas: &mut Pixmap, origin: (f32, f32), rect: &Rect, radius:
         return;
     };
     let radius = usize::try_from(radius).unwrap_or(usize::MAX);
+    let averages = Averages::new(radius);
     let mut pixels = read(canvas, &area);
     let mut out = Vec::new();
     let mut columns = Vec::new();
     for _ in 0..BLUR_PASSES {
         for row in pixels.chunks_exact_mut(area.width) {
-            box_blur(row, radius, &mut out);
+            box_blur(row, radius, &averages, &mut out);
             row.copy_from_slice(&out);
         }
-        box_blur_columns(&pixels, area.width, radius, &mut columns);
+        box_blur_columns(&pixels, area.width, radius, &averages, &mut columns);
         std::mem::swap(&mut pixels, &mut columns);
     }
     write(canvas, &area, &pixels);
 }
 
+/// The rounded average `(total + window / 2) / window` of every possible window total, looked
+/// up instead of divided (a division per channel and pixel was most of the blur's time).
+struct Averages {
+    table: Vec<u8>,
+}
+
+impl Averages {
+    fn new(radius: usize) -> Self {
+        let window = 2 * radius + 1;
+        let table = (0..=255 * window)
+            .map(|total| u8::try_from((total + window / 2) / window).unwrap_or(u8::MAX))
+            .collect();
+        Self { table }
+    }
+
+    fn of(&self, sum: [u32; 4]) -> Pixel {
+        sum.map(|total| {
+            usize::try_from(total)
+                .ok()
+                .and_then(|t| self.table.get(t))
+                .copied()
+                .unwrap_or(u8::MAX)
+        })
+    }
+}
+
 /// One box-blur pass down every column of the `width`-wide `pixels` into `out`, row by row (all
 /// columns at once, so memory is read in order). The same sums as [`box_blur`] on each column.
-fn box_blur_columns(pixels: &[Pixel], width: usize, radius: usize, out: &mut Vec<Pixel>) {
+fn box_blur_columns(
+    pixels: &[Pixel],
+    width: usize,
+    radius: usize,
+    averages: &Averages,
+    out: &mut Vec<Pixel>,
+) {
     out.clear();
     if width == 0 || pixels.len() < width {
         return;
@@ -159,15 +192,12 @@ fn box_blur_columns(pixels: &[Pixel], width: usize, radius: usize, out: &mut Vec
         &pixels[y * width..(y + 1) * width]
     };
     let r = isize::try_from(radius).unwrap_or(isize::MAX);
-    let window = u32::try_from(2 * radius + 1).unwrap_or(u32::MAX);
     let mut sums = vec![[0u32; 4]; width];
     for i in -r..=r {
         add_row(&mut sums, row(i), true);
     }
     for i in 0..isize::try_from(height).unwrap_or(isize::MAX) {
-        out.extend(sums.iter().map(|sum| {
-            sum.map(|total| u8::try_from((total + window / 2) / window).unwrap_or(u8::MAX))
-        }));
+        out.extend(sums.iter().map(|sum| averages.of(*sum)));
         add_row(&mut sums, row(i + r + 1), true);
         add_row(&mut sums, row(i - r), false);
     }
@@ -180,18 +210,17 @@ fn add_row(sums: &mut [[u32; 4]], row: &[Pixel], plus: bool) {
 }
 
 /// One box-blur pass over `line` into `out`, repeating the edge pixels beyond the ends.
-fn box_blur(line: &[Pixel], radius: usize, out: &mut Vec<Pixel>) {
+fn box_blur(line: &[Pixel], radius: usize, averages: &Averages, out: &mut Vec<Pixel>) {
     out.clear();
     let len = line.len();
     let at = |i: isize| line[usize::try_from(i).unwrap_or(0).min(len - 1)];
     let r = isize::try_from(radius).unwrap_or(isize::MAX);
-    let window = u32::try_from(2 * radius + 1).unwrap_or(u32::MAX);
     let mut sum = [0u32; 4];
     for i in -r..=r {
         add(&mut sum, at(i), true);
     }
     for i in 0..isize::try_from(len).unwrap_or(isize::MAX) {
-        out.push(sum.map(|total| u8::try_from((total + window / 2) / window).unwrap_or(u8::MAX)));
+        out.push(averages.of(sum));
         add(&mut sum, at(i + r + 1), true);
         add(&mut sum, at(i - r), false);
     }
@@ -289,11 +318,17 @@ mod tests {
             .collect();
         for radius in [0, 1, 2, 9] {
             let mut together = Vec::new();
-            box_blur_columns(&pixels, width, radius, &mut together);
+            box_blur_columns(
+                &pixels,
+                width,
+                radius,
+                &Averages::new(radius),
+                &mut together,
+            );
             let mut out = Vec::new();
             for x in 0..width {
                 let column: Vec<Pixel> = (0..height).map(|y| pixels[y * width + x]).collect();
-                box_blur(&column, radius, &mut out);
+                box_blur(&column, radius, &Averages::new(radius), &mut out);
                 for (y, pixel) in out.iter().enumerate() {
                     assert_eq!(
                         together[y * width + x],
@@ -304,8 +339,24 @@ mod tests {
             }
         }
         let mut empty = vec![[1, 2, 3, 4]];
-        box_blur_columns(&[], 0, 3, &mut empty);
+        box_blur_columns(&[], 0, 3, &Averages::new(3), &mut empty);
         assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn the_average_table_rounds_like_the_division() {
+        for radius in [0, 1, 7, 16] {
+            let averages = Averages::new(radius);
+            let window = u32::try_from(2 * radius + 1).unwrap();
+            for total in (0..=255 * window).step_by(7) {
+                let expected = u8::try_from((total + window / 2) / window).unwrap();
+                assert_eq!(
+                    averages.of([total; 4]),
+                    [expected; 4],
+                    "radius {radius}, total {total}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -316,7 +367,7 @@ mod tests {
         blur(&mut pixmap, (0.0, 0.0), &Rect::new(10.0, 10.0, 4.0, 4.0), 2);
         assert_eq!(pixmap, before);
         let mut single = vec![];
-        box_blur(&[[9, 9, 9, 9]], 5, &mut single);
+        box_blur(&[[9, 9, 9, 9]], 5, &Averages::new(5), &mut single);
         assert_eq!(single, [[9, 9, 9, 9]]);
     }
 }
