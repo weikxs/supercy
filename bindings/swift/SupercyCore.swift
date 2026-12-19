@@ -1558,6 +1558,25 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func resume() throws 
     
     /**
+     * Keeps `pins` (the shell's own format, or none) for the next start; nothing is kept while
+     * restoring pins is off.
+     *
+     * # Errors
+     *
+     * `Internal`, also when they are larger than `max_saved_pins_bytes()`.
+     */
+    func savePins(pins: Data?) throws 
+    
+    /**
+     * The pins saved for this start, when restoring pins is on and there are any (FR-13.10).
+     *
+     * # Errors
+     *
+     * `Internal`.
+     */
+    func savedPins() throws  -> Data?
+    
+    /**
      * The best matches for `query` (an empty query lists everything).
      *
      * # Errors
@@ -2074,6 +2093,35 @@ open func resume()throws   {try rustCallWithError(FfiConverterTypeSupercyError_l
     uniffi_cy_ffi_fn_method_supercyengine_resume(self.uniffiClonePointer(),$0
     )
 }
+}
+    
+    /**
+     * Keeps `pins` (the shell's own format, or none) for the next start; nothing is kept while
+     * restoring pins is off.
+     *
+     * # Errors
+     *
+     * `Internal`, also when they are larger than `max_saved_pins_bytes()`.
+     */
+open func savePins(pins: Data?)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_save_pins(self.uniffiClonePointer(),
+        FfiConverterOptionData.lower(pins),$0
+    )
+}
+}
+    
+    /**
+     * The pins saved for this start, when restoring pins is on and there are any (FR-13.10).
+     *
+     * # Errors
+     *
+     * `Internal`.
+     */
+open func savedPins()throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_saved_pins(self.uniffiClonePointer(),$0
+    )
+})
 }
     
     /**
@@ -4383,6 +4431,18 @@ public struct Settings {
      */
     public var imagePreviewHeight: UInt32
     /**
+     * Longest row title in the list, in characters (20–300).
+     */
+    public var titleLength: UInt32
+    /**
+     * What ⏎ does after choosing a screenshot area.
+     */
+    public var captureDefault: CaptureDefault
+    /**
+     * Keep pins across restarts (off by default; they are stored encrypted).
+     */
+    public var restorePins: Bool
+    /**
      * Interface language.
      */
     public var language: Language
@@ -4484,6 +4544,15 @@ public struct Settings {
          * Image preview height in the list, in points (16–400).
          */imagePreviewHeight: UInt32, 
         /**
+         * Longest row title in the list, in characters (20–300).
+         */titleLength: UInt32, 
+        /**
+         * What ⏎ does after choosing a screenshot area.
+         */captureDefault: CaptureDefault, 
+        /**
+         * Keep pins across restarts (off by default; they are stored encrypted).
+         */restorePins: Bool, 
+        /**
          * Interface language.
          */language: Language) {
         self.maxItems = maxItems
@@ -4517,6 +4586,9 @@ public struct Settings {
         self.clearOnQuit = clearOnQuit
         self.visibleItems = visibleItems
         self.imagePreviewHeight = imagePreviewHeight
+        self.titleLength = titleLength
+        self.captureDefault = captureDefault
+        self.restorePins = restorePins
         self.language = language
     }
 }
@@ -4621,6 +4693,15 @@ extension Settings: Equatable, Hashable {
         if lhs.imagePreviewHeight != rhs.imagePreviewHeight {
             return false
         }
+        if lhs.titleLength != rhs.titleLength {
+            return false
+        }
+        if lhs.captureDefault != rhs.captureDefault {
+            return false
+        }
+        if lhs.restorePins != rhs.restorePins {
+            return false
+        }
         if lhs.language != rhs.language {
             return false
         }
@@ -4659,6 +4740,9 @@ extension Settings: Equatable, Hashable {
         hasher.combine(clearOnQuit)
         hasher.combine(visibleItems)
         hasher.combine(imagePreviewHeight)
+        hasher.combine(titleLength)
+        hasher.combine(captureDefault)
+        hasher.combine(restorePins)
         hasher.combine(language)
     }
 }
@@ -4703,6 +4787,9 @@ public struct FfiConverterTypeSettings: FfiConverterRustBuffer {
                 clearOnQuit: FfiConverterBool.read(from: &buf), 
                 visibleItems: FfiConverterUInt32.read(from: &buf), 
                 imagePreviewHeight: FfiConverterUInt32.read(from: &buf), 
+                titleLength: FfiConverterUInt32.read(from: &buf), 
+                captureDefault: FfiConverterTypeCaptureDefault.read(from: &buf), 
+                restorePins: FfiConverterBool.read(from: &buf), 
                 language: FfiConverterTypeLanguage.read(from: &buf)
         )
     }
@@ -4739,6 +4826,9 @@ public struct FfiConverterTypeSettings: FfiConverterRustBuffer {
         FfiConverterBool.write(value.clearOnQuit, into: &buf)
         FfiConverterUInt32.write(value.visibleItems, into: &buf)
         FfiConverterUInt32.write(value.imagePreviewHeight, into: &buf)
+        FfiConverterUInt32.write(value.titleLength, into: &buf)
+        FfiConverterTypeCaptureDefault.write(value.captureDefault, into: &buf)
+        FfiConverterBool.write(value.restorePins, into: &buf)
         FfiConverterTypeLanguage.write(value.language, into: &buf)
     }
 }
@@ -5826,6 +5916,95 @@ public func FfiConverterTypeAnnotationShapeKind_lower(_ value: AnnotationShapeKi
 
 
 extension AnnotationShapeKind: Equatable, Hashable {}
+
+
+
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What ⏎ does after choosing a screenshot area.
+ */
+
+public enum CaptureDefault {
+    
+    /**
+     * Copy it.
+     */
+    case copy
+    /**
+     * Open it in the annotation editor.
+     */
+    case annotate
+    /**
+     * Pin it to the screen.
+     */
+    case pin
+}
+
+
+#if compiler(>=6)
+extension CaptureDefault: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCaptureDefault: FfiConverterRustBuffer {
+    typealias SwiftType = CaptureDefault
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CaptureDefault {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .copy
+        
+        case 2: return .annotate
+        
+        case 3: return .pin
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CaptureDefault, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .copy:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .annotate:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .pin:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCaptureDefault_lift(_ buf: RustBuffer) throws -> CaptureDefault {
+    return try FfiConverterTypeCaptureDefault.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCaptureDefault_lower(_ value: CaptureDefault) -> RustBuffer {
+    return FfiConverterTypeCaptureDefault.lower(value)
+}
+
+
+extension CaptureDefault: Equatable, Hashable {}
 
 
 
@@ -8220,6 +8399,15 @@ public func coreVersion() -> String  {
 })
 }
 /**
+ * Largest saved pins record, in bytes.
+ */
+public func maxSavedPinsBytes() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+    uniffi_cy_ffi_fn_func_max_saved_pins_bytes($0
+    )
+})
+}
+/**
  * Largest screenshot or edited export the history keeps, in bytes.
  */
 public func maxScreenshotBytes() -> UInt64  {
@@ -8289,6 +8477,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_func_core_version() != 24397) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_func_max_saved_pins_bytes() != 24240) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_func_max_screenshot_bytes() != 19459) {
@@ -8433,6 +8624,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_resume() != 32803) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_save_pins() != 48418) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_saved_pins() != 23150) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_search() != 38817) {
