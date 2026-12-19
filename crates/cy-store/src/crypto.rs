@@ -28,17 +28,13 @@ pub(crate) fn seal(
     sealed.extend_from_slice(plaintext);
     let encrypted =
         cipher.encrypt_in_place_detached(XNonce::from_slice(&nonce), aad, &mut sealed[NONCE_LEN..]);
-    match encrypted {
-        Ok(tag) => {
-            sealed.extend_from_slice(&tag);
-            Ok(sealed)
-        }
-        Err(_) => {
-            // The buffer may still hold plaintext.
-            sealed.zeroize();
-            Err(StoreError::Seal)
-        }
-    }
+    let Ok(tag) = encrypted else {
+        // The buffer may still hold plaintext.
+        sealed.zeroize();
+        return Err(StoreError::Seal);
+    };
+    sealed.extend_from_slice(&tag);
+    Ok(sealed)
 }
 
 /// Decrypts what [`seal`] produced; fails on a wrong key, wrong `aad` or any change.
