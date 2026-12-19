@@ -125,10 +125,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let output = CaptureOutput(controller: controller, pins: pins)
         pins.onCopy = { [weak output] image in output?.copy(image) }
         pins.onSave = { [weak output] image in output?.save(image) }
+        pins.onCopyText = { [weak output] image in output?.copyText(in: image) }
         pins.onClosed = { Self.releaseFreedMemory() }
         let capture = CaptureCoordinator(output: output, pins: pins)
         capture.onFinished = { Self.releaseFreedMemory() }
         panel.onPinImage = { [weak pins] data in pins?.pin(imageData: data) }
+        panel.onCopyText = { [weak output] data in output?.copyText(inImageData: data) }
         statusItem.capture = capture
         self.capture = capture
     }

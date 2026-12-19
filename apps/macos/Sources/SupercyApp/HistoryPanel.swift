@@ -18,6 +18,8 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
     var onNeedsAccessibility: (() -> Void)?
     /// Shows an image item on screen (⌥T); `nil` where pins are not available.
     var onPinImage: ((Data) -> Void)?
+    /// Copies the text in an image item (⌘⇧C); `nil` where text recognition is not available.
+    var onCopyText: ((Data) -> Void)?
     /// Called after the panel closed and released its views (to hand memory back).
     var onClosed: (() -> Void)?
     /// Places the panel off screen (scripted measurements only).
@@ -44,6 +46,7 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
         }
         model.onNeedsAccessibility = { [weak self] in self?.onNeedsAccessibility?() }
         if let onPinImage { model.onPinImage = onPinImage }
+        if let onCopyText { model.onCopyText = onCopyText }
         let view = HistoryPanelView(model: model, isPaused: controller.isPaused, clock: clock)
         let panel = KeyPanel(contentRect: NSRect(origin: .zero, size: view.frame.size),
                              styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],

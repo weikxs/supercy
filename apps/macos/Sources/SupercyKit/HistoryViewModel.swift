@@ -27,6 +27,9 @@ public final class HistoryViewModel: ObservableObject {
     /// Called with an image item's encoded image to show it on screen (⌥T); `nil` when
     /// screenshots and pins are not available.
     public var onPinImage: ((Data) -> Void)?
+    /// Called with an image item's encoded image to copy the text in it (⌘⇧C); `nil` when
+    /// text recognition is not available.
+    public var onCopyText: ((Data) -> Void)?
 
     public init(controller: ClipboardController) {
         self.controller = controller
@@ -146,14 +149,31 @@ public final class HistoryViewModel: ObservableObject {
     /// selection is not an image or pins are not available.
     @discardableResult
     public func pinSelectedToScreen() -> Bool {
-        guard let item = selected, item.kind == .image, let onPinImage else { return false }
-        let representations = (try? controller.engine.payload(id: item.id)) ?? []
-        for case let .image(_, _, _, bytes) in representations {
-            onClose?()
-            onPinImage(bytes)
-            return true
+        guard let item = selected, item.kind == .image, let onPinImage, let bytes = imageBytes(of: item) else {
+            return false
         }
-        return false
+        onClose?()
+        onPinImage(bytes)
+        return true
+    }
+
+    /// The encoded image of an image item.
+    private func imageBytes(of item: ItemSummary) -> Data? {
+        let representations = (try? controller.engine.payload(id: item.id)) ?? []
+        for case let .image(_, _, _, bytes) in representations { return bytes }
+        return nil
+    }
+
+    /// Hands the selected image item to text recognition and closes the panel; false when the
+    /// selection is not an image or recognition is not available.
+    @discardableResult
+    public func copyTextOfSelected() -> Bool {
+        guard let item = selected, item.kind == .image, let onCopyText, let bytes = imageBytes(of: item) else {
+            return false
+        }
+        onClose?()
+        onCopyText(bytes)
+        return true
     }
 
     public func deleteSelected() {

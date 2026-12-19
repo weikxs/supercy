@@ -26,7 +26,29 @@ final class CaptureOutput {
         case .pin:
             pins.pin(image, scale: scale, frame: frame)
             encode(image) { [weak self] png in self?.record(png, copy: false) }
+        case .copyText: copyText(in: image)
         }
+    }
+
+    /// Copies the text in `image` (FR-14), read on this Mac; says so when there is none.
+    func copyText(in image: CGImage) {
+        TextRecognizer.recognize(image) { [weak self] text in self?.copyRecognized(text) }
+    }
+
+    /// Copies the text in an encoded image (a history item).
+    func copyText(inImageData data: Data) {
+        TextRecognizer.recognize(imageData: data) { [weak self] text in self?.copyRecognized(text) }
+    }
+
+    private func copyRecognized(_ text: String?) {
+        guard let text, !text.isEmpty else {
+            let alert = NSAlert()
+            alert.messageText = L10n.text(.noTextFound)
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+            return
+        }
+        copy(text: text)
     }
 
     /// Copies `image` to the pasteboard (and the history).
@@ -34,7 +56,7 @@ final class CaptureOutput {
         encode(image) { [weak self] png in self?.record(png, copy: true) }
     }
 
-    /// Copies a picked colour as text (and records it like any copy).
+    /// Copies text (a picked colour, recognized text) and records it like any copy.
     func copy(text: String) {
         controller.record(items: [[PasteboardEntry(type: PasteboardType.plainText, data: Data(text.utf8))]],
                           source: Self.source, copy: true)
