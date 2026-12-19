@@ -269,13 +269,18 @@ impl SearchIndex {
             .iter()
             .filter(|e| kind_matches(kind, e.kind))
             .collect();
-        entries.sort_unstable_by(|a, b| a.compare(b, order));
-        entries
-            .into_iter()
-            .skip(offset)
-            .take(limit)
-            .map(|e| e.id)
-            .collect()
+        let end = offset.saturating_add(limit).min(entries.len());
+        if offset >= end {
+            return Vec::new();
+        }
+        let compare = |a: &&Entry, b: &&Entry| a.compare(b, order);
+        // Only the first `end` entries need sorting: partition them out first.
+        if end < entries.len() {
+            entries.select_nth_unstable_by(end - 1, compare);
+            entries.truncate(end);
+        }
+        entries.sort_unstable_by(compare);
+        entries[offset..].iter().map(|e| e.id).collect()
     }
 
     /// The best `limit` matches for `query`: by score, then in list order. An empty query

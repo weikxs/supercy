@@ -299,6 +299,9 @@ pub struct TextRange {
 
 /// Converts character ranges of `text` to UTF-16 ranges.
 fn utf16_ranges(text: &str, ranges: &[(usize, usize)]) -> Vec<TextRange> {
+    if ranges.is_empty() {
+        return Vec::new();
+    }
     let offsets: Vec<usize> = std::iter::once(0)
         .chain(text.chars().scan(0, |at, c| {
             *at += c.len_utf16();
@@ -322,10 +325,11 @@ impl From<cy_engine::ItemSummary> for ItemSummary {
         let (source_bundle_id, source_name) = summary
             .source
             .map_or((None, None), |app| (Some(app.bundle_id), Some(app.name)));
+        let matches = utf16_ranges(&summary.preview, &summary.matches);
         Self {
             id: summary.id.to_string(),
             kind: summary.kind.into(),
-            preview: summary.preview.clone(),
+            preview: summary.preview,
             pinned: summary.pinned,
             last_used_ms: summary.last_used.wall_ms(),
             first_copied_ms: summary.first_copied_ms,
@@ -338,7 +342,7 @@ impl From<cy_engine::ItemSummary> for ItemSummary {
             truncated: summary.truncated,
             copy_count: summary.copy_count,
             pin_key: summary.pin_key.map(String::from),
-            matches: utf16_ranges(&summary.preview, &summary.matches),
+            matches,
         }
     }
 }

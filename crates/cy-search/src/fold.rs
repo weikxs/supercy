@@ -5,20 +5,24 @@ pub(crate) fn fold(text: &str, limit: usize) -> String {
     let mut out = String::with_capacity(text.len().min(limit));
     let mut last_space = true;
     for c in text.chars() {
-        let pieces: Vec<char> = if c.is_whitespace() {
-            vec![' ']
-        } else {
-            c.to_lowercase().collect()
-        };
-        if pieces == [' '] && last_space {
+        if c.is_whitespace() {
+            if last_space {
+                continue;
+            }
+            if out.len() + 1 > limit {
+                break;
+            }
+            out.push(' ');
+            last_space = true;
             continue;
         }
-        let needed: usize = pieces.iter().map(|p| p.len_utf8()).sum();
+        let lower = c.to_lowercase();
+        let needed: usize = lower.clone().map(char::len_utf8).sum();
         if out.len() + needed > limit {
             break;
         }
-        last_space = pieces == [' '];
-        out.extend(pieces);
+        out.extend(lower);
+        last_space = false;
     }
     let trimmed = out.trim_end().len();
     out.truncate(trimmed);
@@ -42,5 +46,13 @@ mod tests {
     fn stops_at_the_limit_on_a_character_boundary() {
         assert_eq!(fold("示例文本", 7), "示例");
         assert_eq!(fold("abcdef", 3), "abc");
+    }
+
+    #[test]
+    fn characters_that_lowercase_to_several_fit_whole_or_not_at_all() {
+        // U+0130 lowercases to two characters, three bytes in all.
+        assert_eq!(fold("a\u{130}", 4), "ai\u{307}");
+        assert_eq!(fold("a\u{130}", 3), "a");
+        assert_eq!(fold("a  ", 2), "a");
     }
 }

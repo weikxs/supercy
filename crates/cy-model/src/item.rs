@@ -91,47 +91,50 @@ impl Item {
         self.reps.iter().map(Representation::size).sum()
     }
 
-    /// A copy used again at `at` (copied again or pasted).
+    /// The item used again at `at` (copied again or pasted).
     #[must_use]
-    pub fn touched(&self, at: Hlc) -> Self {
+    pub fn touched(self, at: Hlc) -> Self {
         Self {
             last_used: at,
-            ..self.clone()
+            ..self
         }
     }
 
-    /// A copy with `pinned` set at `at`. Unpinning drops the letter key.
+    /// The item with `pinned` set at `at`. Unpinning drops the letter key.
     #[must_use]
-    pub fn with_pinned(&self, pinned: bool, at: Hlc) -> Self {
+    pub fn with_pinned(self, pinned: bool, at: Hlc) -> Self {
         Self {
             pinned,
             pinned_at: Some(at),
             pin_key: if pinned { self.pin_key } else { None },
-            ..self.clone()
+            ..self
         }
     }
 
-    /// A copy with the letter key `key`.
+    /// The item with the letter key `key`.
     #[must_use]
-    pub fn with_pin_key(&self, key: Option<char>) -> Self {
+    pub fn with_pin_key(self, key: Option<char>) -> Self {
         Self {
             pin_key: key,
-            ..self.clone()
+            ..self
         }
     }
 
     /// The same content copied again at `at`: counted once more, and holding the kinds from
     /// `reps` it was missing.
     #[must_use]
-    pub fn merged_with(&self, reps: &[Representation], at: Hlc) -> Self {
-        let missing = reps
-            .iter()
-            .filter(|rep| self.reps.iter().all(|own| own.kind() != rep.kind()));
+    pub fn merged_with(self, reps: Vec<Representation>, at: Hlc) -> Self {
+        let mut own = self.reps;
+        let missing: Vec<Representation> = reps
+            .into_iter()
+            .filter(|rep| own.iter().all(|kept| kept.kind() != rep.kind()))
+            .collect();
+        own.extend(missing);
         Self {
-            reps: self.reps.iter().chain(missing).cloned().collect(),
+            reps: own,
             last_used: at,
             copy_count: self.copy_count.saturating_add(1),
-            ..self.clone()
+            ..self
         }
     }
 
@@ -179,16 +182,17 @@ mod tests {
     }
 
     #[test]
-    fn touched_and_pinned_return_new_values_and_keep_the_original() {
+    fn touched_and_pinned_change_only_their_fields() {
         let item = demo_item(vec![plain("demo")]);
         let later = Hlc::new(2_000, 0, DEVICE);
 
-        let touched = item.touched(later);
-        let pinned = item.with_pinned(true, later);
+        let touched = item.clone().touched(later);
+        let pinned = item.clone().with_pinned(true, later);
 
-        assert_eq!(item.last_used.wall_ms(), 1_000);
-        assert!(!item.pinned);
         assert_eq!(touched.last_used, later);
+        assert!(!touched.pinned);
+        assert_eq!(touched.reps, item.reps);
+        assert_eq!(pinned.last_used, item.last_used);
         assert!(pinned.pinned);
         assert_eq!(pinned.pinned_at, Some(later));
     }
@@ -203,7 +207,7 @@ mod tests {
         };
         let later = Hlc::new(3_000, 0, DEVICE);
 
-        let merged = item.merged_with(&[plain("other"), html.clone()], later);
+        let merged = item.merged_with(vec![plain("other"), html.clone()], later);
 
         assert_eq!(merged.reps, vec![plain("demo"), html]);
         assert_eq!(merged.last_used, later);
@@ -218,7 +222,7 @@ mod tests {
             .with_pin_key(Some('a'));
 
         assert_eq!(pinned.pin_key, Some('a'));
-        assert_eq!(pinned.with_pinned(true, at).pin_key, Some('a'));
+        assert_eq!(pinned.clone().with_pinned(true, at).pin_key, Some('a'));
         assert_eq!(pinned.with_pinned(false, at).pin_key, None);
     }
 
@@ -246,7 +250,7 @@ mod tests {
             sensitivity: sensitive,
             ..demo_item(vec![plain("demo")])
         };
-        let pinned = item.with_pinned(true, Hlc::new(2_000, 0, DEVICE));
+        let pinned = item.clone().with_pinned(true, Hlc::new(2_000, 0, DEVICE));
 
         assert!(!item.is_expired(4_999));
         assert!(item.is_expired(5_000));

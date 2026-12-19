@@ -1,5 +1,6 @@
 //! Settings and the device tag, stored as sealed meta records.
 
+use cy_filter::FilterPolicy;
 use cy_model::{DeviceTag, ItemId};
 use cy_store::Store;
 
@@ -27,6 +28,8 @@ pub(crate) fn load_or_create_device(store: &mut Store) -> Result<DeviceTag, Engi
 pub(crate) struct LoadedSettings {
     /// The settings in effect.
     pub(crate) settings: Settings,
+    /// Their capture filter policy.
+    pub(crate) policy: FilterPolicy,
     /// The record could not be decoded: the defaults are in effect, and the record is left as
     /// it is (changes are refused) rather than overwritten.
     pub(crate) damaged: bool,
@@ -37,26 +40,30 @@ pub(crate) struct LoadedSettings {
 /// record that cannot be decoded at all falls back too, but is marked damaged.
 pub(crate) fn load_settings(store: &Store) -> Result<LoadedSettings, EngineError> {
     let Some(stored) = store.read_meta(SETTINGS_KEY)? else {
-        return Ok(LoadedSettings {
-            settings: Settings::default(),
-            damaged: false,
-        });
+        return Ok(LoadedSettings::defaults(false));
     };
     let Ok(settings) = ciborium::from_reader::<Settings, _>(stored.expose()) else {
-        return Ok(LoadedSettings {
-            settings: Settings::default(),
-            damaged: true,
-        });
+        return Ok(LoadedSettings::defaults(true));
     };
-    let settings = if settings.validate().is_ok() {
-        settings
-    } else {
-        Settings::default()
-    };
-    Ok(LoadedSettings {
-        settings,
-        damaged: false,
+    Ok(match settings.validated_policy() {
+        Ok(policy) => LoadedSettings {
+            settings,
+            policy,
+            damaged: false,
+        },
+        Err(_) => LoadedSettings::defaults(false),
     })
+}
+
+impl LoadedSettings {
+    fn defaults(damaged: bool) -> Self {
+        let settings = Settings::default();
+        Self {
+            policy: settings.filter_policy(),
+            settings,
+            damaged,
+        }
+    }
 }
 
 /// Stores `settings`, unless the stored record is damaged: it is then kept as it is.

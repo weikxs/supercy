@@ -401,7 +401,7 @@ fn saving_the_same_id_updates_in_place_and_fingerprints_are_unique() {
     let first = item(&store, 1, text("demo"));
     store.save(&first, &Limits::default()).unwrap();
 
-    let touched = first.touched(Hlc::new(9_999, 0, DEVICE));
+    let touched = first.clone().touched(Hlc::new(9_999, 0, DEVICE));
     store.save(&touched, &Limits::default()).unwrap();
     let duplicate = item(&store, 2, text("demo"));
 
@@ -665,7 +665,10 @@ fn thumbnails_are_sealed_bounded_and_go_with_their_item() {
         thumb.as_slice()
     );
     store
-        .save(&it.touched(Hlc::new(9_000, 0, DEVICE)), &Limits::default())
+        .save(
+            &it.clone().touched(Hlc::new(9_000, 0, DEVICE)),
+            &Limits::default(),
+        )
         .unwrap();
     assert!(
         store.thumbnail(it.id).unwrap().is_some(),

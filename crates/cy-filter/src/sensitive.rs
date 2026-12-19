@@ -53,14 +53,18 @@ fn is_access_token(word: &str) -> bool {
 /// Three base64url parts separated by dots, the first one a JSON object (`eyJ`).
 fn is_jwt(word: &str) -> bool {
     const MIN_PART: usize = 8;
-    let parts: Vec<&str> = word.split('.').collect();
-    let is_b64url = |part: &&str| {
+    if !word.starts_with("eyJ") {
+        return false;
+    }
+    let is_b64url = |part: &str| {
         part.len() >= MIN_PART
             && part
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
     };
-    parts.len() == 3 && word.starts_with("eyJ") && parts.iter().all(is_b64url)
+    let mut parts = word.split('.');
+    let three = [parts.next(), parts.next(), parts.next()];
+    parts.next().is_none() && three.into_iter().all(|part| part.is_some_and(is_b64url))
 }
 
 /// Only digits, spaces and dashes, 13–19 digits, valid Luhn checksum.
@@ -197,6 +201,19 @@ mod tests {
                 Some(SensitiveReason::AccessToken)
             );
         }
+    }
+
+    #[test]
+    fn only_three_long_base64url_parts_after_the_json_prefix_are_tokens() {
+        let part = |seed| generated(ALNUM, 12, seed);
+        let jwt = format!("eyJ{}.{}.{}", part(1), part(2), part(3));
+
+        assert!(is_jwt(&jwt));
+        assert!(!is_jwt(&format!("{jwt}.{}", part(4))));
+        assert!(!is_jwt(&format!("eyJ{}.{}", part(1), part(2))));
+        assert!(!is_jwt(&format!("abc{}.{}.{}", part(1), part(2), part(3))));
+        assert!(!is_jwt(&format!("eyJ{}.short.{}", part(1), part(3))));
+        assert!(!is_jwt(&format!("eyJ{}.{}.{}!", part(1), part(2), part(3))));
     }
 
     #[test]

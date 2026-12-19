@@ -1,8 +1,8 @@
 //! Sealing item bodies with XChaCha20-Poly1305.
 
-use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+use chacha20poly1305::aead::{Aead, AeadInPlace, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::StoreError;
 use crate::keys::KEY_LEN;
@@ -10,7 +10,11 @@ use crate::keys::KEY_LEN;
 /// Length of the random nonce stored in front of each sealed body.
 const NONCE_LEN: usize = 24;
 
-/// Encrypts `plaintext` bound to `aad`; returns `nonce ‖ ciphertext`.
+/// Length of the authentication tag after the ciphertext.
+const TAG_LEN: usize = 16;
+
+/// Encrypts `plaintext` bound to `aad`; returns `nonce ‖ ciphertext ‖ tag`, built in place in
+/// one buffer.
 pub(crate) fn seal(
     key: &[u8; KEY_LEN],
     aad: &[u8],
@@ -19,16 +23,22 @@ pub(crate) fn seal(
     let cipher = XChaCha20Poly1305::new_from_slice(key).map_err(|_| StoreError::Seal)?;
     let mut nonce = [0u8; NONCE_LEN];
     getrandom::fill(&mut nonce).map_err(|_| StoreError::Random)?;
-    let ciphertext = cipher
-        .encrypt(
-            XNonce::from_slice(&nonce),
-            Payload {
-                msg: plaintext,
-                aad,
-            },
-        )
-        .map_err(|_| StoreError::Seal)?;
-    Ok([nonce.as_slice(), &ciphertext].concat())
+    let mut sealed = Vec::with_capacity(NONCE_LEN + plaintext.len() + TAG_LEN);
+    sealed.extend_from_slice(&nonce);
+    sealed.extend_from_slice(plaintext);
+    let encrypted =
+        cipher.encrypt_in_place_detached(XNonce::from_slice(&nonce), aad, &mut sealed[NONCE_LEN..]);
+    match encrypted {
+        Ok(tag) => {
+            sealed.extend_from_slice(&tag);
+            Ok(sealed)
+        }
+        Err(_) => {
+            // The buffer may still hold plaintext.
+            sealed.zeroize();
+            Err(StoreError::Seal)
+        }
+    }
 }
 
 /// Decrypts what [`seal`] produced; fails on a wrong key, wrong `aad` or any change.
@@ -64,6 +74,7 @@ mod tests {
     fn round_trip() {
         let sealed = seal(&KEY, b"aad", b"Hello from Supercy").unwrap();
 
+        assert_eq!(sealed.len(), NONCE_LEN + 18 + TAG_LEN);
         assert_eq!(
             open(&KEY, b"aad", &sealed).unwrap().as_slice(),
             b"Hello from Supercy"

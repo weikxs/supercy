@@ -324,6 +324,16 @@ impl Settings {
     ///
     /// The first setting out of range; for patterns, which one and why.
     pub fn validate(&self) -> Result<(), SettingsError> {
+        self.validated_policy().map(|_| ())
+    }
+
+    /// Checks every setting like [`Settings::validate`] and returns the capture filter's policy,
+    /// compiling the ignore patterns once for both.
+    ///
+    /// # Errors
+    ///
+    /// The first setting out of range; for patterns, which one and why.
+    pub fn validated_policy(&self) -> Result<FilterPolicy, SettingsError> {
         let items =
             usize::try_from(self.max_items).is_ok_and(|n| (MIN_ITEMS..=MAX_ITEMS).contains(&n));
         check(items, "max_items", "50 to 10000")?;
@@ -385,17 +395,20 @@ impl Settings {
         check_list(&self.ignored_apps, "ignored_apps")?;
         check_list(&self.allowed_apps, "allowed_apps")?;
         check_list(&self.ignored_types, "ignored_types")?;
-        PatternSet::new(&self.ignore_patterns)
-            .map(|_| ())
-            .map_err(|e| SettingsError {
-                field: "ignore_patterns",
-                allowed: e.to_string(),
-            })
+        let patterns = PatternSet::new(&self.ignore_patterns).map_err(|e| SettingsError {
+            field: "ignore_patterns",
+            allowed: e.to_string(),
+        })?;
+        Ok(self.policy_with(patterns))
     }
 
     /// The capture filter's policy for these (validated) settings.
     #[must_use]
     pub fn filter_policy(&self) -> FilterPolicy {
+        self.policy_with(PatternSet::new(&self.ignore_patterns).unwrap_or_default())
+    }
+
+    fn policy_with(&self, ignore_patterns: PatternSet) -> FilterPolicy {
         let set = |list: &[String]| {
             list.iter()
                 .map(|e| e.trim().to_owned())
@@ -405,7 +418,7 @@ impl Settings {
             ignored_apps: set(&self.ignored_apps),
             allowed_apps: self.allow_list_mode.then(|| set(&self.allowed_apps)),
             ignored_types: set(&self.ignored_types),
-            ignore_patterns: PatternSet::new(&self.ignore_patterns).unwrap_or_default(),
+            ignore_patterns,
             record_text: self.record_text,
             record_images: self.record_images,
             record_files: self.record_files,
@@ -547,6 +560,7 @@ mod tests {
         };
 
         let policy = settings.filter_policy();
+        assert_eq!(settings.validated_policy().as_ref(), Ok(&policy));
 
         assert_eq!(
             policy.allowed_apps,

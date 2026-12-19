@@ -87,7 +87,6 @@ impl Engine {
         let mut store = Store::open(dir, keystore)?;
         let device = load_or_create_device(&mut store)?;
         let loaded_settings = load_settings(&store)?;
-        let settings = loaded_settings.settings;
         store.expire(now_ms)?;
         let loaded = Loaded::from_store(&store)?;
         let snippets = SnippetBook::load(&store)?;
@@ -99,8 +98,8 @@ impl Engine {
             summaries: loaded.summaries,
             store,
             clock,
-            policy: settings.filter_policy(),
-            settings,
+            policy: loaded_settings.policy,
+            settings: loaded_settings.settings,
             pause: PauseState::default(),
             unreadable: loaded.unreadable,
             snippets_damaged: snippets.is_none(),
@@ -177,7 +176,7 @@ impl Engine {
             None => None,
         };
         let (item, is_new) = match existing {
-            Some(old) => (refreshed(&old, capture, at), false),
+            Some(old) => (refreshed(old, capture, at), false),
             None => (self.new_item(capture, fingerprint, at, now_ms)?, true),
         };
         let evicted = self.persist(&item)?;
@@ -315,9 +314,9 @@ impl Engine {
     pub(crate) fn update(
         &mut self,
         id: ItemId,
-        change: impl FnOnce(&Item) -> Item,
+        change: impl FnOnce(Item) -> Item,
     ) -> Result<(), EngineError> {
-        let item = change(&self.store.get(id)?.ok_or(EngineError::NotFound)?);
+        let item = change(self.store.get(id)?.ok_or(EngineError::NotFound)?);
         self.persist(&item)?;
         Ok(())
     }
@@ -385,14 +384,14 @@ impl Engine {
     /// [`EngineError::Setting`] for a value out of range (nothing changes); storage failures,
     /// among them `Corrupt` when the stored settings record is damaged (it is kept as it is).
     pub fn update_settings(&mut self, settings: Settings) -> Result<&Settings, EngineError> {
-        settings.validate()?;
+        let policy = settings.validated_policy()?;
         save_settings(&mut self.store, &settings, self.settings_damaged)?;
         let removed = self.store.apply_limits(&settings.limits())?;
         self.forget(&removed);
         if self.settings.restore_pins && !settings.restore_pins {
             self.forget_saved_pins()?;
         }
-        self.policy = settings.filter_policy();
+        self.policy = policy;
         self.settings = settings;
         Ok(&self.settings)
     }
@@ -446,12 +445,12 @@ impl Engine {
 
 /// The existing item copied again: new last use, missing forms added, and the source app,
 /// sensitivity and truncation of the latest copy.
-fn refreshed(old: &Item, capture: Capture, at: Hlc) -> Item {
+fn refreshed(old: Item, capture: Capture, at: Hlc) -> Item {
     Item {
         source: capture.source,
         sensitivity: capture.sensitivity,
         truncated: capture.truncated,
-        ..old.merged_with(&capture.reps, at)
+        ..old.merged_with(capture.reps, at)
     }
 }
 
