@@ -11,6 +11,8 @@ final class StatusItemController: NSObject {
     /// Shows the trial notice at the top of the menu.
     var isTrial = false
     var onOpenSettings: (() -> Void)?
+    /// Checks for a newer release; `nil` where the check is not available.
+    var onCheckForUpdates: (() -> Void)?
     /// Screenshots and pins; `nil` where they are not available (isolated mode).
     var capture: CaptureCoordinator?
     /// The screenshot shortcut, shown next to its menu item.
@@ -96,6 +98,7 @@ final class StatusItemController: NSObject {
         menu.addItem(.separator())
         menu.addItem(menuItem(.clearHistory, #selector(clearHistory)))
         menu.addItem(menuItem(.settings, #selector(openSettings)))
+        if onCheckForUpdates != nil { menu.addItem(menuItem(.checkForUpdates, #selector(checkForUpdates))) }
         menu.addItem(.separator())
         menu.addItem(menuItem(.quit, #selector(quit)))
         item?.menu = menu
@@ -147,6 +150,7 @@ final class StatusItemController: NSObject {
     @objc private func skipNext() { controller.skipNextCopy() }
     @objc private func clearHistory() { _ = try? controller.engine.clear(keepPinned: true); refresh() }
     @objc private func openSettings() { onOpenSettings?() }
+    @objc private func checkForUpdates() { onCheckForUpdates?() }
     @objc private func captureScreen() { capture?.start(fromMenu: true) }
     @objc private func captureDelayed(_ sender: NSMenuItem) { capture?.start(delay: sender.tag, fromMenu: true) }
     @objc private func repeatLastRegion() { capture?.start(repeatLast: true, fromMenu: true) }

@@ -82,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         baseline = mode == .isolated && ProcessInfo.processInfo.environment["SUPERCY_MEASURE_BASELINE"] == "1"
         if !baseline { panel.onClosed = { Self.releaseFreedMemory() } }
         statusItem.onOpenSettings = { [weak self] in self?.openSettings() }
+        if mode.allowsUpdateCheck { statusItem.onCheckForUpdates = { [weak self] in self?.checkForUpdates() } }
         controller.onIngest = { [weak self, weak statusItem] _ in
             statusItem?.refresh()
             self?.scheduleRelief()
@@ -140,6 +141,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.onCopyText = { [weak output] data in output?.copyText(inImageData: data) }
         statusItem.capture = capture
         self.capture = capture
+    }
+
+    /// FR-8.15: one request to GitHub's public release information, only when asked.
+    private func checkForUpdates() {
+        let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        UpdateChecker(fetcher: URLSessionReleaseFetcher()).check(currentVersion: current) { result in
+            let alert = NSAlert()
+            switch result {
+            case let .upToDate(version):
+                alert.messageText = String(format: L10n.text(.upToDate), version)
+            case let .available(release):
+                alert.messageText = String(format: L10n.text(.updateAvailable), release.version)
+                alert.informativeText = String(format: L10n.text(.updateAvailableDetail), current)
+                alert.addButton(withTitle: L10n.text(.openReleasePage))
+                alert.addButton(withTitle: L10n.text(.cancel))
+            case .noRelease:
+                alert.messageText = L10n.text(.noReleaseYet)
+            case .failed:
+                alert.messageText = L10n.text(.updateCheckFailed)
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            if alert.runModal() == .alertFirstButtonReturn, case let .available(release) = result {
+                NSWorkspace.shared.open(release.page)
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

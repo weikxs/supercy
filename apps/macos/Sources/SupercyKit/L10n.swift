@@ -30,6 +30,8 @@ public enum L10nKey: String, CaseIterable {
     case toolSelect, toolRectangle, toolEllipse, toolLine, toolArrow, toolPen, toolHighlighter, toolText
     case toolStep, toolMosaic, toolBlur, toolEraser, toolCrop, color, lineWidth, textSize
     case sourceScreenshot, sourceAnnotation, keepAsNewItem, editHints
+    case checkForUpdates, upToDate, updateAvailable, updateAvailableDetail, openReleasePage, noReleaseYet
+    case updateCheckFailed
 }
 
 /// The interface language actually used.
@@ -136,6 +138,11 @@ public enum L10n {
         .sourceScreenshot: "Supercy screenshot", .sourceAnnotation: "Supercy annotation",
         .keepAsNewItem: "Also keep the edited text as a new item",
         .editHints: "⌘⏎ paste · ⌥⌘⏎ copy · Esc back to the list",
+        .checkForUpdates: "Check for Updates…", .upToDate: "Supercy %@ is the latest version.",
+        .updateAvailable: "Supercy %@ is available.",
+        .updateAvailableDetail: "You have %@. The release page has the download and the Homebrew command.",
+        .openReleasePage: "Open the Release Page", .noReleaseYet: "No Supercy release has been published yet.",
+        .updateCheckFailed: "Supercy could not reach GitHub. Check the network and try again.",
     ]
 
     static let chinese: [L10nKey: String] = [
@@ -205,5 +212,10 @@ public enum L10n {
         .sourceScreenshot: "Supercy 截图", .sourceAnnotation: "Supercy 标注",
         .keepAsNewItem: "同时把改后的文字另存为新条目",
         .editHints: "⌘⏎ 粘贴 · ⌥⌘⏎ 复制 · Esc 返回列表",
+        .checkForUpdates: "检查更新…", .upToDate: "Supercy %@ 已是最新版本。",
+        .updateAvailable: "Supercy %@ 已发布。",
+        .updateAvailableDetail: "当前是 %@。发布页面有下载链接和 Homebrew 更新命令。",
+        .openReleasePage: "打开发布页面", .noReleaseYet: "Supercy 还没有发布过正式版本。",
+        .updateCheckFailed: "无法连接 GitHub，请检查网络后再试。",
     ]
 }

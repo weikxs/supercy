@@ -18,6 +18,8 @@ public enum LaunchMode: Equatable {
     public var allowsLoginItem: Bool { self == .normal }
     /// Screenshots and pins: never in the isolated mode, which must not see the user's screen.
     public var allowsScreenCapture: Bool { self != .isolated }
+    /// Checking for updates: never in the isolated mode, which makes no network requests.
+    public var allowsUpdateCheck: Bool { self != .isolated }
 }
 
 /// The parsed launch arguments and environment.
