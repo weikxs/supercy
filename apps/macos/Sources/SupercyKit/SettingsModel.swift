@@ -107,7 +107,7 @@ public final class SettingsModel: ObservableObject {
         case let .InvalidSetting(message)?, let .Internal(message)?, let .NotFound(message)?,
              let .KeyMissing(message)?, let .Locked(message)?, let .TooNew(message)?,
              let .InvalidPinKey(message)?, let .InvalidId(message)?, let .Keystore(message)?,
-             let .PinsFile(message)?:
+             let .PinsFile(message)?, let .InvalidSnippet(message)?:
             return message
         case nil:
             return (error as? SettingsChannelError)?.message ?? error.localizedDescription
