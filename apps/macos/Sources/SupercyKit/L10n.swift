@@ -31,7 +31,7 @@ public enum L10nKey: String, CaseIterable {
     case toolStep, toolMosaic, toolBlur, toolEraser, toolCrop, color, lineWidth, textSize
     case sourceScreenshot, sourceAnnotation, keepAsNewItem, editHints
     case checkForUpdates, upToDate, updateAvailable, updateAvailableDetail, openReleasePage, noReleaseYet
-    case updateCheckFailed
+    case updateCheckFailed, rotateRight, rotateLeft
 }
 
 /// The interface language actually used.
@@ -143,6 +143,7 @@ public enum L10n {
         .updateAvailableDetail: "You have %@. The release page has the download and the Homebrew command.",
         .openReleasePage: "Open the Release Page", .noReleaseYet: "No Supercy release has been published yet.",
         .updateCheckFailed: "Supercy could not reach GitHub. Check the network and try again.",
+        .rotateRight: "Rotate Right", .rotateLeft: "Rotate Left",
     ]
 
     static let chinese: [L10nKey: String] = [
@@ -217,5 +218,6 @@ public enum L10n {
         .updateAvailableDetail: "当前是 %@。发布页面有下载链接和 Homebrew 更新命令。",
         .openReleasePage: "打开发布页面", .noReleaseYet: "Supercy 还没有发布过正式版本。",
         .updateCheckFailed: "无法连接 GitHub，请检查网络后再试。",
+        .rotateRight: "向右旋转", .rotateLeft: "向左旋转",
     ]
 }

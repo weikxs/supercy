@@ -369,6 +369,13 @@
 			path = Sources/SupercyApp/AnnotationEditors.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		4753A0E38E0B38830D3ED7D7 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			name = RotationTests.swift;
+			path = Tests/SupercyKitTests/RotationTests.swift;
+			sourceTree = SOURCE_ROOT;
+		};
 		477D9D91D4DD8846651E6A6A = {
 			isa = PBXVariantGroup;
 			children = (
@@ -646,6 +653,10 @@
 			path = Sources/SupercyApp/CountdownPanel.swift;
 			sourceTree = SOURCE_ROOT;
 		};
+		6A5298F331E60BB972450690 = {
+			isa = PBXBuildFile;
+			fileRef = 4753A0E38E0B38830D3ED7D7;
+		};
 		6AFE22E70BE079CBB63426F8 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -756,6 +767,7 @@
 				179CCAB13E16DD51822CD70F,
 				03B2349D3B850E40C5C759C0,
 				D19BDD81A3DF0A90243D0A82,
+				6A5298F331E60BB972450690,
 				A37F98592093D1BA7643E0B9,
 				7047B7054753AF80CB136C45,
 				BFA4AADF711FCF0ED950C2E0,
@@ -1236,6 +1248,7 @@
 				7CBCDE4730426D1AC8661B70,
 				9E9144D6EB3645506D5A4944,
 				B2C6509C6F8880D7CC15B692,
+				4753A0E38E0B38830D3ED7D7,
 				B6A2D9B008A2BBF26B46588F,
 				B5A803D46E1D27A02C1E9000,
 				498A8F6C8829BCF6F1BC8C2A,

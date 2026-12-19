@@ -33,6 +33,26 @@ public enum CaptureImage {
         return copy(image, width: width, height: height)
     }
 
+    /// `image` turned by `quarterTurns` × 90°, clockwise for positive values, in new memory.
+    public static func rotated(_ image: CGImage, quarterTurns: Int) -> CGImage? {
+        let turns = ((quarterTurns % 4) + 4) % 4
+        guard turns != 0 else { return image }
+        let swapped = turns % 2 == 1
+        let width = swapped ? image.height : image.width
+        let height = swapped ? image.width : image.height
+        let space = image.colorSpace.flatMap { $0.supportsOutput ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)
+        guard let space, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                                 bytesPerRow: 0, space: space,
+                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        // Core Graphics turns counter-clockwise for positive angles (y is up).
+        context.translateBy(x: CGFloat(width) / 2, y: CGFloat(height) / 2)
+        context.rotate(by: -CGFloat(turns) * .pi / 2)
+        context.draw(image, in: CGRect(x: -CGFloat(image.width) / 2, y: -CGFloat(image.height) / 2,
+                                       width: CGFloat(image.width), height: CGFloat(image.height)))
+        return context.makeImage()
+    }
+
     /// The colour of pixel (`x`, `y`) (from the top-left), converted to sRGB.
     public static func color(of image: CGImage, x: Int, y: Int) -> PixelColor? {
         guard x >= 0, y >= 0, x < image.width, y < image.height,

@@ -47,6 +47,7 @@ Nothing has been released yet. This section records what exists on `main` so far
   a new item and the original stays as it was. Closing with changes that were not used asks first.
 - ⌘O opens a link item in the browser (web links only), and any row of the history can be dragged into another
   app as a copy.
+- Pins can be turned by 90° (⌘R, ⇧⌘R or their menu).
 - ⌥T on a text item in the history pins it to the screen as a card, like an image.
 - Check for Updates… in the menu bar menu asks GitHub once whether a newer release exists and offers its page.
   It only runs when you choose it; the request carries no cookies and nothing about you or your history.
