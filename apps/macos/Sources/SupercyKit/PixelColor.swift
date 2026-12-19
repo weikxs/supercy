@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 
 /// An sRGB colour with 8-bit channels, as the colour picker copies it.
 public struct PixelColor: Equatable {
@@ -22,4 +22,9 @@ public struct PixelColor: Equatable {
 
     /// `rgb(26, 43, 60)`.
     public var rgb: String { "rgb(\(red), \(green), \(blue))" }
+
+    /// The colour, for AppKit.
+    public var nsColor: NSColor {
+        NSColor(srgbRed: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1)
+    }
 }

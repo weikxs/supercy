@@ -44,9 +44,7 @@ extension AnnotationCanvasView {
         let size = CGFloat(palette.fontSize * document.imageScale()) * viewport.displayScale
         let displayFont = font.map { NSFont(name: $0.postScriptName, size: size) } ?? nil
         editor.font = displayFont ?? NSFont.systemFont(ofSize: size)
-        let color = palette.color
-        editor.textColor = NSColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255,
-                                   blue: CGFloat(color.b) / 255, alpha: 1)
+        editor.textColor = palette.color.nsColor
         editor.insertionPointColor = editor.textColor ?? .labelColor
         let origin = viewport.viewPoint(textOrigin)
         editor.frame = NSRect(x: origin.x, y: origin.y, width: max(editor.frame.width, size * 4), height: size * 1.4)

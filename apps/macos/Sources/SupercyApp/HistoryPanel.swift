@@ -57,7 +57,7 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
         if let onCopyText { model.onCopyText = onCopyText }
         if let onAnnotateImage { model.onAnnotateImage = onAnnotateImage }
         let view = HistoryPanelView(model: model, isPaused: controller.isPaused, clock: clock)
-        model.onEditText = { [weak view] _, text in view?.beginEditing(text) }
+        model.onEditText = { [weak view] text in view?.beginEditing(text) }
         model.onEditSnippet = { [weak view] snippet in view?.beginEditing(snippet: snippet) }
         model.onAddToSnippets = { [weak view] text in view?.offerToGroups(text) }
         self.view = view
@@ -129,11 +129,12 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
     /// Keys while a text is edited: ⌘⏎ pastes, ⌥⌘⏎ copies, Esc goes back; the rest is typing.
     private func editingKey(_ event: NSEvent, view: HistoryPanelView) -> Bool {
         if let editor = panel?.firstResponder as? NSTextInputClient, editor.hasMarkedText() { return false }
-        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let flags = event.modifierFlags.intersection(.shortcutRelevant)
         switch (event.keyCode, flags) {
-        case (36, .command), (76, .command): view.finishEditing(copyOnly: false)
-        case (36, [.command, .option]), (76, [.command, .option]): view.finishEditing(copyOnly: true)
-        case (53, []): view.endEditing()
+        case (KeyCode.returnKey, .command), (KeyCode.enter, .command): view.finishEditing(copyOnly: false)
+        case (KeyCode.returnKey, [.command, .option]), (KeyCode.enter, [.command, .option]):
+            view.finishEditing(copyOnly: true)
+        case (KeyCode.escape, []): view.endEditing()
         default: return false
         }
         return true

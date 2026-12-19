@@ -65,12 +65,4 @@ public enum AnnotationTool: String, CaseIterable {
     public static func tool(forKey key: String) -> AnnotationTool? {
         allCases.first { $0.key == key.lowercased() }
     }
-
-    /// Whether the tool draws by dragging out a box or a line (as opposed to a click or a path).
-    var dragsOutShape: Bool {
-        switch self {
-        case .rect, .ellipse, .line, .arrow, .mosaic, .blur, .crop: return true
-        default: return false
-        }
-    }
 }

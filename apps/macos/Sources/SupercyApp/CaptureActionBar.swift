@@ -42,13 +42,9 @@ final class CaptureActionBar: NSVisualEffectView {
     required init?(coder: NSCoder) { nil }
 
     private func button(_ symbol: String, _ title: L10nKey, shortcut: String, action: Selector) -> NSButton {
-        let label = L10n.text(title).replacingOccurrences(of: "…", with: "")
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage()
-        let button = NSButton(image: image, target: self, action: action)
+        let button = NSButton.symbol(symbol, title: title, shortcut: shortcut, target: self, action: action)
         button.isBordered = false
         button.contentTintColor = .white
-        button.toolTip = "\(label) (\(shortcut))"
-        button.setAccessibilityLabel(label)
         return button
     }
 

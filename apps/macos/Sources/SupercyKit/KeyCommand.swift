@@ -31,42 +31,35 @@ public enum KeyCommand: Equatable {
     /// ⌘N: write a new snippet in the listed group.
     case newSnippet
 
-    private enum Code {
-        static let returnKey: UInt16 = 36, enter: UInt16 = 76, escape: UInt16 = 53
-        static let up: UInt16 = 126, down: UInt16 = 125, delete: UInt16 = 51
-        static let p: UInt16 = 35, comma: UInt16 = 43, t: UInt16 = 17, c: UInt16 = 8, e: UInt16 = 14, o: UInt16 = 31, m: UInt16 = 46
-        static let leftBracket: UInt16 = 33, rightBracket: UInt16 = 30, d: UInt16 = 2, n: UInt16 = 45
-        static let digits: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
-    }
-
     /// The command for a key press, or `nil` to let the search field have it.
     public static func from(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> KeyCommand? {
-        let flags = modifiers.intersection([.command, .option, .shift, .control])
+        let flags = modifiers.intersection(.shortcutRelevant)
         switch keyCode {
-        case Code.up where flags == .shift: return .extendUp
-        case Code.down where flags == .shift: return .extendDown
-        case Code.leftBracket where flags == .command: return .previousSource
-        case Code.rightBracket where flags == .command: return .nextSource
-        case Code.d where flags == .command: return .addToSnippets
-        case Code.n where flags == .command: return .newSnippet
-        case Code.m where flags == .command: return .merge(copyOnly: false)
-        case Code.m where flags == [.option, .command]: return .merge(copyOnly: true)
-        case Code.up where flags == [.option, .command]: return .movePinUp
-        case Code.down where flags == [.option, .command]: return .movePinDown
-        case Code.up: return .moveUp
-        case Code.down: return .moveDown
-        case Code.escape: return .close
-        case Code.returnKey, Code.enter: return chooseCommand(flags)
-        case Code.delete: return deleteCommand(flags)
-        case Code.p where flags == .option: return .togglePin
-        case Code.t where flags == .option: return .pinToScreen
-        case Code.c where flags == [.command, .shift]: return .copyText
-        case Code.e where flags == .command: return .edit
-        case Code.o where flags == .command: return .openLink
-        case Code.comma where flags == .command: return .openSettings
+        case KeyCode.up where flags == .shift: return .extendUp
+        case KeyCode.down where flags == .shift: return .extendDown
+        case KeyCode.leftBracket where flags == .command: return .previousSource
+        case KeyCode.rightBracket where flags == .command: return .nextSource
+        case KeyCode.d where flags == .command: return .addToSnippets
+        case KeyCode.n where flags == .command: return .newSnippet
+        case KeyCode.m where flags == .command: return .merge(copyOnly: false)
+        case KeyCode.m where flags == [.option, .command]: return .merge(copyOnly: true)
+        case KeyCode.up where flags == [.option, .command]: return .movePinUp
+        case KeyCode.down where flags == [.option, .command]: return .movePinDown
+        case KeyCode.up: return .moveUp
+        case KeyCode.down: return .moveDown
+        case KeyCode.escape: return .close
+        case KeyCode.returnKey, KeyCode.enter: return chooseCommand(flags)
+        case KeyCode.delete: return deleteCommand(flags)
+        case KeyCode.p where flags == .option: return .togglePin
+        case KeyCode.t where flags == .option: return .pinToScreen
+        case KeyCode.c where flags == [.command, .shift]: return .copyText
+        case KeyCode.e where flags == .command: return .edit
+        case KeyCode.o where flags == .command: return .openLink
+        case KeyCode.comma where flags == .command: return .openSettings
         default: break
         }
-        if flags == .command, let number = Code.digits[keyCode] { return .selectNumber(number) }
+        if flags == .command, let number = KeyCode.numbers[keyCode] { return .selectNumber(number) }
+
         if flags == .control, let key = Shortcut.key(forKeyCode: keyCode), key.count == 1, key.first?.isLetter == true {
             return .pinKey(key)
         }

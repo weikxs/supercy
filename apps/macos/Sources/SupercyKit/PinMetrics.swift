@@ -12,16 +12,16 @@ public enum PinMetrics {
     static let maxScrollPoints: CGFloat = 25
 
     public static func clampedZoom(_ zoom: CGFloat) -> CGFloat {
-        min(max(zoom, zoomRange.lowerBound), zoomRange.upperBound)
+        zoom.clamped(to: zoomRange)
     }
 
     public static func clampedOpacity(_ opacity: CGFloat) -> CGFloat {
-        min(max(opacity, opacityRange.lowerBound), opacityRange.upperBound)
+        opacity.clamped(to: opacityRange)
     }
 
     /// The zoom after scrolling `delta` points (up, positive, enlarges).
     public static func zoom(_ zoom: CGFloat, scrolledBy delta: CGFloat) -> CGFloat {
-        let points = min(max(delta, -maxScrollPoints), maxScrollPoints)
+        let points = delta.clamped(to: -maxScrollPoints...maxScrollPoints)
         return clampedZoom(zoom * CGFloat(exp(Double(points * zoomPerPoint))))
     }
 
@@ -32,7 +32,7 @@ public enum PinMetrics {
 
     /// The opacity after scrolling `delta` points with ⌥ (up, positive, makes it more opaque).
     public static func opacity(_ opacity: CGFloat, scrolledBy delta: CGFloat) -> CGFloat {
-        let points = min(max(delta, -maxScrollPoints), maxScrollPoints)
+        let points = delta.clamped(to: -maxScrollPoints...maxScrollPoints)
         return clampedOpacity(opacity + points * opacityPerPoint)
     }
 

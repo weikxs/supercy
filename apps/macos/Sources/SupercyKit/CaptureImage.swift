@@ -13,12 +13,9 @@ public enum CaptureImage {
 
     /// `image` redrawn at `width` × `height` pixels in new memory.
     public static func copy(_ image: CGImage, width: Int, height: Int) -> CGImage? {
-        guard width > 0, height > 0 else { return nil }
-        let space = image.colorSpace.flatMap { $0.supportsOutput ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)
-        guard let space, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                                 bytesPerRow: 0, space: space,
-                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard width > 0, height > 0, let context = makeContext(for: image, width: width, height: height) else {
+            return nil
+        }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage()
@@ -41,11 +38,7 @@ public enum CaptureImage {
         let swapped = turns % 2 == 1
         let width = swapped ? image.height : image.width
         let height = swapped ? image.width : image.height
-        let space = image.colorSpace.flatMap { $0.supportsOutput ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)
-        guard let space, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                                 bytesPerRow: 0, space: space,
-                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let context = makeContext(for: image, width: width, height: height) else { return nil }
         // Core Graphics turns counter-clockwise for positive angles (y is up).
         context.translateBy(x: CGFloat(width) / 2, y: CGFloat(height) / 2)
         context.rotate(by: -CGFloat(turns) * .pi / 2)
@@ -54,7 +47,17 @@ public enum CaptureImage {
         return context.makeImage()
     }
 
+    /// A new bitmap of `width` × `height` pixels in `image`'s colour space (sRGB when that one
+    /// cannot be drawn into).
+    private static func makeContext(for image: CGImage, width: Int, height: Int) -> CGContext? {
+        let space = image.colorSpace.flatMap { $0.supportsOutput ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)
+        guard let space else { return nil }
+        return CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
     /// The colour of pixel (`x`, `y`) (from the top-left), converted to sRGB.
+
     public static func color(of image: CGImage, x: Int, y: Int) -> PixelColor? {
         guard x >= 0, y >= 0, x < image.width, y < image.height,
               let pixel = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)),

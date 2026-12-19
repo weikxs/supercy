@@ -61,20 +61,26 @@ public struct Shortcut: Equatable {
 
     public var carbonModifiers: UInt32 { modifiers.reduce(0) { $0 | $1.carbonFlag } }
 
-    public var carbonKeyCode: UInt32 { Self.keyCodes[key] ?? 0 }
+    public var carbonKeyCode: UInt32 { UInt32(Self.keyCodes[key] ?? 0) }
 
     /// The key for a Carbon key code, if it is one Supercy supports.
     public static func key(forKeyCode code: UInt16) -> String? {
-        keyCodes.first { $0.value == UInt32(code) }?.key
+        keyCodes.first { $0.value == code }?.key
     }
 
-    /// ANSI key codes (`kVK_ANSI_*`, `kVK_F*`, `kVK_Space`).
-    static let keyCodes: [String: UInt32] = [
-        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11,
-        "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21,
-        "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35,
-        "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, "space": 49,
-        "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100,
-        "f9": 101, "f10": 109, "f11": 103, "f12": 111,
+    /// The keys a shortcut can use, by name.
+    static let keyCodes: [String: UInt16] = [
+        "a": KeyCode.a, "s": KeyCode.s, "d": KeyCode.d, "f": KeyCode.f, "h": KeyCode.h, "g": KeyCode.g,
+        "z": KeyCode.z, "x": KeyCode.x, "c": KeyCode.c, "v": KeyCode.v, "b": KeyCode.b, "q": KeyCode.q,
+        "w": KeyCode.w, "e": KeyCode.e, "r": KeyCode.r, "y": KeyCode.y, "t": KeyCode.t, "o": KeyCode.o,
+        "u": KeyCode.u, "i": KeyCode.i, "p": KeyCode.p, "l": KeyCode.l, "j": KeyCode.j, "k": KeyCode.k,
+        "n": KeyCode.n, "m": KeyCode.m,
+        "0": KeyCode.digit0, "1": KeyCode.digit1, "2": KeyCode.digit2, "3": KeyCode.digit3, "4": KeyCode.digit4,
+        "5": KeyCode.digit5, "6": KeyCode.digit6, "7": KeyCode.digit7, "8": KeyCode.digit8, "9": KeyCode.digit9,
+        "space": KeyCode.space,
+        "f1": KeyCode.f1, "f2": KeyCode.f2, "f3": KeyCode.f3, "f4": KeyCode.f4, "f5": KeyCode.f5, "f6": KeyCode.f6,
+        "f7": KeyCode.f7, "f8": KeyCode.f8, "f9": KeyCode.f9, "f10": KeyCode.f10, "f11": KeyCode.f11,
+        "f12": KeyCode.f12,
     ]
+
 }

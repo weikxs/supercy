@@ -39,8 +39,6 @@ public final class ClipboardController {
         }
     }
 
-    public var isWatching: Bool { watcher.isRunning }
-
     /// Starts watching unless recording is paused; runs the first tick.
     public func start() {
         started = true
@@ -69,10 +67,7 @@ public final class ClipboardController {
         let staging = InMemoryPasteboard()
         staging.write(items: items)
         let snapshot = SnapshotReader(pasteboard: staging, frontApp: NoFrontApp()).snapshot(at: clock.nowMs(), source: source)
-        if copy {
-            pasteboard.write(items: items)
-            watcher.resync()
-        }
+        if copy { writeOwn(items) }
         ingest(snapshot)
     }
 
@@ -82,10 +77,7 @@ public final class ClipboardController {
     /// `thumbnail` is the image's small PNG when the caller already made it off the main thread.
     public func recordImage(png: Data, width: Int, height: Int, origin: ImageOrigin, copy: Bool,
                             thumbnail: Data? = nil) {
-        if copy {
-            pasteboard.write(items: [[PasteboardEntry(type: PasteboardType.png, data: png)]])
-            watcher.resync()
-        }
+        if copy { writeOwn([[PasteboardEntry(type: PasteboardType.png, data: png)]]) }
         let thumbnail = thumbnail ?? Self.thumbnail(ofPNG: png)
         let image = CapturedImage(format: .png, bytes: png, width: UInt32(clamping: width), height: UInt32(clamping: height),
                                   thumbnail: thumbnail, origin: origin)
@@ -167,13 +159,9 @@ public final class ClipboardController {
         if record {
             self.record(items: items, source: nil, copy: true)
         } else {
-            pasteboard.write(items: items)
-            watcher.resync()
+            writeOwn(items)
         }
-        guard paste else { return .copied }
-        guard paster.isTrusted else { return .needsAccessibility }
-        paster.paste()
-        return .pasted
+        return pasteIfAllowed(paste)
     }
 
     /// Puts item `id` on the pasteboard and, when `paste` is set and allowed, pastes it.
@@ -184,10 +172,20 @@ public final class ClipboardController {
         } catch {
             return .failed(String(describing: error))
         }
-        pasteboard.write(items: PasteboardWriter.items(for: representations, plainText: plainText))
-        watcher.resync()
+        writeOwn(PasteboardWriter.items(for: representations, plainText: plainText))
         try? engine.markUsed(id: id, nowMs: clock.nowMs())
         onHistoryChange?()
+        return pasteIfAllowed(paste)
+    }
+
+    /// Puts `items` on the pasteboard without the watcher recording them again.
+    private func writeOwn(_ items: [[PasteboardEntry]]) {
+        pasteboard.write(items: items)
+        watcher.resync()
+    }
+
+    /// Pastes what was just put on the pasteboard when `paste` is set and allowed.
+    private func pasteIfAllowed(_ paste: Bool) -> ChooseResult {
         guard paste else { return .copied }
         guard paster.isTrusted else { return .needsAccessibility }
         paster.paste()

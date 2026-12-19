@@ -18,7 +18,7 @@ public enum Magnifier {
     public static func pixel(at point: CGPoint, scale: CGFloat, width: Int, height: Int) -> (x: Int, y: Int) {
         let x = Int((point.x * scale).rounded(.down))
         let y = Int((point.y * scale).rounded(.down))
-        return (min(max(x, 0), max(width - 1, 0)), min(max(y, 0), max(height - 1, 0)))
+        return (x.clamped(to: 0...max(width - 1, 0)), y.clamped(to: 0...max(height - 1, 0)))
     }
 
     /// The square of image pixels the loupe shows around `pixel` (may reach past the image's

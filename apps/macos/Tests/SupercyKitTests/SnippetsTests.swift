@@ -60,7 +60,22 @@ final class SnippetsTests: XCTestCase {
         XCTAssertFalse(model.perform(.togglePin, nowMs: demoNow), "history commands do nothing in a group")
     }
 
+    func testNumbersChooseTheListedSnippets() throws {
+        let (rig, model) = try model()
+        try model.createGroup(named: "Replies")
+        try model.saveSnippet(id: nil, title: "One", text: "first")
+        try model.saveSnippet(id: nil, title: "Two", text: "second")
+        let second = model.snippetRows[1].text
+
+        XCTAssertTrue(model.perform(.selectNumber(2), nowMs: demoNow))
+        XCTAssertEqual(model.selectedIndex, 1)
+        XCTAssertEqual(rig.pasteboard.readItems().first?.first?.data, Data(second.utf8))
+        XCTAssertFalse(model.perform(.selectNumber(3), nowMs: demoNow), "there is no third snippet")
+        XCTAssertEqual(model.selectedIndex, 1)
+    }
+
     func testAddToSnippetsOffersTheSelectedTextOrTheMergedRows() throws {
+
         let (_, model) = try model(copies: ["second", "first"])
         var offered: [String] = []
         XCTAssertFalse(model.perform(.addToSnippets, nowMs: demoNow), "nothing without a menu to offer")

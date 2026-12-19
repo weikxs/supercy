@@ -1,7 +1,43 @@
 import AppKit
 import XCTest
 
+final class KitHelperTests: XCTestCase {
+    func testClampingKeepsValuesInRangeAndTheHighBoundWinsWhenTheyCross() {
+        XCTAssertEqual(5.clamped(to: 0...3), 3)
+        XCTAssertEqual((-2).clamped(to: 0...3), 0)
+        XCTAssertEqual(CGFloat(1.5).clamped(to: 1...2), 1.5)
+        XCTAssertEqual(7.clamped(between: 10, and: 4), 4)
+    }
+
+    func testKeyCodesNameTheShortcutKeysAndTheNumbers() throws {
+        XCTAssertEqual(try XCTUnwrap(Shortcut(text: "cmd+v")).carbonKeyCode, UInt32(KeyCode.v))
+        XCTAssertEqual(Shortcut.key(forKeyCode: KeyCode.space), "space")
+        XCTAssertEqual(KeyCommand.from(keyCode: KeyCode.digit5, modifiers: .command), .selectNumber(5))
+        XCTAssertNil(KeyCommand.from(keyCode: KeyCode.digit0, modifiers: .command))
+        XCTAssertEqual(KeyCommand.from(keyCode: KeyCode.escape, modifiers: [.capsLock, .function]), .close)
+        XCTAssertEqual(NSEvent.ModifierFlags([.command, .capsLock, .numericPad]).intersection(.shortcutRelevant),
+                       .command)
+    }
+
+    func testRowsHintTheFirstNineNumbersAndShareTheirFonts() {
+        XCTAssertEqual(RowPresentation.numberHint(index: 0), "⌘1")
+        XCTAssertEqual(RowPresentation.numberHint(index: 8), "⌘9")
+        XCTAssertEqual(RowPresentation.numberHint(index: 9), "")
+        XCTAssertTrue(RowPresentation.fonts(ofSize: 13).regular === RowPresentation.fonts(ofSize: 13).regular)
+        XCTAssertTrue(RowPresentation.fonts(ofSize: 13).bold.fontDescriptor.symbolicTraits.contains(.bold))
+    }
+
+    func testColoursConvertToSRGB() throws {
+        let red = AnnotationColor(r: 255, g: 0, b: 0, a: 255)
+        XCTAssertEqual(red.cgColor(alpha: 0.5).components, [1, 0, 0, 0.5])
+        let grey = try XCTUnwrap(PixelColor(red: 51, green: 51, blue: 51).nsColor.usingColorSpace(.sRGB))
+        XCTAssertEqual(grey.redComponent, 0.2, accuracy: 0.001)
+        XCTAssertEqual(grey.alphaComponent, 1)
+    }
+}
+
 final class ShortcutTests: XCTestCase {
+
     func testParsesShowsAndConvertsToCarbon() throws {
         let history = try XCTUnwrap(Shortcut(text: "shift+cmd+v"))
         let capture = try XCTUnwrap(Shortcut(text: "cmd+shift+2"))
