@@ -49,6 +49,9 @@ const TTL_RANGE: std::ops::RangeInclusive<u64> = 10_000..=24 * 60 * 60 * 1000;
 const POLL_RANGE: std::ops::RangeInclusive<u32> = 100..=2_000;
 const VISIBLE_ITEMS_RANGE: std::ops::RangeInclusive<u32> = 5..=100;
 const IMAGE_PREVIEW_RANGE: std::ops::RangeInclusive<u32> = 16..=400;
+const TITLE_LENGTH_RANGE: std::ops::RangeInclusive<u32> = 20..=300;
+/// Default longest row title, in characters: the whole preview.
+pub const DEFAULT_TITLE_LENGTH: u32 = 300;
 const MAX_LIST_ENTRIES: usize = 256;
 const MAX_ENTRY_LEN: usize = 255;
 const MAX_SHORTCUT_LEN: usize = 64;
@@ -138,6 +141,18 @@ pub enum MenuIcon {
     Stack,
 }
 
+/// What ⏎ does after choosing a screenshot area (FR-10.11); the action bar offers the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum CaptureDefault {
+    /// Copy it (and record it in the history).
+    #[default]
+    Copy,
+    /// Open it in the annotation editor.
+    Annotate,
+    /// Pin it to the screen.
+    Pin,
+}
+
 /// The interface language.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Language {
@@ -220,6 +235,13 @@ pub struct Settings {
     pub visible_items: u32,
     /// Height of image previews in the list, in points (16–400).
     pub image_preview_height: u32,
+    /// Longest row title in the list, in characters (20–300).
+    pub title_length: u32,
+    /// What ⏎ does after choosing a screenshot area.
+    pub capture_default: CaptureDefault,
+    /// Keep pins across restarts (FR-13.10). Off by default: a pin is often temporary and may
+    /// show something private, so it is written to disk (encrypted) only when asked for.
+    pub restore_pins: bool,
     /// Interface language.
     pub language: Language,
 }
@@ -261,6 +283,9 @@ impl Default for Settings {
             clear_on_quit: false,
             visible_items: 20,
             image_preview_height: 40,
+            title_length: DEFAULT_TITLE_LENGTH,
+            capture_default: CaptureDefault::default(),
+            restore_pins: false,
             language: Language::default(),
         }
     }
@@ -336,6 +361,11 @@ impl Settings {
             IMAGE_PREVIEW_RANGE.contains(&self.image_preview_height),
             "image_preview_height",
             "16 to 400",
+        )?;
+        check(
+            TITLE_LENGTH_RANGE.contains(&self.title_length),
+            "title_length",
+            "20 to 300",
         )?;
         check(
             valid_shortcut(&self.history_shortcut),

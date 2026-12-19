@@ -94,3 +94,36 @@ pub fn screenshot_source_id() -> String {
 pub fn annotation_source_id() -> String {
     cy_engine::ANNOTATION_SOURCE_ID.to_owned()
 }
+
+#[uniffi::export]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI hands over owned values"
+)]
+impl SupercyEngine {
+    /// The pins saved for this start, when restoring pins is on and there are any (FR-13.10).
+    ///
+    /// # Errors
+    ///
+    /// `Internal`.
+    pub fn saved_pins(&self) -> Result<Option<Vec<u8>>, SupercyError> {
+        Ok(self.engine()?.saved_pins()?)
+    }
+
+    /// Keeps `pins` (the shell's own format, or none) for the next start; nothing is kept while
+    /// restoring pins is off.
+    ///
+    /// # Errors
+    ///
+    /// `Internal`, also when they are larger than `max_saved_pins_bytes()`.
+    pub fn save_pins(&self, pins: Option<Vec<u8>>) -> Result<(), SupercyError> {
+        Ok(self.engine()?.save_pins(pins.as_deref())?)
+    }
+}
+
+/// Largest saved pins record, in bytes.
+#[uniffi::export]
+#[must_use]
+pub fn max_saved_pins_bytes() -> u64 {
+    cy_engine::MAX_SAVED_PINS_BYTES as u64
+}

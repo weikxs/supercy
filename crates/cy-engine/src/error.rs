@@ -31,6 +31,9 @@ pub enum EngineError {
     /// There are already as many snippets or groups as Supercy keeps.
     #[error("there are already as many snippets or groups as Supercy keeps; delete some first")]
     SnippetLimit,
+    /// More data than Supercy keeps for this.
+    #[error("this is more than Supercy keeps; make it smaller")]
+    TooLarge,
     /// A file to import is not a Supercy pins file this version reads, or is damaged.
     #[error("this is not a Supercy pins file, or it is damaged or from a newer Supercy")]
     InvalidPinsFile,
