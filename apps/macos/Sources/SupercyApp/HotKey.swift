@@ -27,7 +27,7 @@ final class HotKey {
         unregister()
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let context = Unmanaged.passUnretained(self).toOpaque()
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+        let installed = InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
             guard let event, let context else { return OSStatus(eventNotHandledErr) }
             var pressed = EventHotKeyID()
             let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
@@ -40,7 +40,13 @@ final class HotKey {
             hotKey.action()
             return noErr
         }, 1, &type, context, &handler)
-        let hotKeyID = EventHotKeyID(signature: Self.signature, id: id)
+        guard installed == noErr else {
+            NSLog("Supercy: the hot key handler could not be installed (status %d)", installed)
+            handler = nil
+            return false
+        }
+        let hotKeyID
+ = EventHotKeyID(signature: Self.signature, id: id)
         let status = RegisterEventHotKey(shortcut.carbonKeyCode, shortcut.carbonModifiers, hotKeyID,
                                          GetApplicationEventTarget(), 0, &reference)
         return status == noErr
