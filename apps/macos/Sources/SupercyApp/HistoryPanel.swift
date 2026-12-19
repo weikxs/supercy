@@ -19,6 +19,8 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
     var onNeedsAccessibility: (() -> Void)?
     /// Shows an image item on screen (⌥T); `nil` where pins are not available.
     var onPinImage: ((Data) -> Void)?
+    /// Shows a text item on screen as a card (⌥T); `nil` where pins are not available.
+    var onPinText: ((String) -> Void)?
     /// Copies the text in an image item (⌘⇧C); `nil` where text recognition is not available.
     var onCopyText: ((Data) -> Void)?
     /// Opens an image item in the editor (⌘E); `nil` where the editor is not available.
@@ -49,6 +51,7 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
         }
         model.onNeedsAccessibility = { [weak self] in self?.onNeedsAccessibility?() }
         if let onPinImage { model.onPinImage = onPinImage }
+        if let onPinText { model.onPinText = onPinText }
         if let onCopyText { model.onCopyText = onCopyText }
         if let onAnnotateImage { model.onAnnotateImage = onAnnotateImage }
         let view = HistoryPanelView(model: model, isPaused: controller.isPaused, clock: clock)

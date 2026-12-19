@@ -39,6 +39,14 @@ final class PinsController: PinWindowDelegate {
         pins.append(pin)
     }
 
+    /// Pins a text item as a card in the middle of the screen with the pointer (FR-13.2).
+    func pin(text: String) {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main
+        guard let screen, let card = TextCard.image(for: text, scale: screen.backingScaleFactor) else { return }
+        pinCentered(card, on: screen)
+    }
+
     /// Pins an encoded image (a history item) in the middle of the screen with the pointer, at
     /// one image pixel per screen pixel, smaller if it would not fit.
     func pin(imageData: Data) {
@@ -46,6 +54,10 @@ final class PinsController: PinWindowDelegate {
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main,
               let source = CGImageSourceCreateWithData(imageData as CFData, nil),
               let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
+        pinCentered(decoded, on: screen)
+    }
+
+    private func pinCentered(_ decoded: CGImage, on screen: NSScreen) {
         let scale = screen.backingScaleFactor
         let visible = screen.visibleFrame
         guard let image = CaptureImage.fitting(decoded, maxWidth: Int(visible.width * scale),

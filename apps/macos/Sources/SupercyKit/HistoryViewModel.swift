@@ -27,6 +27,9 @@ public final class HistoryViewModel: ObservableObject {
     /// Called with an image item's encoded image to show it on screen (⌥T); `nil` when
     /// screenshots and pins are not available.
     public var onPinImage: ((Data) -> Void)?
+    /// Called with a text item's text to show it on screen as a card (⌥T, FR-13.2); `nil` when
+    /// pins are not available.
+    public var onPinText: ((String) -> Void)?
     /// Called with an image item's encoded image to copy the text in it (⌘⇧C); `nil` when
     /// text recognition is not available.
     public var onCopyText: ((Data) -> Void)?
@@ -151,15 +154,21 @@ public final class HistoryViewModel: ObservableObject {
         movePin(fromRow: selectedIndex, toRow: selectedIndex + (offset > 0 ? offset + 1 : offset), nowMs: nowMs)
     }
 
-    /// Pins the selected image item to the screen and closes the panel; false when the
-    /// selection is not an image or pins are not available.
+    /// Pins the selected item to the screen — an image as it is, a text as a card — and closes
+    /// the panel; false when there is nothing to pin or pins are not available.
     @discardableResult
     public func pinSelectedToScreen() -> Bool {
-        guard let item = selected, item.kind == .image, let onPinImage, let bytes = imageBytes(of: item) else {
-            return false
+        guard let item = selected else { return false }
+        if item.kind == .image {
+            guard let onPinImage, let bytes = imageBytes(of: item) else { return false }
+            onClose?()
+            onPinImage(bytes)
+            return true
         }
+        guard let onPinText, let text = PasteboardWriter.plainTextOf(payload(of: item)),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         onClose?()
-        onPinImage(bytes)
+        onPinText(text)
         return true
     }
 

@@ -138,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let capture = CaptureCoordinator(output: output, pins: pins)
         capture.onFinished = { Self.releaseFreedMemory() }
         panel.onPinImage = { [weak pins] data in pins?.pin(imageData: data) }
+        panel.onPinText = { [weak pins] text in pins?.pin(text: text) }
         panel.onCopyText = { [weak output] data in output?.copyText(inImageData: data) }
         statusItem.capture = capture
         self.capture = capture
