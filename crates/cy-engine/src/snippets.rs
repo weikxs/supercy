@@ -2,8 +2,10 @@
 //! signatures. The history's limits, expiry and clearing never touch them. The whole set is one
 //! sealed meta record: it is small, and every change is written at once.
 
-use cy_model::ItemId;
-use cy_search::{MatchMode, Query, highlight};
+use std::borrow::Cow;
+
+use cy_model::{DeviceTag, Hlc, ItemId, RepKind};
+use cy_search::{IndexDoc, ListOrder, MatchMode, Query, SearchIndex};
 use cy_store::Store;
 use serde::{Deserialize, Serialize};
 
@@ -128,12 +130,6 @@ fn new_id() -> Result<ItemId, EngineError> {
     ItemId::random().map_err(|_| EngineError::Random)
 }
 
-/// Whether `snippet` matches `query` in its title or the beginning of its text.
-fn matches(snippet: &Snippet, query: &Query) -> bool {
-    let start: String = snippet.text.chars().take(SEARCH_CHARS).collect();
-    !highlight(&snippet.title, query).is_empty() || !highlight(&start, query).is_empty()
-}
-
 impl Engine {
     /// The groups, in order.
     #[must_use]
@@ -180,14 +176,43 @@ impl Engine {
         limit: usize,
     ) -> Vec<Snippet> {
         let query = Query::parse(query, mode);
-        self.snippets
+        let candidates: Vec<&Snippet> = self
+            .snippets
             .groups
             .iter()
             .filter(|g| group.is_none_or(|id| g.id == id))
             .flat_map(|g| g.snippets.iter())
-            .filter(|s| query.is_empty() || matches(s, &query))
-            .take(limit)
-            .cloned()
+            .collect();
+        if query.is_empty() {
+            return candidates.into_iter().take(limit).cloned().collect();
+        }
+        // The history's index, built for this search: the same matching (pinyin included) and
+        // scores. Ties keep the snippets' order (earlier ones are stamped as more recent).
+        let mut index = SearchIndex::new();
+        let count = u64::try_from(candidates.len()).unwrap_or(u64::MAX);
+        for (position, snippet) in candidates.iter().enumerate() {
+            let start: String = snippet.text.chars().take(SEARCH_CHARS).collect();
+            let rank = count - u64::try_from(position).unwrap_or(0);
+            index.push(&IndexDoc {
+                id: snippet.id,
+                kind: RepKind::Text,
+                pinned: false,
+                pinned_at: None,
+                last_used: Hlc::new(rank, 0, DeviceTag([0; 8])),
+                first_copied_ms: rank,
+                copy_count: 1,
+                text: Cow::Owned(format!("{}\n{start}", snippet.title)),
+            });
+        }
+        index
+            .search(&query, None, ListOrder::default(), limit)
+            .into_iter()
+            .filter_map(|hit| {
+                candidates
+                    .iter()
+                    .find(|s| s.id == hit.id)
+                    .map(|s| (*s).clone())
+            })
             .collect()
     }
 
