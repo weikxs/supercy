@@ -22,6 +22,10 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
     private var sizeButtons: NSPopUpButton?
     private var undoButton: NSButton?
     private var redoButton: NSButton?
+    /// Copy Text, Pin, Save and Copy: off while an export runs.
+    private var outputButtons: [NSButton] = []
+    /// Whether the finished image is being made (off the main thread).
+    private var isExporting = false
     /// Whether there are edits not yet copied, saved or pinned.
     private var hasUnsavedEdits = false
     private var keyMonitor: Any?
@@ -134,6 +138,7 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
         sizeButtons = sizes
         undoButton = undo
         redoButton = redo
+        outputButtons = actions
         return bar
     }
 
@@ -198,30 +203,51 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
 
     // MARK: Output
 
-    /// The finished image (shapes composited, cropped) as PNG and as a bitmap.
-    private func exported(_ format: ExportImageFormat = .png) -> (data: Data, image: CGImage)? {
-        canvas?.finishTextEditing()
-        guard let canvas else { return nil }
-        do {
-            let data = try canvas.document.export(format: format)
-            guard let image = CaptureImage.decode(data) else { throw CocoaError(.fileReadCorruptFile) }
-            return (data, image)
-        } catch {
-            NSLog("Supercy: exporting an annotated image failed: %@", SettingsModel.message(error))
-            showExportFailure()
-            return nil
+    /// Makes the finished image (shapes composited, cropped) off the main thread, then hands
+    /// it, encoded and as a bitmap, to `completion` on the main thread while the editor is open.
+    /// The output actions are off meanwhile; a failure is shown instead.
+    private func export(_ format: ExportImageFormat = .png,
+                        then completion: @escaping (_ data: Data, _ image: CGImage) -> Void) {
+        guard let canvas, !isExporting else { return }
+        canvas.finishTextEditing()
+        let document = canvas.document
+        setExporting(true)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { () throws -> (Data, CGImage) in
+                let data = try document.export(format: format)
+                guard let image = CaptureImage.decode(data) else { throw CocoaError(.fileReadCorruptFile) }
+                return (data, image)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil else { return }
+                self.setExporting(false)
+                switch result {
+                case let .success((data, image)):
+                    completion(data, image)
+                case let .failure(error):
+                    NSLog("Supercy: exporting an annotated image failed: %@", SettingsModel.message(error))
+                    self.showExportFailure()
+                }
+            }
         }
     }
 
+    private func setExporting(_ exporting: Bool) {
+        isExporting = exporting
+        for button in outputButtons { button.isEnabled = !exporting }
+    }
+
     @objc private func copyClicked() {
-        guard let result = exported() else { return }
-        hasUnsavedEdits = false
-        delegate?.editor(self, copy: result.data, image: result.image)
-        close()
+        export { [weak self] data, image in
+            guard let self else { return }
+            self.hasUnsavedEdits = false
+            self.delegate?.editor(self, copy: data, image: image)
+            self.close()
+        }
     }
 
     @objc private func saveClicked() {
-        guard let canvas else { return }
+        guard let canvas, !isExporting else { return }
         canvas.finishTextEditing()
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png, .jpeg]
@@ -233,31 +259,40 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
             guard let self, response == .OK, let url = panel.url else { return }
             let jpeg = ["jpg", "jpeg"].contains(url.pathExtension.lowercased())
             let format: ExportImageFormat = jpeg ? .jpeg(quality: Self.jpegQuality) : .png
-            guard let result = self.exported(format) else { return }
-            do {
-                try result.data.write(to: url, options: .atomic)
-                self.hasUnsavedEdits = false
-                self.delegate?.editor(self, save: result.data, image: result.image, format: format)
-            } catch {
-                let alert = NSAlert()
-                alert.messageText = L10n.text(.saveFailed)
-                alert.informativeText = error.localizedDescription
-                alert.beginSheetModal(for: window)
+            self.export(format) { [weak self] data, image in
+                guard let self else { return }
+                do {
+                    try data.write(to: url, options: .atomic)
+                    self.hasUnsavedEdits = false
+                    self.delegate?.editor(self, save: data, image: image, format: format)
+                } catch {
+                    let alert = NSAlert()
+                    alert.messageText = L10n.text(.saveFailed)
+                    alert.informativeText = error.localizedDescription
+                    alert.beginSheetModal(for: window)
+                }
             }
         }
     }
 
     @objc private func pinClicked() {
-        guard let result = exported(), let canvas else { return }
-        hasUnsavedEdits = false
-        delegate?.editor(self, pin: result.image, scale: CGFloat(canvas.document.imageScale()))
-        close()
+        guard let canvas else { return }
+        let scale = CGFloat(canvas.document.imageScale())
+        export { [weak self] _, image in
+            guard let self else { return }
+            self.hasUnsavedEdits = false
+            self.delegate?.editor(self, pin: image, scale: scale)
+            self.close()
+        }
     }
 
     @objc private func copyTextClicked() {
-        guard let result = exported() else { return }
-        delegate?.editor(self, copyTextIn: result.image)
+        export { [weak self] _, image in
+            guard let self else { return }
+            self.delegate?.editor(self, copyTextIn: image)
+        }
     }
+
 
     private func showExportFailure() {
         let alert = NSAlert()
