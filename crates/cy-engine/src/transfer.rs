@@ -9,12 +9,14 @@ use std::path::Path;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use cy_filter::{FilterPolicy, MAX_FILES};
 use cy_model::{
     Fingerprint, ImageFormat, Item, ItemId, Representation, SecretBytes, SecretString, Sensitivity,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{Engine, EngineError};
+use crate::screenshot::has_signature;
+use crate::{Engine, EngineError, MAX_SCREENSHOT_BYTES};
 
 /// The `format` field of a pins file.
 pub const PINS_FORMAT: &str = "supercy-pins";
@@ -32,7 +34,7 @@ pub struct PinsImport {
     pub pinned_existing: usize,
     /// Items that were pinned already.
     pub already_pinned: usize,
-    /// Entries without content.
+    /// Entries without content, or with content above the limits.
     pub skipped: usize,
 }
 
@@ -181,7 +183,8 @@ impl Content {
 
 impl Engine {
     /// Writes the pinned items, in list order, to `path` (readable by this user only); returns
-    /// how many were written. Unreadable items are left out.
+    /// how many were written. Items that can no longer be decrypted are left out; any other
+    /// storage failure stops the export before the file is written.
     ///
     /// # Errors
     ///
@@ -189,12 +192,16 @@ impl Engine {
     pub fn export_pins(&self, path: &Path) -> Result<usize, EngineError> {
         let mut items = Vec::new();
         for id in self.pinned_order() {
-            if let Ok(Some(item)) = self.store.get(id) {
-                items.push(PinnedEntry {
-                    key: item.pin_key,
-                    content: item.reps.iter().map(Content::of).collect(),
-                });
-            }
+            let item = match self.store.get(id) {
+                Ok(Some(item)) => item,
+                // Gone since the list was read, or sealed with a lost key: nothing to export.
+                Ok(None) | Err(cy_store::StoreError::Unseal) => continue,
+                Err(error) => return Err(error.into()),
+            };
+            items.push(PinnedEntry {
+                key: item.pin_key,
+                content: item.reps.iter().map(Content::of).collect(),
+            });
         }
         let count = items.len();
         let file = PinsFile {
@@ -209,7 +216,8 @@ impl Engine {
 
     /// Reads pinned items from `path` and pins them here, after the pinned items already here
     /// and in the file's order. Content already in the history is pinned rather than added
-    /// again. The whole file is checked before anything changes.
+    /// again. The whole file is checked before anything changes; entries above the limits of
+    /// the settings are skipped.
     ///
     /// # Errors
     ///
@@ -219,7 +227,7 @@ impl Engine {
         let entries = read_pins_file(path)?;
         let mut report = PinsImport::default();
         for (key, reps) in entries {
-            if reps.is_empty() {
+            if reps.is_empty() || !within_limits(&reps, &self.policy) {
                 report.skipped += 1;
                 continue;
             }
@@ -237,11 +245,16 @@ impl Engine {
     ) -> Result<(), EngineError> {
         let fingerprint =
             Fingerprint::of(self.store.fingerprint_key(), &reps).ok_or(EngineError::Internal)?;
-        if let Some(id) = self.store.find_by_fingerprint(&fingerprint)? {
-            if self.summaries.get(&id).is_some_and(|s| s.pinned) {
+        let existing = match self.store.find_by_fingerprint(&fingerprint)? {
+            // A row that can no longer be read is removed and replaced by the imported copy.
+            Some(id) => self.readable_or_remove(id)?,
+            None => None,
+        };
+        if let Some(item) = existing {
+            if item.pinned {
                 report.already_pinned += 1;
             } else {
-                self.set_pinned(id, true, now_ms)?;
+                self.set_pinned(item.id, true, now_ms)?;
                 report.pinned_existing += 1;
             }
             return Ok(());
@@ -265,12 +278,35 @@ impl Engine {
             copy_count: 1,
             pin_key: key,
         };
-        let evicted = self.store.save(&item, &self.settings().limits())?;
-        self.remember(&item);
-        self.forget(&evicted);
+        self.persist(&item)?;
         report.added += 1;
         Ok(())
     }
+}
+
+/// Whether imported `reps` stay within what a copy can hold: text, rich text and links within
+/// the text limit of the settings (an import is not cut), images no larger than a screenshot
+/// (pinned screenshots come back too) that start with their format's signature, and at most
+/// [`MAX_FILES`] file references.
+fn within_limits(reps: &[Representation], policy: &FilterPolicy) -> bool {
+    let text_fits = |len: usize| len <= policy.max_text_bytes;
+    reps.iter().all(|rep| match rep {
+        Representation::PlainText(text) => text_fits(text.len()),
+        Representation::RichText { rtf, html, plain } => {
+            text_fits(plain.len())
+                && html.as_ref().is_none_or(|h| text_fits(h.len()))
+                && rtf.as_ref().is_none_or(|r| text_fits(r.len()))
+        }
+        Representation::Url { url, title } => {
+            text_fits(url.len()) && title.as_ref().is_none_or(|t| text_fits(t.len()))
+        }
+        Representation::Image { format, bytes, .. } => {
+            !bytes.is_empty()
+                && bytes.len() <= MAX_SCREENSHOT_BYTES
+                && has_signature(*format, bytes.expose())
+        }
+        Representation::FileRef { names } => !names.is_empty() && names.len() <= MAX_FILES,
+    })
 }
 
 /// One checked entry of a pins file: its letter key and its content.

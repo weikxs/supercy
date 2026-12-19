@@ -171,7 +171,8 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Encryption or database failures; nothing is changed then.
+    /// Encryption or database failures, and [`StoreError::OutOfRange`] for an item too large
+    /// to be read back; nothing is changed then.
     pub fn save(&mut self, item: &Item, limits: &Limits) -> Result<Vec<ItemId>, StoreError> {
         let tx = self.conn.transaction().map_err(StoreError::from_sql)?;
         upsert(&tx, &self.keys, item)?;

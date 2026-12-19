@@ -231,3 +231,69 @@ fn items_without_content_are_skipped() {
     assert_eq!((report.added, report.skipped), (1, 1));
     assert_eq!(pins(&engine), vec![("kept".to_owned(), Some('a'))]);
 }
+
+#[test]
+fn entries_above_the_limits_are_skipped() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.open();
+    engine
+        .update_settings(cy_engine::Settings {
+            max_text_bytes: 1024,
+            ..cy_engine::Settings::default()
+        })
+        .unwrap();
+    let long = "x".repeat(2_000);
+    let path = fixture.dir.path().join("pins.json");
+    let body = format!(
+        r#"{{"format":"supercy-pins","version":1,"items":[
+            {{"content":[{{"type":"text","text":"{long}"}}]}},
+            {{"content":[{{"type":"url","url":"https://example.com/{long}"}}]}},
+            {{"content":[{{"type":"image","format":"png","width":1,"height":1,"data":"AAAA"}}]}},
+            {{"content":[{{"type":"files","names":[]}}]}},
+            {{"content":[{{"type":"text","text":"kept"}}]}}
+        ]}}"#
+    );
+    std::fs::write(&path, body).unwrap();
+
+    let report = engine.import_pins(&path, T0).unwrap();
+
+    assert_eq!((report.added, report.skipped), (1, 4));
+    assert_eq!(pins(&engine), vec![("kept".to_owned(), Some('a'))]);
+}
+
+#[test]
+fn an_unreadable_row_with_the_same_content_is_replaced_not_fatal() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.open();
+    let id = text(&mut engine, "demo snippet", T0);
+    text(&mut engine, "other", T0 + 1);
+    engine.set_pinned(id, true, T0 + 2).unwrap();
+    let file = fixture.dir.path().join("pins.json");
+    engine.export_pins(&file).unwrap();
+    drop(engine);
+
+    let database = fixture.dir.path().join(cy_store::DATABASE_FILE);
+    let raw = rusqlite::Connection::open(database).unwrap();
+    let mut body: Vec<u8> = raw
+        .query_row(
+            "SELECT body FROM items WHERE id = ?1",
+            [id.as_bytes().as_slice()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    body[30] ^= 1;
+    raw.execute(
+        "UPDATE items SET body = ?1 WHERE id = ?2",
+        rusqlite::params![body, id.as_bytes().as_slice()],
+    )
+    .unwrap();
+    drop(raw);
+
+    let mut engine = fixture.open();
+    assert_eq!(engine.unreadable(), 1);
+    let report = engine.import_pins(&file, T0 + 10).unwrap();
+
+    assert_eq!((report.added, report.skipped), (1, 0));
+    assert_eq!(pins(&engine), vec![("demo snippet".to_owned(), Some('a'))]);
+    assert_eq!(engine.len(), 2);
+}

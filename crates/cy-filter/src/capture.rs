@@ -5,7 +5,7 @@ use cy_model::{ClipEntry, ImageFormat, Representation, SecretBytes, SecretString
 use crate::{DropReason, FilterPolicy};
 
 /// Most file references kept from one copy.
-const MAX_FILES: usize = 1_000;
+pub const MAX_FILES: usize = 1_000;
 
 /// Representations built from one snapshot.
 pub(crate) struct Built {

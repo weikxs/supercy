@@ -343,6 +343,11 @@ impl Settings {
             "1 MiB to 1 GiB",
         )?;
         check(
+            self.max_image_total_bytes >= u64::from(self.max_image_bytes),
+            "max_image_total_bytes",
+            "at least the largest image",
+        )?;
+        check(
             TTL_RANGE.contains(&self.sensitive_ttl_ms),
             "sensitive_ttl_ms",
             "10 seconds to 24 hours",
@@ -486,7 +491,7 @@ mod tests {
 
     #[test]
     fn each_out_of_range_number_is_named() {
-        let cases: [Case; 9] = [
+        let cases: [Case; 10] = [
             (|s| s.max_items = 49, "max_items"),
             (|s| s.max_items = 10_001, "max_items"),
             (|s| s.max_text_bytes = 10, "max_text_bytes"),
@@ -496,6 +501,13 @@ mod tests {
             (|s| s.poll_interval_ms = 50, "poll_interval_ms"),
             (|s| s.visible_items = 1, "visible_items"),
             (|s| s.image_preview_height = 1_000, "image_preview_height"),
+            (
+                |s| {
+                    s.max_image_bytes = 8 * MIB;
+                    s.max_image_total_bytes = 2 * MIB_U64;
+                },
+                "max_image_total_bytes",
+            ),
         ];
 
         for (change, field) in cases {

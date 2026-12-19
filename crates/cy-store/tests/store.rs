@@ -732,3 +732,17 @@ fn deleting_evicting_and_expiring_leave_no_ciphertext_in_the_files() {
         );
     }
 }
+
+#[test]
+fn an_item_too_large_to_read_back_is_refused() {
+    let dir = temp_dir();
+    let keys = MemoryKeyStore::new();
+    let mut store = Store::open(dir.path(), &keys).unwrap();
+    let huge = item(&store, 1, image(33 * 1024 * 1024, 5));
+
+    assert!(matches!(
+        store.save(&huge, &Limits::default()),
+        Err(StoreError::OutOfRange)
+    ));
+    assert!(store.get(huge.id).unwrap().is_none());
+}

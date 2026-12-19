@@ -702,3 +702,31 @@ fn pinned_items_keep_their_place_and_can_be_moved() {
     let engine = fixture.open(T0 + 30);
     assert_eq!(ids(&engine), vec![b, a, c, plain]);
 }
+
+#[test]
+fn a_damaged_settings_record_opens_with_defaults_and_is_never_overwritten() {
+    let fixture = Fixture::new();
+    {
+        let mut store = cy_store::Store::open(fixture.dir.path(), &fixture.keys).unwrap();
+        store.write_meta("settings", b"not cbor").unwrap();
+    }
+    let mut engine = fixture.open(T0);
+    assert_eq!(engine.settings(), &Settings::default());
+
+    let changed = Settings {
+        max_items: 100,
+        ..Settings::default()
+    };
+    assert!(matches!(
+        engine.update_settings(changed),
+        Err(EngineError::Store(cy_store::StoreError::Corrupt))
+    ));
+    assert_eq!(engine.settings(), &Settings::default());
+    drop(engine);
+
+    let store = cy_store::Store::open(fixture.dir.path(), &fixture.keys).unwrap();
+    assert_eq!(
+        store.read_meta("settings").unwrap().unwrap().expose(),
+        b"not cbor"
+    );
+}

@@ -12,7 +12,7 @@ use cy_search::{IndexDoc, MatchMode, Query, SearchIndex, highlight};
 use cy_store::Store;
 
 use crate::pause::{Gate, PauseState};
-use crate::persist::{SETTINGS_KEY, load_or_create_device, load_settings};
+use crate::persist::{load_or_create_device, load_settings, save_settings};
 use crate::snippets::SnippetBook;
 use crate::{EngineError, ItemSummary, Settings};
 
@@ -58,12 +58,15 @@ pub struct Engine {
     pub(crate) summaries: HashMap<ItemId, ItemSummary>,
     clock: HlcClock,
     settings: Settings,
-    policy: FilterPolicy,
+    pub(crate) policy: FilterPolicy,
     pub(crate) pause: PauseState,
     unreadable: usize,
     pub(crate) snippets: SnippetBook,
     /// The snippets record could not be read: it is left untouched and changes are refused.
     pub(crate) snippets_damaged: bool,
+    /// The settings record could not be read: the defaults apply, the record is left untouched
+    /// and changes are refused.
+    settings_damaged: bool,
 }
 
 impl std::fmt::Debug for Engine {
@@ -83,7 +86,8 @@ impl Engine {
     pub fn open(dir: &Path, keystore: &dyn KeyStore, now_ms: u64) -> Result<Self, EngineError> {
         let mut store = Store::open(dir, keystore)?;
         let device = load_or_create_device(&mut store)?;
-        let settings = load_settings(&store)?;
+        let loaded_settings = load_settings(&store)?;
+        let settings = loaded_settings.settings;
         store.expire(now_ms)?;
         let loaded = Loaded::from_store(&store)?;
         let snippets = SnippetBook::load(&store)?;
@@ -100,6 +104,7 @@ impl Engine {
             pause: PauseState::default(),
             unreadable: loaded.unreadable,
             snippets_damaged: snippets.is_none(),
+            settings_damaged: loaded_settings.damaged,
             snippets: snippets.unwrap_or_default(),
         })
     }
@@ -175,9 +180,13 @@ impl Engine {
             Some(old) => (refreshed(&old, capture, at), false),
             None => (self.new_item(capture, fingerprint, at, now_ms)?, true),
         };
-        let evicted = self.store.save(&item, &self.settings.limits())?;
-        self.remember(&item);
-        self.forget(&evicted);
+        let evicted = self.persist(&item)?;
+        if evicted.contains(&item.id) {
+            // Larger than the image total on its own (a screenshot can be): nothing was kept.
+            return Ok(IngestOutcome::Dropped {
+                reason: DropReason::TooLarge,
+            });
+        }
         Ok(if is_new {
             IngestOutcome::Stored {
                 id: item.id,
@@ -190,7 +199,7 @@ impl Engine {
 
     /// The stored item `id`, or `None` after removing a row that can no longer be read (its
     /// content is lost either way; a fresh copy replaces it).
-    fn readable_or_remove(&mut self, id: ItemId) -> Result<Option<Item>, EngineError> {
+    pub(crate) fn readable_or_remove(&mut self, id: ItemId) -> Result<Option<Item>, EngineError> {
         match self.store.get(id) {
             Ok(item) => Ok(item),
             Err(cy_store::StoreError::Unseal) => {
@@ -309,9 +318,7 @@ impl Engine {
         change: impl FnOnce(&Item) -> Item,
     ) -> Result<(), EngineError> {
         let item = change(&self.store.get(id)?.ok_or(EngineError::NotFound)?);
-        let evicted = self.store.save(&item, &self.settings.limits())?;
-        self.remember(&item);
-        self.forget(&evicted);
+        self.persist(&item)?;
         Ok(())
     }
 
@@ -375,13 +382,11 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// [`EngineError::Setting`] for a value out of range (nothing changes); storage failures.
+    /// [`EngineError::Setting`] for a value out of range (nothing changes); storage failures,
+    /// among them `Corrupt` when the stored settings record is damaged (it is kept as it is).
     pub fn update_settings(&mut self, settings: Settings) -> Result<&Settings, EngineError> {
         settings.validate()?;
-        let mut encoded = Vec::new();
-        ciborium::into_writer(&settings, &mut encoded)
-            .map_err(|_| cy_store::StoreError::Corrupt)?;
-        self.store.write_meta(SETTINGS_KEY, &encoded)?;
+        save_settings(&mut self.store, &settings, self.settings_damaged)?;
         let removed = self.store.apply_limits(&settings.limits())?;
         self.forget(&removed);
         if self.settings.restore_pins && !settings.restore_pins {
@@ -409,6 +414,15 @@ impl Engine {
         let (clock, stamp) = self.clock.tick(now_ms);
         self.clock = clock;
         stamp
+    }
+
+    /// Saves `item`, applies the limits and updates the in-memory state; returns the items the
+    /// limits removed (which may include `item` itself).
+    pub(crate) fn persist(&mut self, item: &Item) -> Result<Vec<ItemId>, EngineError> {
+        let evicted = self.store.save(item, &self.settings.limits())?;
+        self.remember(item);
+        self.forget(&evicted);
+        Ok(evicted)
     }
 
     pub(crate) fn remember(&mut self, item: &Item) {

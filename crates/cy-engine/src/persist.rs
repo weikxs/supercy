@@ -23,16 +23,53 @@ pub(crate) fn load_or_create_device(store: &mut Store) -> Result<DeviceTag, Engi
     Ok(DeviceTag(tag))
 }
 
+/// The settings as loaded.
+pub(crate) struct LoadedSettings {
+    /// The settings in effect.
+    pub(crate) settings: Settings,
+    /// The record could not be decoded: the defaults are in effect, and the record is left as
+    /// it is (changes are refused) rather than overwritten.
+    pub(crate) damaged: bool,
+}
+
 /// Stored settings, or the defaults when there are none. Settings that no longer validate (for
-/// example after ranges changed) fall back to the defaults rather than blocking the history.
-pub(crate) fn load_settings(store: &Store) -> Result<Settings, EngineError> {
+/// example after ranges changed) fall back to the defaults rather than blocking the history; a
+/// record that cannot be decoded at all falls back too, but is marked damaged.
+pub(crate) fn load_settings(store: &Store) -> Result<LoadedSettings, EngineError> {
     let Some(stored) = store.read_meta(SETTINGS_KEY)? else {
-        return Ok(Settings::default());
+        return Ok(LoadedSettings {
+            settings: Settings::default(),
+            damaged: false,
+        });
     };
-    let settings: Settings = ciborium::from_reader(stored.expose()).unwrap_or_default();
-    Ok(if settings.validate().is_ok() {
+    let Ok(settings) = ciborium::from_reader::<Settings, _>(stored.expose()) else {
+        return Ok(LoadedSettings {
+            settings: Settings::default(),
+            damaged: true,
+        });
+    };
+    let settings = if settings.validate().is_ok() {
         settings
     } else {
         Settings::default()
+    };
+    Ok(LoadedSettings {
+        settings,
+        damaged: false,
     })
+}
+
+/// Stores `settings`, unless the stored record is damaged: it is then kept as it is.
+pub(crate) fn save_settings(
+    store: &mut Store,
+    settings: &Settings,
+    damaged: bool,
+) -> Result<(), EngineError> {
+    if damaged {
+        return Err(EngineError::Store(cy_store::StoreError::Corrupt));
+    }
+    let mut encoded = Vec::new();
+    ciborium::into_writer(settings, &mut encoded).map_err(|_| cy_store::StoreError::Corrupt)?;
+    store.write_meta(SETTINGS_KEY, &encoded)?;
+    Ok(())
 }
