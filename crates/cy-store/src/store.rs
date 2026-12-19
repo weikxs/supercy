@@ -439,6 +439,8 @@ fn create_private_dir(dir: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
+// Only Unix has file modes to set; elsewhere this always succeeds, which clippy sees there.
+#[cfg_attr(not(unix), allow(clippy::unnecessary_wraps))]
 fn restrict_files(path: &Path) -> Result<(), StoreError> {
     #[cfg(unix)]
     {
