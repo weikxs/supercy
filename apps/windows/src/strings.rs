@@ -79,9 +79,8 @@ impl Strings {
     pub fn for_language(language: Language, system_is_chinese: bool) -> &'static Self {
         match language {
             Language::SimplifiedChinese => &CHINESE,
-            Language::English => &ENGLISH,
             Language::System if system_is_chinese => &CHINESE,
-            Language::System => &ENGLISH,
+            Language::English | Language::System => &ENGLISH,
         }
     }
 }
