@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var captureHotKey: HotKey?
     /// Screenshots and pins (not in the isolated mode).
     private var capture: CaptureCoordinator?
+    private var editors: AnnotationEditors?
     private var settingsWindow: NSWindow?
     private var system: SystemIntegration = MacSystemIntegration()
     private let clock = SystemClock()
@@ -127,6 +128,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         pins.onSave = { [weak output] image in output?.save(image) }
         pins.onCopyText = { [weak output] image in output?.copyText(in: image) }
         pins.onClosed = { Self.releaseFreedMemory() }
+        let editors = AnnotationEditors(output: output, pins: pins)
+        editors.onClosed = { Self.releaseFreedMemory() }
+        output.onEdit = { [weak editors] image, scale in editors?.open(image, scale: scale) }
+        pins.onAnnotate = { [weak editors] image, scale in editors?.open(image, scale: scale) }
+        panel.onAnnotateImage = { [weak editors] data in editors?.open(imageData: data) }
+        self.editors = editors
         let capture = CaptureCoordinator(output: output, pins: pins)
         capture.onFinished = { Self.releaseFreedMemory() }
         panel.onPinImage = { [weak pins] data in pins?.pin(imageData: data) }

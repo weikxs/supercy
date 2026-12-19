@@ -8,7 +8,9 @@ final class CaptureOutput {
     /// The folder of the last save, this session only (no core setting yet).
     private var saveDirectory: URL?
     private var savePanel: NSSavePanel?
-    /// Screenshots are recorded as copied from Supercy.
+    /// Opens the editor on a screenshot (set by the owner of the editors).
+    var onEdit: ((CGImage, CGFloat) -> Void)?
+    /// Text Supercy copies (a picked colour, recognized text) is recorded as copied from Supercy.
     private static let source = SourceApp(bundleId: Bundle.main.bundleIdentifier ?? "io.github.weikxs.Supercy",
                                           name: "Supercy")
 
@@ -25,8 +27,9 @@ final class CaptureOutput {
         case .save: save(image, record: true)
         case .pin:
             pins.pin(image, scale: scale, frame: frame)
-            encode(image) { [weak self] png in self?.record(png, copy: false) }
+            encode(image) { [weak self] png in self?.record(png, of: image, copy: false) }
         case .copyText: copyText(in: image)
+        case .edit: onEdit?(image, scale)
         }
     }
 
@@ -53,7 +56,7 @@ final class CaptureOutput {
 
     /// Copies `image` to the pasteboard (and the history).
     func copy(_ image: CGImage) {
-        encode(image) { [weak self] png in self?.record(png, copy: true) }
+        encode(image) { [weak self] png in self?.record(png, of: image, copy: true) }
     }
 
     /// Copies text (a picked colour, recognized text) and records it like any copy.
@@ -82,15 +85,15 @@ final class CaptureOutput {
             self?.savePanel = nil
             guard response == .OK, let url = panel.url else { return }
             self?.saveDirectory = url.deletingLastPathComponent()
-            self?.encode(image) { png in self?.write(png, to: url, record: record) }
+            self?.encode(image) { png in self?.write(png, of: image, to: url, record: record) }
         }
     }
 
-    private func write(_ png: Data?, to url: URL, record: Bool) {
+    private func write(_ png: Data?, of image: CGImage, to url: URL, record: Bool) {
         do {
             guard let png else { throw CocoaError(.fileWriteUnknown) }
             try png.write(to: url, options: .atomic)
-            if record { self.record(png, copy: false) }
+            if record { self.record(png, of: image, copy: false) }
         } catch {
             NSLog("Supercy: saving a screenshot failed: %@", error.localizedDescription)
             let alert = NSAlert()
@@ -100,9 +103,22 @@ final class CaptureOutput {
         }
     }
 
-    private func record(_ png: Data?, copy: Bool) {
+    /// Records a screenshot through the core's screenshot path (kept while paused, up to 20 MB).
+    private func record(_ png: Data?, of image: CGImage, copy: Bool, origin: ImageOrigin = .screenshot) {
         guard let png else { return }
-        controller.record(items: [[PasteboardEntry(type: PasteboardType.png, data: png)]], source: Self.source, copy: copy)
+        controller.recordImage(png: png, width: image.width, height: image.height, origin: origin, copy: copy)
+    }
+
+    // MARK: Edited images
+
+    /// Copies an image exported from the editor; it goes into the history as a new item (FR-11.14).
+    func copyEdited(_ png: Data, image: CGImage) {
+        record(png, of: image, copy: true, origin: .edited)
+    }
+
+    /// Records an image the editor saved to a file or pinned (always as PNG in the history).
+    func recordEdited(_ image: CGImage) {
+        encode(image) { [weak self] png in self?.record(png, of: image, copy: false, origin: .edited) }
     }
 
     /// Encodes PNG off the main thread (a 5K screenshot takes a moment), then calls back on it.
