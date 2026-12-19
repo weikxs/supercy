@@ -89,22 +89,39 @@ final class CaptureCoordinator {
             restoreFocus()
         case let .selected(selection):
             lastRegion = (selection.shot.displayID, selection.rect)
-            deliver(selection)
+            deliver(selection) // ends once delivered
+            return
         }
         ended()
     }
 
+    /// Crops the selection off the main thread (a whole display is a large copy), then delivers it.
     private func deliver(_ selection: CaptureSelection) {
+        let shot = selection.shot
+        let pixels = CaptureGeometry.pixelRect(selection.rect, scale: shot.scale, imageWidth: shot.image.width,
+                                               imageHeight: shot.image.height)
+        let image = shot.image
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let crop = pixels.flatMap { CaptureImage.crop(image, to: $0) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                defer { self.ended() }
+                guard let crop else {
+                    self.showFailure()
+                    return
+                }
+                self.deliver(crop, of: selection)
+            }
+
+        }
+    }
+
+    private func deliver(_ crop: CGImage, of selection: CaptureSelection) {
         let shot = selection.shot
         let screenFrame = shot.screen.frame
         let frame = CaptureGeometry.appKitRect(selection.rect, screenFrame: screenFrame)
-        let pixels = CaptureGeometry.pixelRect(selection.rect, scale: shot.scale, imageWidth: shot.image.width,
-                                               imageHeight: shot.image.height)
-        guard let crop = pixels.flatMap({ CaptureImage.crop(shot.image, to: $0) }) else {
-            showFailure()
-            return
-        }
         let action = selection.action
+
         let scale = shot.scale
         // Saving and editing open Supercy's own windows; the rest goes back to the app in front.
         if action == .save || action == .edit { previousApp = nil } else { restoreFocus() }

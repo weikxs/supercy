@@ -39,7 +39,11 @@ enum ScreenCapturer {
             let group = DispatchGroup()
             let collected = ShotCollector()
             for target in targets {
-                guard let display = content.displays.first(where: { $0.displayID == target.id }) else { continue }
+                guard let display = content.displays.first(where: { $0.displayID == target.id }) else {
+                    NSLog("Supercy: display %u is not in the shareable content; it is not captured", target.id)
+                    continue
+                }
+
                 let config = configuration(width: target.pixels.width, height: target.pixels.height)
                 let filter = SCContentFilter(display: display, excludingWindows: [])
                 group.enter()
