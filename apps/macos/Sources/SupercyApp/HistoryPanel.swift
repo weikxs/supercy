@@ -57,6 +57,8 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
         if let onAnnotateImage { model.onAnnotateImage = onAnnotateImage }
         let view = HistoryPanelView(model: model, isPaused: controller.isPaused, clock: clock)
         model.onEditText = { [weak view] _, text in view?.beginEditing(text) }
+        model.onEditSnippet = { [weak view] snippet in view?.beginEditing(snippet: snippet) }
+        model.onAddToSnippets = { [weak view] text in view?.offerToGroups(text) }
         self.view = view
         let panel = KeyPanel(contentRect: NSRect(origin: .zero, size: view.frame.size),
                              styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
@@ -106,6 +108,8 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        // A sheet on the panel (naming a snippet group) takes the keyboard for a moment.
+        guard panel?.attachedSheet == nil else { return }
         close()
     }
 

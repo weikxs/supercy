@@ -47,9 +47,14 @@ Nothing has been released yet. This section records what exists on `main` so far
   a new item and the original stays as it was. Closing with changes that were not used asks first.
 - ⌘O opens a link item in the browser (web links only), and any row of the history can be dragged into another
   app as a copy.
+- Snippets: named groups of texts such as addresses or signatures, kept apart from the history, so they are never
+  cleaned up. The button at the top of the panel (or ⌘[ and ⌘]) switches between the history and the groups, and
+  creates, renames and deletes groups. In a group: ⏎ pastes, ⌥⏎ copies, ⌘N writes a new snippet, ⌘E edits one,
+  ⌥⌫ deletes it, and search (pinyin included) works as in the history. ⌘D in the history adds the selected text,
+  or the merged selection, to a group.
 - Merge: select several rows with ⇧↑ and ⇧↓, then ⌘M pastes their texts as one (a line each, in list order) and
   ⌥⌘M copies it.
-- Pins can be turned by 90° (⌘R, ⇧⌘R or their menu).
+- Pins can be turned by 90° (⌘R, ⇧⌘R or their menu), and ⌘-dragging a pin drops its image into another app.
 - ⌥T on a text item in the history pins it to the screen as a card, like an image.
 - Check for Updates… in the menu bar menu asks GitHub once whether a newer release exists and offers its page.
   It only runs when you choose it; the request carries no cookies and nothing about you or your history.

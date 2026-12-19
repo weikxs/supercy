@@ -6,14 +6,20 @@ import Foundation
 /// handling in the view maps keys to these methods.
 public final class HistoryViewModel: ObservableObject {
     @Published public var query = "" { didSet { refresh() } }
-    @Published public private(set) var items: [ItemSummary] = []
+    @Published public internal(set) var items: [ItemSummary] = []
     @Published public var selectedIndex = 0
     /// Where a ⇧↑/⇧↓ selection started; the rows from it to `selectedIndex` are selected.
-    @Published public private(set) var selectionAnchor: Int?
+    @Published public internal(set) var selectionAnchor: Int?
     /// Why the query is not a valid regular expression (regex mode), if it is not.
     @Published public private(set) var queryProblem: String?
+    /// What is listed: the history or a snippet group (FR-9.5).
+    @Published public internal(set) var source: PanelSource = .history
+    /// The listed snippets, when `source` is a group.
+    @Published public internal(set) var snippetRows: [Snippet] = []
+    /// The snippet groups; read only once the panel needs them.
+    public private(set) lazy var shelf = SnippetShelf(engine: controller.engine)
 
-    private let controller: ClipboardController
+    let controller: ClipboardController
     /// Rows fetched at a time: the list fetches more while scrolling, a search shows the best
     /// `pageSize` matches. Keeps the work (and memory) of opening the panel small.
     public static let pageSize: UInt32 = 200
@@ -43,6 +49,10 @@ public final class HistoryViewModel: ObservableObject {
     /// Called with a text item and its text to edit it before pasting (⌘E, FR-9.6); `nil`
     /// where editing is not available.
     public var onEditText: ((ItemSummary, String) -> Void)?
+    /// Called with a text to add to a snippet group; the view asks which one (⌘D).
+    public var onAddToSnippets: ((String) -> Void)?
+    /// Called to edit a snippet in the panel, or with `nil` to write a new one (⌘E, ⌘N).
+    public var onEditSnippet: ((Snippet?) -> Void)?
 
     public init(controller: ClipboardController) {
         self.controller = controller
@@ -62,6 +72,15 @@ public final class HistoryViewModel: ObservableObject {
         let mode = settings?.searchMode ?? .fuzzy
         queryProblem = queryError(query: query, mode: mode)
         let trimmed = query.trimmingCharacters(in: .whitespaces)
+        if case let .group(group) = source {
+            hasMore = false
+            items = []
+            snippetRows = shelf.snippets(in: group, query: trimmed, mode: mode)
+            selectedIndex = snippetRows.isEmpty ? 0 : min(selectedIndex, snippetRows.count - 1)
+            selectionAnchor = nil
+            return
+        }
+        snippetRows = []
         if trimmed.isEmpty {
             let page = (try? engine.list(kind: nil, offset: 0, limit: Self.pageSize)) ?? []
             hasMore = page.count == Int(Self.pageSize)
@@ -82,7 +101,7 @@ public final class HistoryViewModel: ObservableObject {
 
     /// ⇧↑/⇧↓: grows or shrinks the selection by one row.
     public func extendSelection(by offset: Int) {
-        guard !items.isEmpty else { return }
+        guard source == .history, !items.isEmpty else { return }
         let anchor = selectionAnchor ?? selectedIndex
         if selectedIndex + offset >= items.count - 1 { loadMore() }
         selectedIndex = max(0, min(items.count - 1, selectedIndex + offset))
@@ -109,7 +128,7 @@ public final class HistoryViewModel: ObservableObject {
 
     /// Fetches the next page of the plain list (called when scrolling near the end).
     public func loadMore() {
-        guard hasMore, query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard source == .history, hasMore, query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         let page = (try? controller.engine.list(kind: nil, offset: UInt32(items.count), limit: Self.pageSize)) ?? []
         hasMore = page.count == Int(Self.pageSize)
         if !page.isEmpty { items += page }
@@ -117,9 +136,9 @@ public final class HistoryViewModel: ObservableObject {
 
     public func moveSelection(by offset: Int) {
         selectionAnchor = nil
-        guard !items.isEmpty else { return }
-        if selectedIndex + offset >= items.count - 1 { loadMore() }
-        selectedIndex = max(0, min(items.count - 1, selectedIndex + offset))
+        guard rowCount > 0 else { return }
+        if selectedIndex + offset >= rowCount - 1 { loadMore() }
+        selectedIndex = max(0, min(rowCount - 1, selectedIndex + offset))
     }
 
     /// ⌘1–⌘9: the n-th visible item (1-based).

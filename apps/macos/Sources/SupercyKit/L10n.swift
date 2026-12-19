@@ -32,6 +32,8 @@ public enum L10nKey: String, CaseIterable {
     case sourceScreenshot, sourceAnnotation, keepAsNewItem, editHints
     case checkForUpdates, upToDate, updateAvailable, updateAvailableDetail, openReleasePage, noReleaseYet
     case updateCheckFailed, rotateRight, rotateLeft
+    case historySource, newGroup, renameGroup, deleteGroup, groupName, deleteGroupConfirm, snippetTitle
+    case addedToGroup, snippetEditHints, noSnippets, snippetKeyHints, addToGroup
 }
 
 /// The interface language actually used.
@@ -105,7 +107,7 @@ public enum L10n {
         .accessibilityExplanation: "To paste into the app you were using, Supercy sends ⌘V for you. macOS asks you to allow this under Privacy & Security → Accessibility. Without it, Supercy copies the item and you paste it yourself.",
         .needsAccessibilityTitle: "Allow Supercy to paste for you?", .version: "Version",
         .coreVersion: "Core", .privacyNote: "Your history stays on this Mac, encrypted. No account, no cloud, no telemetry.",
-        .keyHints: "⏎ paste · ⌥⏎ copy · ⌥⇧⏎ plain text · ⌥P pin · ⌥⌘↑↓ move pin · ⌥⌫ delete · ⌘1–9 choose · ⌃letter pinned · ⌥T pin to screen · ⌘E edit · ⌘O open link · ⇧↑↓ ⌘M merge · ⌘⇧C copy text",
+        .keyHints: "⏎ paste · ⌥⏎ copy · ⌥⇧⏎ plain text · ⌥P pin · ⌥⌘↑↓ move pin · ⌥⌫ delete · ⌘1–9 choose · ⌃letter pinned · ⌥T pin to screen · ⌘E edit · ⌘O open link · ⇧↑↓ ⌘M merge · ⌘D add to snippets · ⌘[ ⌘] groups · ⌘⇧C copy text",
         .paused: "Recording paused", .kindText: "Text", .kindRichText: "Rich text", .kindLink: "Link",
         .kindImage: "Image", .kindFiles: "Files", .invalidRegex: "Invalid regular expression",
         .menuIcon: "Menu bar icon", .iconSupercy: "Supercy", .iconPaperclip: "Paper clip",
@@ -144,6 +146,12 @@ public enum L10n {
         .openReleasePage: "Open the Release Page", .noReleaseYet: "No Supercy release has been published yet.",
         .updateCheckFailed: "Supercy could not reach GitHub. Check the network and try again.",
         .rotateRight: "Rotate Right", .rotateLeft: "Rotate Left",
+        .historySource: "History", .newGroup: "New Group…", .renameGroup: "Rename Group…",
+        .deleteGroup: "Delete Group…", .groupName: "Group name", .deleteGroupConfirm: "Delete “%@” and its snippets?",
+        .snippetTitle: "Title (optional)", .addedToGroup: "Added to “%@”", .addToGroup: "Add to Snippets",
+        .snippetEditHints: "⌘⏎ save · Esc back to the list",
+        .noSnippets: "No snippets yet: ⌘N writes one, ⌘D in the history adds a copy of an item.",
+        .snippetKeyHints: "⏎ paste · ⌥⏎ copy · ⌘N new · ⌘E edit · ⌥⌫ delete · ⌘1–9 choose · ⌘[ ⌘] history and groups",
     ]
 
     static let chinese: [L10nKey: String] = [
@@ -181,7 +189,7 @@ public enum L10n {
         .accessibilityExplanation: "为了粘贴到你刚才使用的应用，Supercy 会替你按下 ⌘V。macOS 需要你在“隐私与安全性 → 辅助功能”中允许。不允许时，Supercy 只复制条目，由你自己粘贴。",
         .needsAccessibilityTitle: "允许 Supercy 替你粘贴吗？", .version: "版本", .coreVersion: "核心",
         .privacyNote: "历史只保存在这台 Mac 上，并且加密。不用注册，不上云，没有遥测。",
-        .keyHints: "⏎ 粘贴 · ⌥⏎ 复制 · ⌥⇧⏎ 纯文本 · ⌥P 置顶 · ⌥⌘↑↓ 移动置顶 · ⌥⌫ 删除 · ⌘1–9 选择 · ⌃字母 置顶项 · ⌥T 贴图 · ⌘E 编辑 · ⌘O 打开链接 · ⇧↑↓ ⌘M 合并 · ⌘⇧C 复制文字",
+        .keyHints: "⏎ 粘贴 · ⌥⏎ 复制 · ⌥⇧⏎ 纯文本 · ⌥P 置顶 · ⌥⌘↑↓ 移动置顶 · ⌥⌫ 删除 · ⌘1–9 选择 · ⌃字母 置顶项 · ⌥T 贴图 · ⌘E 编辑 · ⌘O 打开链接 · ⇧↑↓ ⌘M 合并 · ⌘D 加入片段 · ⌘[ ⌘] 分组 · ⌘⇧C 复制文字",
         .paused: "已暂停记录", .kindText: "文本", .kindRichText: "富文本", .kindLink: "链接",
         .kindImage: "图片", .kindFiles: "文件", .invalidRegex: "正则表达式无效",
         .menuIcon: "菜单栏图标", .iconSupercy: "Supercy", .iconPaperclip: "回形针",
@@ -219,5 +227,11 @@ public enum L10n {
         .openReleasePage: "打开发布页面", .noReleaseYet: "Supercy 还没有发布过正式版本。",
         .updateCheckFailed: "无法连接 GitHub，请检查网络后再试。",
         .rotateRight: "向右旋转", .rotateLeft: "向左旋转",
+        .historySource: "历史", .newGroup: "新建分组…", .renameGroup: "重命名分组…",
+        .deleteGroup: "删除分组…", .groupName: "分组名称", .deleteGroupConfirm: "删除“%@”及其中的片段吗？",
+        .snippetTitle: "标题（可选）", .addedToGroup: "已加入“%@”", .addToGroup: "加入片段",
+        .snippetEditHints: "⌘⏎ 保存 · Esc 返回列表",
+        .noSnippets: "还没有片段：按 ⌘N 新建，或在历史里按 ⌘D 把条目加进来。",
+        .snippetKeyHints: "⏎ 粘贴 · ⌥⏎ 复制 · ⌘N 新建 · ⌘E 编辑 · ⌥⌫ 删除 · ⌘1–9 选择 · ⌘[ ⌘] 历史与分组",
     ]
 }
