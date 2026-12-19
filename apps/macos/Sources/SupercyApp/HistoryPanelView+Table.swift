@@ -32,7 +32,7 @@ extension HistoryPanelView {
             return item
         }
         guard model.items.indices.contains(row) else { return nil }
-        let entries = PasteboardWriter.items(for: model.payload(of: model.items[row]), plainText: false).first ?? []
+        let entries = PasteboardWriter.items(for: model.payloadOnce(of: model.items[row]), plainText: false).first ?? []
         let item = NSPasteboardItem(entries: entries)
         if model.pinnedRows?.contains(row) == true { item.setString(String(row), forType: Self.pinnedRowType) }
         return item.types.isEmpty ? nil : item
@@ -84,11 +84,19 @@ extension HistoryPanelView {
         }
         let cell = (tableView.makeView(withIdentifier: HistoryCell.identifier, owner: self) as? HistoryCell) ?? HistoryCell()
         let item = model.items[row]
+        let pixels = Int(imageHeight * (window?.backingScaleFactor ?? 2))
+        let ready: () -> Void = { [weak self] in self?.thumbnailReady(for: item.id) }
         let thumbnail = item.kind == .image && !Self.thumbnailsOff
-            ? model.thumbnail(of: item, maxPixels: Int(imageHeight * (window?.backingScaleFactor ?? 2)))
+            ? model.thumbnail(of: item, maxPixels: pixels, ready: ready)
             : nil
         cell.show(item: item, index: row, settings: settings, thumbnail: thumbnail, imageHeight: imageHeight,
                   fontSize: Self.fontSize)
         return cell
+    }
+
+    /// Shows a thumbnail decoded meanwhile, if its row is still listed.
+    func thumbnailReady(for id: String) {
+        guard model.source == .history, let row = model.items.firstIndex(where: { $0.id == id }) else { return }
+        table.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
     }
 }

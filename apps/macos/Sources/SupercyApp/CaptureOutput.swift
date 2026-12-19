@@ -36,7 +36,7 @@ final class CaptureOutput {
         case .save: save(image, record: true)
         case .pin:
             pins.pin(image, scale: scale, frame: frame)
-            encode(image) { [weak self] png in self?.record(png, of: image, copy: false) }
+            encode(image) { [weak self] encoded in self?.record(encoded, of: image, copy: false) }
         case .copyText: copyText(in: image)
         case .edit: onEdit?(image, scale)
         }
@@ -62,7 +62,7 @@ final class CaptureOutput {
 
     /// Copies `image` to the pasteboard (and the history).
     func copy(_ image: CGImage) {
-        encode(image) { [weak self] png in self?.record(png, of: image, copy: true) }
+        encode(image) { [weak self] encoded in self?.record(encoded, of: image, copy: true) }
     }
 
     /// Copies text (a picked colour, recognized text) and records it like any copy.
@@ -91,15 +91,15 @@ final class CaptureOutput {
             self?.savePanel = nil
             guard response == .OK, let url = panel.url else { return }
             self?.saveDirectory = url.deletingLastPathComponent()
-            self?.encode(image) { png in self?.write(png, of: image, to: url, record: record) }
+            self?.encode(image) { encoded in self?.write(encoded, of: image, to: url, record: record) }
         }
     }
 
-    private func write(_ png: Data?, of image: CGImage, to url: URL, record: Bool) {
+    private func write(_ encoded: Encoded?, of image: CGImage, to url: URL, record: Bool) {
         do {
-            guard let png else { throw CocoaError(.fileWriteUnknown) }
-            try png.write(to: url, options: .atomic)
-            if record { self.record(png, of: image, copy: false) }
+            guard let encoded else { throw CocoaError(.fileWriteUnknown) }
+            try encoded.png.write(to: url, options: .atomic)
+            if record { self.record(encoded, of: image, copy: false) }
         } catch {
             NSLog("Supercy: saving a screenshot failed: %@", error.localizedDescription)
             Alerts.inform(.saveFailed, detail: error.localizedDescription)
@@ -107,33 +107,48 @@ final class CaptureOutput {
     }
 
     /// Records a screenshot through the core's screenshot path (kept while paused, up to 20 MB).
-    private func record(_ png: Data?, of image: CGImage, copy: Bool, origin: ImageOrigin = .screenshot) {
-        guard let png else { return }
-        controller.recordImage(png: png, width: image.width, height: image.height, origin: origin, copy: copy)
+    private func record(_ encoded: Encoded?, of image: CGImage, copy: Bool, origin: ImageOrigin = .screenshot) {
+        guard let encoded else { return }
+        controller.recordImage(png: encoded.png, width: image.width, height: image.height, origin: origin, copy: copy,
+                               thumbnail: encoded.thumbnail)
     }
 
     // MARK: Edited images
 
     /// Copies an image exported from the editor; it goes into the history as a new item (FR-11.14).
     func copyEdited(_ png: Data, image: CGImage) {
-        record(png, of: image, copy: true, origin: .edited)
+        thumbnail(of: png) { [weak self] encoded in self?.record(encoded, of: image, copy: true, origin: .edited) }
     }
 
     /// Records an image the editor saved as PNG.
     func recordEdited(png: Data, image: CGImage) {
-        record(png, of: image, copy: false, origin: .edited)
+        thumbnail(of: png) { [weak self] encoded in self?.record(encoded, of: image, copy: false, origin: .edited) }
     }
 
     /// Records an image the editor saved to a file or pinned (always as PNG in the history).
     func recordEdited(_ image: CGImage) {
-        encode(image) { [weak self] png in self?.record(png, of: image, copy: false, origin: .edited) }
+        encode(image) { [weak self] encoded in self?.record(encoded, of: image, copy: false, origin: .edited) }
     }
 
-    /// Encodes PNG off the main thread (a 5K screenshot takes a moment), then calls back on it.
-    private func encode(_ image: CGImage, completion: @escaping (Data?) -> Void) {
+    /// An image as the history keeps it: PNG and the small PNG listed for it.
+    private typealias Encoded = (png: Data, thumbnail: Data?)
+
+    /// Encodes PNG and its thumbnail off the main thread (a 5K screenshot takes a moment),
+    /// then calls back on it.
+    private func encode(_ image: CGImage, completion: @escaping (Encoded?) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let png = CaptureImage.png(image)
-            DispatchQueue.main.async { completion(png) }
+            let encoded: Encoded? = CaptureImage.png(image).map { png in
+                (png: png, thumbnail: ClipboardController.thumbnail(ofPNG: png))
+            }
+            DispatchQueue.main.async { completion(encoded) }
+        }
+    }
+
+    /// Makes the thumbnail of an encoded PNG off the main thread, then calls back on it.
+    private func thumbnail(of png: Data, completion: @escaping (Encoded) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let thumbnail = ClipboardController.thumbnail(ofPNG: png)
+            DispatchQueue.main.async { completion((png, thumbnail)) }
         }
     }
 }

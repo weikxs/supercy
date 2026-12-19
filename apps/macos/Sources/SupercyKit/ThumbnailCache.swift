@@ -32,6 +32,21 @@ public final class ThumbnailCache {
         return image
     }
 
+    /// The cached thumbnail for `key`, without loading anything.
+    public func cached(for key: String, maxPixels: Int) -> CGImage? {
+        let cacheKey = "\(key)@\(maxPixels)"
+        guard let image = entries[cacheKey] else { return nil }
+        touch(cacheKey)
+        return image
+    }
+
+    /// Keeps a thumbnail decoded elsewhere (off the main thread).
+    public func store(_ image: CGImage, for key: String, maxPixels: Int) {
+        let cacheKey = "\(key)@\(maxPixels)"
+        guard entries[cacheKey] == nil else { return }
+        insert(image, for: cacheKey)
+    }
+
     /// Decodes `data` straight to a thumbnail no larger than `maxPixels` on its longer side.
     public static func decode(_ data: Data, maxPixels: Int) -> CGImage? {
         guard maxPixels > 0, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }

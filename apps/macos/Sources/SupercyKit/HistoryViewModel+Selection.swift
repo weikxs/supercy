@@ -22,7 +22,7 @@ extension HistoryViewModel {
     public var mergedSelection: String? {
         let texts = selectedRows.compactMap { row -> String? in
             guard items.indices.contains(row), items[row].kind != .image else { return nil }
-            return PasteboardWriter.plainTextOf(payload(of: items[row]))
+            return PasteboardWriter.plainTextOf(payloadOnce(of: items[row]))
         }
         return texts.count >= 2 ? texts.joined(separator: "\n") : nil
     }
