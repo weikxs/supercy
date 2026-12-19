@@ -30,6 +30,9 @@ public final class HistoryViewModel: ObservableObject {
     /// Called with an image item's encoded image to copy the text in it (⌘⇧C); `nil` when
     /// text recognition is not available.
     public var onCopyText: ((Data) -> Void)?
+    /// Called with an image item's encoded image to open it in the editor (⌘E); `nil` when the
+    /// editor is not available.
+    public var onAnnotateImage: ((Data) -> Void)?
 
     public init(controller: ClipboardController) {
         self.controller = controller
@@ -173,6 +176,18 @@ public final class HistoryViewModel: ObservableObject {
         }
         onClose?()
         onCopyText(bytes)
+        return true
+    }
+
+    /// Opens the selected image item in the editor and closes the panel; false when the
+    /// selection is not an image or the editor is not available (FR-11.13).
+    @discardableResult
+    public func annotateSelected() -> Bool {
+        guard let item = selected, item.kind == .image, let onAnnotateImage, let bytes = imageBytes(of: item) else {
+            return false
+        }
+        onClose?()
+        onAnnotateImage(bytes)
         return true
     }
 

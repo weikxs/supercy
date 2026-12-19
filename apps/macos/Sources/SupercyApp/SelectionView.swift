@@ -191,7 +191,7 @@ final class SelectionView: NSView {
 
     private enum Key {
         static let returnKey: UInt16 = 36, enter: UInt16 = 76, escape: UInt16 = 53, space: UInt16 = 49
-        static let a: UInt16 = 0, c: UInt16 = 8, s: UInt16 = 1, t: UInt16 = 17
+        static let a: UInt16 = 0, c: UInt16 = 8, s: UInt16 = 1, t: UInt16 = 17, e: UInt16 = 14
         static let left: UInt16 = 123, right: UInt16 = 124, down: UInt16 = 125, up: UInt16 = 126
     }
 
@@ -203,6 +203,7 @@ final class SelectionView: NSView {
         case (Key.returnKey, []), (Key.enter, []), (Key.c, .command): if state.hasSelection { choose(.copy) }
         case (Key.c, [.command, .shift]): if state.hasSelection { choose(.copyText) }
         case (Key.s, .command): if state.hasSelection { choose(.save) }
+        case (Key.e, .command): if state.hasSelection { choose(.edit) }
         case (Key.t, .option): if state.hasSelection { choose(.pin) }
         case (Key.space, []), (Key.a, .command):
             delegate?.selectionViewDidStartSelecting(self)

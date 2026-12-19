@@ -29,8 +29,8 @@ Nothing has been released yet. This section records what exists on `main` so far
 - The history panel asks macOS to keep it out of screenshots, screen recordings and screen sharing.
 - Settings for the shortcuts, storage, ignore rules, appearance (including the menu bar icon style) and
   permissions, in English and Simplified Chinese, following the system language.
-- The core of the coming screenshot feature: annotation documents with ten shape kinds, undo and redo, rendering
-  and export to PNG and JPEG. The macOS app does not use it yet.
+- The core of the annotation editor: annotation documents with ten shape kinds, undo and redo, rendering and export
+  to PNG and JPEG.
 - Screenshots in the macOS app, from a global shortcut (⇧⌘2 by default) or the menu bar menu, now or after a few
   seconds: drag a region, click a window or press Space for the whole display, on every display, with a
   magnifier that shows the pixel under the pointer and copies its colour. Copy, save or pin the result; every
@@ -39,6 +39,14 @@ Nothing has been released yet. This section records what exists on `main` so far
   screen.
 - Pins: images floating on the screen, from a screenshot or from an image in the history (⌥T). Drag, zoom,
   change the opacity, let clicks pass through, copy, save or close them. They are not kept after a restart.
+- An annotation editor for screenshots (⌘E or the button under the selection), pins (⌘E or their menu) and images
+  in the history (⌘E): rectangles, ellipses, lines, arrows, pen, highlighter, text in Chinese and English,
+  numbered steps, mosaic, blur, eraser and crop, each with a one-letter key; eight colours, three line widths and
+  four text sizes, remembered while Supercy runs; select, move, resize, restyle and delete what was drawn; undo and
+  redo. Copy (⌘C), save as PNG or JPEG (⌘S), pin (⌥T) or copy the text (⌘⇧C); the result goes into the history as
+  a new item and the original stays as it was. Closing with changes that were not used asks first.
+- Screenshots and edited images go into the history even while recording is paused, up to 20 MB each, and the
+  history names them as Supercy screenshots or annotations in the interface language.
 - Copy Text: the text in a screenshot (⌘⇧C or the button under the selection), a pin (⌘⇧C or its menu) or an
   image in the history (⌘⇧C) is recognised on this Mac with Apple's Vision framework, in Chinese and English, and
   copied as plain text. Nothing is sent anywhere; when there is no text, Supercy says so.

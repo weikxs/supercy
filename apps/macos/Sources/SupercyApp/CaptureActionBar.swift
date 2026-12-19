@@ -2,10 +2,10 @@ import AppKit
 
 /// What to do with a finished selection.
 enum CaptureAction {
-    case copy, save, pin, copyText
+    case copy, save, pin, copyText, edit
 }
 
-/// The small bar under a selection: Copy, Copy Text, Save, Pin to Screen, Cancel.
+/// The small bar under a selection: Annotate, Copy, Copy Text, Save, Pin to Screen, Cancel.
 final class CaptureActionBar: NSVisualEffectView {
     private static let buttonSide: CGFloat = 30
     private static let spacing: CGFloat = 2
@@ -22,6 +22,7 @@ final class CaptureActionBar: NSVisualEffectView {
         wantsLayer = true
         layer?.cornerRadius = 8
         let buttons = [
+            button("pencil.tip.crop.circle", .annotate, shortcut: "⌘E", action: #selector(editClicked)),
             button("doc.on.doc", .copy, shortcut: "⏎ ⌘C", action: #selector(copyClicked)),
             button("text.viewfinder", .copyText, shortcut: "⌘⇧C", action: #selector(copyTextClicked)),
             button("square.and.arrow.down", .save, shortcut: "⌘S", action: #selector(saveClicked)),
@@ -52,6 +53,7 @@ final class CaptureActionBar: NSVisualEffectView {
     }
 
     @objc private func copyClicked() { onAction?(.copy) }
+    @objc private func editClicked() { onAction?(.edit) }
     @objc private func copyTextClicked() { onAction?(.copyText) }
     @objc private func saveClicked() { onAction?(.save) }
     @objc private func pinClicked() { onAction?(.pin) }

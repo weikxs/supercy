@@ -76,8 +76,28 @@ public final class ClipboardController {
         ingest(snapshot)
     }
 
+    /// Records an image Supercy made — a screenshot or an image exported from the editor —
+    /// through the core's path for them (D-10): kept while recording is paused and up to 20 MB.
+    /// With `copy` it also goes on the pasteboard, recorded once.
+    public func recordImage(png: Data, width: Int, height: Int, origin: ImageOrigin, copy: Bool) {
+        if copy {
+            pasteboard.write(items: [[PasteboardEntry(type: PasteboardType.png, data: png)]])
+            watcher.resync()
+        }
+        let thumbnail = ThumbnailCache.decode(png, maxPixels: SnapshotReader.thumbnailPixels)
+            .flatMap(SnapshotReader.pngData)
+        let image = CapturedImage(format: .png, bytes: png, width: UInt32(clamping: width), height: UInt32(clamping: height),
+                                  thumbnail: thumbnail, origin: origin)
+        guard let result = try? engine.ingestImage(image: image, nowMs: clock.nowMs()) else { return }
+        handle(result)
+    }
+
     private func ingest(_ snapshot: ClipboardSnapshot) {
         guard let result = try? engine.ingest(snapshot: snapshot) else { return }
+        handle(result)
+    }
+
+    private func handle(_ result: IngestResult) {
         schedule(result.nextTickMs)
         onIngest?(result.outcome)
         switch result.outcome {

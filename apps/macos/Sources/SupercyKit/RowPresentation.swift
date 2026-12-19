@@ -50,7 +50,7 @@ public enum RowPresentation {
             Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .abbreviated, time: .shortened)
         }
         var lines: [String] = []
-        if let name = item.sourceName { lines.append("\(L10n.text(.copiedFrom)): \(name)") }
+        if let name = sourceName(of: item) { lines.append("\(L10n.text(.copiedFrom)): \(name)") }
         lines.append("\(L10n.text(.copies)): \(item.copyCount)")
         lines.append("\(L10n.text(.firstCopied)): \(date(item.firstCopiedMs))")
         lines.append("\(L10n.text(.lastUsed)): \(date(item.lastUsedMs))")
@@ -58,5 +58,12 @@ public enum RowPresentation {
         if let until = item.sensitiveUntilMs { lines.append("\(L10n.text(.sensitiveUntil)): \(date(until))") }
         if item.truncated { lines.append(L10n.text(.truncated)) }
         return lines.joined(separator: "\n")
+    }
+
+    /// The source shown for an item; Supercy's own screenshots and edits in the interface language.
+    static func sourceName(of item: ItemSummary) -> String? {
+        if item.sourceBundleId == screenshotSourceId() { return L10n.text(.sourceScreenshot) }
+        if item.sourceBundleId == annotationSourceId() { return L10n.text(.sourceAnnotation) }
+        return item.sourceName
     }
 }

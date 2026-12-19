@@ -8,6 +8,8 @@ final class PinsController: PinWindowDelegate {
     /// Copy and save are the capture output's (pasteboard, history, save panel).
     var onCopy: ((CGImage) -> Void)?
     var onCopyText: ((CGImage) -> Void)?
+    /// Opens the editor on a pin's image (taken at the given pixels per point).
+    var onAnnotate: ((CGImage, CGFloat) -> Void)?
     var onSave: ((CGImage) -> Void)?
     /// Called after a pin closed (to hand its memory back).
     var onClosed: (() -> Void)?
@@ -66,6 +68,10 @@ final class PinsController: PinWindowDelegate {
 
     func pinWantsCopyText(_ pin: PinWindow) {
         if let image = pin.image { onCopyText?(image) }
+    }
+
+    func pinWantsAnnotate(_ pin: PinWindow) {
+        if let image = pin.image { onAnnotate?(image, pin.scale) }
     }
 
     func pinWantsSave(_ pin: PinWindow) {

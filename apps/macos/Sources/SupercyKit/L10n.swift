@@ -25,6 +25,11 @@ public enum L10nKey: String, CaseIterable {
     case pinToScreen, cancel, closePin, closeAllPins, pinsClickThrough, actualSize, opacity
     case screenRecording, screenRecordingExplanation, needsScreenRecordingTitle, captureFailed, saveFailed
     case captureHint, colorHint, copyText, noTextFound
+    case annotate, editorTitle, undo, redo, done, discardChangesTitle, discard, keepEditing, exportFailed
+    case editorOpenFailed
+    case toolSelect, toolRectangle, toolEllipse, toolLine, toolArrow, toolPen, toolHighlighter, toolText
+    case toolStep, toolMosaic, toolBlur, toolEraser, toolCrop, color, lineWidth, textSize
+    case sourceScreenshot, sourceAnnotation
 }
 
 /// The interface language actually used.
@@ -98,7 +103,7 @@ public enum L10n {
         .accessibilityExplanation: "To paste into the app you were using, Supercy sends ⌘V for you. macOS asks you to allow this under Privacy & Security → Accessibility. Without it, Supercy copies the item and you paste it yourself.",
         .needsAccessibilityTitle: "Allow Supercy to paste for you?", .version: "Version",
         .coreVersion: "Core", .privacyNote: "Your history stays on this Mac, encrypted. No account, no cloud, no telemetry.",
-        .keyHints: "⏎ paste · ⌥⏎ copy · ⌥⇧⏎ plain text · ⌥P pin · ⌥⌘↑↓ move pin · ⌥⌫ delete · ⌘1–9 choose · ⌃letter pinned · ⌥T pin to screen · ⌘⇧C copy text",
+        .keyHints: "⏎ paste · ⌥⏎ copy · ⌥⇧⏎ plain text · ⌥P pin · ⌥⌘↑↓ move pin · ⌥⌫ delete · ⌘1–9 choose · ⌃letter pinned · ⌥T pin to screen · ⌘E annotate · ⌘⇧C copy text",
         .paused: "Recording paused", .kindText: "Text", .kindRichText: "Rich text", .kindLink: "Link",
         .kindImage: "Image", .kindFiles: "Files", .invalidRegex: "Invalid regular expression",
         .menuIcon: "Menu bar icon", .iconSupercy: "Supercy", .iconPaperclip: "Paper clip",
@@ -120,6 +125,15 @@ public enum L10n {
         .captureHint: "Drag to select · click a window · Space whole screen · arrows move · Esc cancel",
         .colorHint: "C copy colour · ⇧C copy RGB",
         .copyText: "Copy Text", .noTextFound: "No text was found in the image.",
+        .annotate: "Annotate…", .editorTitle: "Supercy Annotation", .undo: "Undo", .redo: "Redo", .done: "Done",
+        .discardChangesTitle: "Close without copying or saving the changes?", .discard: "Discard Changes",
+        .keepEditing: "Keep Editing", .exportFailed: "The image could not be exported.",
+        .editorOpenFailed: "The image could not be opened for annotation.",
+        .toolSelect: "Select", .toolRectangle: "Rectangle", .toolEllipse: "Ellipse", .toolLine: "Line",
+        .toolArrow: "Arrow", .toolPen: "Pen", .toolHighlighter: "Highlighter", .toolText: "Text",
+        .toolStep: "Numbered Step", .toolMosaic: "Mosaic", .toolBlur: "Blur", .toolEraser: "Eraser",
+        .toolCrop: "Crop", .color: "Colour", .lineWidth: "Line width", .textSize: "Text size",
+        .sourceScreenshot: "Supercy screenshot", .sourceAnnotation: "Supercy annotation",
     ]
 
     static let chinese: [L10nKey: String] = [
@@ -157,7 +171,7 @@ public enum L10n {
         .accessibilityExplanation: "为了粘贴到你刚才使用的应用，Supercy 会替你按下 ⌘V。macOS 需要你在“隐私与安全性 → 辅助功能”中允许。不允许时，Supercy 只复制条目，由你自己粘贴。",
         .needsAccessibilityTitle: "允许 Supercy 替你粘贴吗？", .version: "版本", .coreVersion: "核心",
         .privacyNote: "历史只保存在这台 Mac 上，并且加密。不用注册，不上云，没有遥测。",
-        .keyHints: "⏎ 粘贴 · ⌥⏎ 复制 · ⌥⇧⏎ 纯文本 · ⌥P 置顶 · ⌥⌘↑↓ 移动置顶 · ⌥⌫ 删除 · ⌘1–9 选择 · ⌃字母 置顶项 · ⌥T 贴图 · ⌘⇧C 复制文字",
+        .keyHints: "⏎ 粘贴 · ⌥⏎ 复制 · ⌥⇧⏎ 纯文本 · ⌥P 置顶 · ⌥⌘↑↓ 移动置顶 · ⌥⌫ 删除 · ⌘1–9 选择 · ⌃字母 置顶项 · ⌥T 贴图 · ⌘E 标注 · ⌘⇧C 复制文字",
         .paused: "已暂停记录", .kindText: "文本", .kindRichText: "富文本", .kindLink: "链接",
         .kindImage: "图片", .kindFiles: "文件", .invalidRegex: "正则表达式无效",
         .menuIcon: "菜单栏图标", .iconSupercy: "Supercy", .iconPaperclip: "回形针",
@@ -178,5 +192,14 @@ public enum L10n {
         .captureHint: "拖动选择 · 单击选窗口 · 空格全屏 · 方向键移动 · Esc 取消",
         .colorHint: "C 复制颜色 · ⇧C 复制 RGB",
         .copyText: "复制文字", .noTextFound: "图片中没有识别到文字。",
+        .annotate: "标注…", .editorTitle: "Supercy 标注", .undo: "撤销", .redo: "重做", .done: "完成",
+        .discardChangesTitle: "不复制也不保存，直接关闭吗？", .discard: "放弃修改",
+        .keepEditing: "继续编辑", .exportFailed: "无法导出图片。",
+        .editorOpenFailed: "无法打开这张图片进行标注。",
+        .toolSelect: "选择", .toolRectangle: "矩形", .toolEllipse: "椭圆", .toolLine: "直线",
+        .toolArrow: "箭头", .toolPen: "画笔", .toolHighlighter: "荧光笔", .toolText: "文字",
+        .toolStep: "序号", .toolMosaic: "马赛克", .toolBlur: "模糊", .toolEraser: "橡皮擦",
+        .toolCrop: "裁剪", .color: "颜色", .lineWidth: "线宽", .textSize: "字号",
+        .sourceScreenshot: "Supercy 截图", .sourceAnnotation: "Supercy 标注",
     ]
 }
