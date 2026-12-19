@@ -29,7 +29,9 @@ public enum L10nKey: String, CaseIterable {
     case editorOpenFailed
     case toolSelect, toolRectangle, toolEllipse, toolLine, toolArrow, toolPen, toolHighlighter, toolText
     case toolStep, toolMosaic, toolBlur, toolEraser, toolCrop, color, lineWidth, textSize
-    case sourceScreenshot, sourceAnnotation
+    case sourceScreenshot, sourceAnnotation, keepAsNewItem, editHints
+    case checkForUpdates, upToDate, updateAvailable, updateAvailableDetail, openReleasePage, noReleaseYet
+    case updateCheckFailed, rotateRight, rotateLeft
 }
 
 /// The interface language actually used.
@@ -103,7 +105,7 @@ public enum L10n {
         .accessibilityExplanation: "To paste into the app you were using, Supercy sends ⌘V for you. macOS asks you to allow this under Privacy & Security → Accessibility. Without it, Supercy copies the item and you paste it yourself.",
         .needsAccessibilityTitle: "Allow Supercy to paste for you?", .version: "Version",
         .coreVersion: "Core", .privacyNote: "Your history stays on this Mac, encrypted. No account, no cloud, no telemetry.",
-        .keyHints: "⏎ paste · ⌥⏎ copy · ⌥⇧⏎ plain text · ⌥P pin · ⌥⌘↑↓ move pin · ⌥⌫ delete · ⌘1–9 choose · ⌃letter pinned · ⌥T pin to screen · ⌘E annotate · ⌘⇧C copy text",
+        .keyHints: "⏎ paste · ⌥⏎ copy · ⌥⇧⏎ plain text · ⌥P pin · ⌥⌘↑↓ move pin · ⌥⌫ delete · ⌘1–9 choose · ⌃letter pinned · ⌥T pin to screen · ⌘E edit · ⌘O open link · ⇧↑↓ ⌘M merge · ⌘⇧C copy text",
         .paused: "Recording paused", .kindText: "Text", .kindRichText: "Rich text", .kindLink: "Link",
         .kindImage: "Image", .kindFiles: "Files", .invalidRegex: "Invalid regular expression",
         .menuIcon: "Menu bar icon", .iconSupercy: "Supercy", .iconPaperclip: "Paper clip",
@@ -134,6 +136,14 @@ public enum L10n {
         .toolStep: "Numbered Step", .toolMosaic: "Mosaic", .toolBlur: "Blur", .toolEraser: "Eraser",
         .toolCrop: "Crop", .color: "Colour", .lineWidth: "Line width", .textSize: "Text size",
         .sourceScreenshot: "Supercy screenshot", .sourceAnnotation: "Supercy annotation",
+        .keepAsNewItem: "Also keep the edited text as a new item",
+        .editHints: "⌘⏎ paste · ⌥⌘⏎ copy · Esc back to the list",
+        .checkForUpdates: "Check for Updates…", .upToDate: "Supercy %@ is the latest version.",
+        .updateAvailable: "Supercy %@ is available.",
+        .updateAvailableDetail: "You have %@. The release page has the download and the Homebrew command.",
+        .openReleasePage: "Open the Release Page", .noReleaseYet: "No Supercy release has been published yet.",
+        .updateCheckFailed: "Supercy could not reach GitHub. Check the network and try again.",
+        .rotateRight: "Rotate Right", .rotateLeft: "Rotate Left",
     ]
 
     static let chinese: [L10nKey: String] = [
@@ -171,7 +181,7 @@ public enum L10n {
         .accessibilityExplanation: "为了粘贴到你刚才使用的应用，Supercy 会替你按下 ⌘V。macOS 需要你在“隐私与安全性 → 辅助功能”中允许。不允许时，Supercy 只复制条目，由你自己粘贴。",
         .needsAccessibilityTitle: "允许 Supercy 替你粘贴吗？", .version: "版本", .coreVersion: "核心",
         .privacyNote: "历史只保存在这台 Mac 上，并且加密。不用注册，不上云，没有遥测。",
-        .keyHints: "⏎ 粘贴 · ⌥⏎ 复制 · ⌥⇧⏎ 纯文本 · ⌥P 置顶 · ⌥⌘↑↓ 移动置顶 · ⌥⌫ 删除 · ⌘1–9 选择 · ⌃字母 置顶项 · ⌥T 贴图 · ⌘E 标注 · ⌘⇧C 复制文字",
+        .keyHints: "⏎ 粘贴 · ⌥⏎ 复制 · ⌥⇧⏎ 纯文本 · ⌥P 置顶 · ⌥⌘↑↓ 移动置顶 · ⌥⌫ 删除 · ⌘1–9 选择 · ⌃字母 置顶项 · ⌥T 贴图 · ⌘E 编辑 · ⌘O 打开链接 · ⇧↑↓ ⌘M 合并 · ⌘⇧C 复制文字",
         .paused: "已暂停记录", .kindText: "文本", .kindRichText: "富文本", .kindLink: "链接",
         .kindImage: "图片", .kindFiles: "文件", .invalidRegex: "正则表达式无效",
         .menuIcon: "菜单栏图标", .iconSupercy: "Supercy", .iconPaperclip: "回形针",
@@ -201,5 +211,13 @@ public enum L10n {
         .toolStep: "序号", .toolMosaic: "马赛克", .toolBlur: "模糊", .toolEraser: "橡皮擦",
         .toolCrop: "裁剪", .color: "颜色", .lineWidth: "线宽", .textSize: "字号",
         .sourceScreenshot: "Supercy 截图", .sourceAnnotation: "Supercy 标注",
+        .keepAsNewItem: "同时把改后的文字另存为新条目",
+        .editHints: "⌘⏎ 粘贴 · ⌥⌘⏎ 复制 · Esc 返回列表",
+        .checkForUpdates: "检查更新…", .upToDate: "Supercy %@ 已是最新版本。",
+        .updateAvailable: "Supercy %@ 已发布。",
+        .updateAvailableDetail: "当前是 %@。发布页面有下载链接和 Homebrew 更新命令。",
+        .openReleasePage: "打开发布页面", .noReleaseYet: "Supercy 还没有发布过正式版本。",
+        .updateCheckFailed: "无法连接 GitHub，请检查网络后再试。",
+        .rotateRight: "向右旋转", .rotateLeft: "向左旋转",
     ]
 }

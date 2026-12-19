@@ -17,6 +17,12 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
     private let previewText = NSTextField(wrappingLabelWithString: "")
     private let previewScroll = NSView()
     private let detailsLabel = NSTextField(wrappingLabelWithString: "")
+    /// The preview column; the text editor covers it while a text is edited before pasting.
+    private let previewColumn = NSView()
+    /// Created only while editing (text views pull in the Services menu machinery).
+    private var editor: NSTextView?
+    private var editorBox: NSView?
+    private let keepAsNewItem = NSButton(checkboxWithTitle: L10n.text(.keepAsNewItem), target: nil, action: nil)
     private static let listWidth: CGFloat = 380
     private static let panelWidth: CGFloat = 760
     private static let fontSize: CGFloat = 13
@@ -36,6 +42,9 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         build(isPaused: isPaused)
         model.$items.sink { [weak self] _ in self?.reload() }.store(in: &subscriptions)
         model.$selectedIndex.sink { [weak self] index in self?.select(index) }.store(in: &subscriptions)
+        model.$selectionAnchor.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.select(self?.model.selectedIndex ?? 0) }
+        }.store(in: &subscriptions)
         model.$queryProblem.sink { [weak self] problem in
             self?.problemLabel.stringValue = problem == nil ? "" : L10n.text(.invalidRegex)
         }.store(in: &subscriptions)
@@ -70,12 +79,15 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
         table.addTableColumn(column)
         table.headerView = nil
+        table.allowsMultipleSelection = true
         table.dataSource = self
         table.delegate = self
         table.target = self
         table.action = #selector(clicked)
         table.registerForDraggedTypes([Self.pinnedRowType])
         table.draggingDestinationFeedbackStyle = .gap
+        // Rows can be dragged into other apps (FR-9.9), as a copy of the item.
+        table.setDraggingSourceOperationMask(.copy, forLocal: false)
         table.style = .plain
         table.intercellSpacing = .zero
         let listScroll = NSScrollView()
@@ -99,7 +111,7 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     private func layout(header: NSView, list: NSScrollView, hints: NSView) {
-        let preview = NSView()
+        let preview = previewColumn
         for view in [previewScroll, detailsLabel] { preview.addSubview(view) }
         for view in [header, problemLabel, list, preview, hints] { addSubview(view) }
         for view in [header, problemLabel, list, preview, hints, previewScroll, detailsLabel] {
@@ -143,7 +155,7 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
             showPreview(nil)
             return
         }
-        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        table.selectRowIndexes(IndexSet(integersIn: model.selectedRows), byExtendingSelection: false)
         table.scrollRowToVisible(index)
         showPreview(model.items[index])
     }
@@ -165,6 +177,80 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         detailsLabel.stringValue = RowPresentation.details(for: item)
     }
 
+    // MARK: Editing a text before pasting (FR-9.6)
+
+    var isEditing: Bool { editor != nil }
+
+    /// Covers the preview with an editor holding `text`, and gives it the keyboard.
+    func beginEditing(_ text: String) {
+        endEditing()
+        let editor = NSTextView()
+        editor.isRichText = false
+        editor.allowsUndo = true
+        editor.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        editor.string = text
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticDashSubstitutionEnabled = false
+        editor.isAutomaticTextReplacementEnabled = false
+        let scroll = NSScrollView()
+        scroll.documentView = editor
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        editor.minSize = NSSize(width: 0, height: 0)
+        editor.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        editor.isVerticallyResizable = true
+        editor.autoresizingMask = [.width]
+        editor.textContainer?.widthTracksTextView = true
+        keepAsNewItem.state = .off
+        let hints = NSTextField(labelWithString: L10n.text(.editHints))
+        hints.font = .systemFont(ofSize: 11)
+        hints.textColor = .secondaryLabelColor
+        let box = NSView()
+        for view in [scroll, keepAsNewItem, hints] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            box.addSubview(view)
+        }
+        box.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(box)
+        NSLayoutConstraint.activate([
+            box.topAnchor.constraint(equalTo: previewColumn.topAnchor),
+            box.leadingAnchor.constraint(equalTo: previewColumn.leadingAnchor),
+            box.trailingAnchor.constraint(equalTo: previewColumn.trailingAnchor),
+            box.bottomAnchor.constraint(equalTo: previewColumn.bottomAnchor),
+            scroll.topAnchor.constraint(equalTo: box.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: keepAsNewItem.topAnchor, constant: -6),
+            keepAsNewItem.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            keepAsNewItem.bottomAnchor.constraint(equalTo: hints.topAnchor, constant: -4),
+            hints.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            hints.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+        ])
+        previewColumn.isHidden = true
+        editorBox = box
+        self.editor = editor
+        layoutSubtreeIfNeeded()
+        editor.frame.size.width = scroll.contentSize.width
+        window?.makeFirstResponder(editor)
+    }
+
+    /// Closes the editor without using the text and goes back to the list.
+    func endEditing() {
+        guard editor != nil else { return }
+        editorBox?.removeFromSuperview()
+        editorBox = nil
+        editor = nil
+        previewColumn.isHidden = false
+        focusSearch()
+    }
+
+    /// Pastes (or copies) the edited text; the panel closes.
+    func finishEditing(copyOnly: Bool) {
+        guard let text = editor?.string, !text.isEmpty else { return }
+        let keep = keepAsNewItem.state == .on
+        model.useEditedText(text, keepAsNewItem: keep, copyOnly: copyOnly)
+    }
+
     @objc private func clicked() {
         let row = table.clickedRow
         guard model.items.indices.contains(row) else { return }
@@ -180,18 +266,24 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         model.items.count
     }
 
-    // MARK: Rearranging pinned items by drag and drop
+    // MARK: Dragging rows out, and rearranging pinned items by drag and drop
 
+    /// A row's content for another app, plus (for a pinned row) its row number for rearranging.
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        guard model.pinnedRows?.contains(row) == true else { return nil }
+        guard model.items.indices.contains(row) else { return nil }
         let item = NSPasteboardItem()
-        item.setString(String(row), forType: Self.pinnedRowType)
-        return item
+        let entries = PasteboardWriter.items(for: model.payload(of: model.items[row]), plainText: false).first ?? []
+        for entry in entries {
+            if let data = entry.data { item.setData(data, forType: NSPasteboard.PasteboardType(entry.type)) }
+        }
+        if model.pinnedRows?.contains(row) == true { item.setString(String(row), forType: Self.pinnedRowType) }
+        return item.types.isEmpty ? nil : item
     }
 
     func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
                    proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
         guard dropOperation == .above, info.draggingSource as? NSTableView === table,
+              info.draggingPasteboard.types?.contains(Self.pinnedRowType) == true,
               let rows = model.pinnedRows, (rows.lowerBound...rows.upperBound + 1).contains(row) else { return [] }
         return .move
     }
@@ -206,7 +298,8 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         let row = table.selectedRow
-        if row >= 0, row != model.selectedIndex { model.selectedIndex = row }
+        // Clicks select one row; ranges come from ⇧↑/⇧↓ (the model's selection).
+        if row >= 0, row != model.selectedIndex, table.selectedRowIndexes.count == 1 { model.selectedIndex = row }
     }
 
     private var imageHeight: CGFloat { CGFloat(settings?.imagePreviewHeight ?? 40) }

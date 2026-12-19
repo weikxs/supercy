@@ -74,7 +74,19 @@ final class PinWindow: NSObject {
         delegate?.pinDidClose(self)
     }
 
-    // MARK: Zoom and opacity
+    // MARK: Rotation, zoom and opacity
+
+    /// Turns the pin by 90°, clockwise for `quarterTurns` > 0, keeping its top-left corner (FR-13.5).
+    func rotate(quarterTurns: Int) {
+        guard let panel, let current = image, let turned = CaptureImage.rotated(current, quarterTurns: quarterTurns)
+        else { return }
+        image = turned
+        let frame = panel.frame
+        let size = PinMetrics.size(pixels: CGSize(width: turned.width, height: turned.height), scale: scale, zoom: zoom)
+        panel.setFrame(CGRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height),
+                       display: true)
+        panel.contentView?.needsDisplay = true
+    }
 
     func setZoom(_ newZoom: CGFloat, anchor: CGPoint? = nil) {
         guard let panel, let image else { return }
@@ -117,6 +129,8 @@ final class PinWindow: NSObject {
         menu.addItem(item(.save, #selector(saveImage)))
         menu.addItem(.separator())
         menu.addItem(item(.actualSize, #selector(actualSize)))
+        menu.addItem(item(.rotateRight, #selector(rotateRight)))
+        menu.addItem(item(.rotateLeft, #selector(rotateLeft)))
         let opacityItem = NSMenuItem(title: L10n.text(.opacity), action: nil, keyEquivalent: "")
         let opacityMenu = NSMenu()
         for value in Self.opacities {
@@ -147,6 +161,8 @@ final class PinWindow: NSObject {
     @objc fileprivate func annotate() { delegate?.pinWantsAnnotate(self) }
     @objc fileprivate func saveImage() { delegate?.pinWantsSave(self) }
     @objc fileprivate func actualSize() { setZoom(1) }
+    @objc fileprivate func rotateRight() { rotate(quarterTurns: 1) }
+    @objc fileprivate func rotateLeft() { rotate(quarterTurns: -1) }
     @objc private func chooseOpacity(_ sender: NSMenuItem) {
         setOpacity(CGFloat((sender.representedObject as? NSNumber)?.doubleValue ?? 1))
     }
@@ -203,6 +219,8 @@ private final class PinView: NSView {
         case (14, .command): pin?.annotate() // ⌘E
         case (1, .command): pin?.saveImage() // ⌘S
         case (29, .command): pin?.actualSize() // ⌘0
+        case (15, .command): pin?.rotateRight() // ⌘R
+        case (15, [.command, .shift]): pin?.rotateLeft() // ⇧⌘R
         default: super.keyDown(with: event)
         }
     }

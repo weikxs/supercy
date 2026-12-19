@@ -26,7 +26,7 @@
   a screenshot, a pin or any image in the history can be copied (Chinese and English, recognised on the device). Nothing stays in memory when you are not capturing.
 - **Private by default:** content that password managers mark as concealed or transient is never stored; apps
   can be ignored; sensitive items expire; history is encrypted on disk with a key kept in the system keychain.
-  No account, no cloud, no telemetry.
+  No account, no cloud, no telemetry. The only request to the internet is Check for Updates, when you choose it.
 - **Sync between your own devices:** on the local network, end-to-end encrypted, after pairing with a QR code or
   a one-time code. No server by default.
 

@@ -12,12 +12,15 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
     private let clock: Clock
     private var panel: KeyPanel?
     private var model: HistoryViewModel?
+    private var view: HistoryPanelView?
     private var keyMonitor: Any?
     private var lastOrigin: NSPoint?
     var onOpenSettings: (() -> Void)?
     var onNeedsAccessibility: (() -> Void)?
     /// Shows an image item on screen (⌥T); `nil` where pins are not available.
     var onPinImage: ((Data) -> Void)?
+    /// Shows a text item on screen as a card (⌥T); `nil` where pins are not available.
+    var onPinText: ((String) -> Void)?
     /// Copies the text in an image item (⌘⇧C); `nil` where text recognition is not available.
     var onCopyText: ((Data) -> Void)?
     /// Opens an image item in the editor (⌘E); `nil` where the editor is not available.
@@ -48,9 +51,13 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
         }
         model.onNeedsAccessibility = { [weak self] in self?.onNeedsAccessibility?() }
         if let onPinImage { model.onPinImage = onPinImage }
+        if let onPinText { model.onPinText = onPinText }
+        model.onOpenURL = { url in NSWorkspace.shared.open(url) }
         if let onCopyText { model.onCopyText = onCopyText }
         if let onAnnotateImage { model.onAnnotateImage = onAnnotateImage }
         let view = HistoryPanelView(model: model, isPaused: controller.isPaused, clock: clock)
+        model.onEditText = { [weak view] _, text in view?.beginEditing(text) }
+        self.view = view
         let panel = KeyPanel(contentRect: NSRect(origin: .zero, size: view.frame.size),
                              styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
                              backing: .buffered, defer: false)
@@ -83,6 +90,7 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
         panel = nil
         // Drop the view model with its previews, thumbnails and cached payloads.
         model = nil
+        view = nil
         onClosed?()
     }
 
@@ -104,12 +112,26 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let model = self.model, event.window === self.panel else { return event }
+            if let view = self.view, view.isEditing { return self.editingKey(event, view: view) ? nil : event }
             // While an input method is composing (pinyin not yet committed), its keys are its own:
             // Return commits the text and arrows choose a candidate instead of driving the list.
             if let editor = self.panel?.firstResponder as? NSTextInputClient, editor.hasMarkedText() { return event }
             guard let command = KeyCommand.from(keyCode: event.keyCode, modifiers: event.modifierFlags) else { return event }
             return model.perform(command, nowMs: self.clock.nowMs()) ? nil : event
         }
+    }
+
+    /// Keys while a text is edited: ⌘⏎ pastes, ⌥⌘⏎ copies, Esc goes back; the rest is typing.
+    private func editingKey(_ event: NSEvent, view: HistoryPanelView) -> Bool {
+        if let editor = panel?.firstResponder as? NSTextInputClient, editor.hasMarkedText() { return false }
+        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        switch (event.keyCode, flags) {
+        case (36, .command), (76, .command): view.finishEditing(copyOnly: false)
+        case (36, [.command, .option]), (76, [.command, .option]): view.finishEditing(copyOnly: true)
+        case (53, []): view.endEditing()
+        default: return false
+        }
+        return true
     }
 
     private func origin(for size: NSSize, statusButton: NSStatusBarButton?, settings: Settings?) -> NSPoint {

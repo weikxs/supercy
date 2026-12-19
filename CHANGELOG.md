@@ -45,6 +45,16 @@ Nothing has been released yet. This section records what exists on `main` so far
   four text sizes, remembered while Supercy runs; select, move, resize, restyle and delete what was drawn; undo and
   redo. Copy (⌘C), save as PNG or JPEG (⌘S), pin (⌥T) or copy the text (⌘⇧C); the result goes into the history as
   a new item and the original stays as it was. Closing with changes that were not used asks first.
+- ⌘O opens a link item in the browser (web links only), and any row of the history can be dragged into another
+  app as a copy.
+- Merge: select several rows with ⇧↑ and ⇧↓, then ⌘M pastes their texts as one (a line each, in list order) and
+  ⌥⌘M copies it.
+- Pins can be turned by 90° (⌘R, ⇧⌘R or their menu).
+- ⌥T on a text item in the history pins it to the screen as a card, like an image.
+- Check for Updates… in the menu bar menu asks GitHub once whether a newer release exists and offers its page.
+  It only runs when you choose it; the request carries no cookies and nothing about you or your history.
+- Edit before pasting (⌘E on a text item in the history): change the text in the panel, then paste it (⌘⏎) or
+  copy it (⌥⌘⏎). The item stays as it was; a checkbox also keeps the edited text as a new item.
 - Screenshots and edited images go into the history even while recording is paused, up to 20 MB each, and the
   history names them as Supercy screenshots or annotations in the interface language.
 - Copy Text: the text in a screenshot (⌘⇧C or the button under the selection), a pin (⌘⇧C or its menu) or an

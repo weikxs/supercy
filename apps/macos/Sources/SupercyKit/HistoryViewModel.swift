@@ -8,6 +8,8 @@ public final class HistoryViewModel: ObservableObject {
     @Published public var query = "" { didSet { refresh() } }
     @Published public private(set) var items: [ItemSummary] = []
     @Published public var selectedIndex = 0
+    /// Where a ⇧↑/⇧↓ selection started; the rows from it to `selectedIndex` are selected.
+    @Published public private(set) var selectionAnchor: Int?
     /// Why the query is not a valid regular expression (regex mode), if it is not.
     @Published public private(set) var queryProblem: String?
 
@@ -27,12 +29,20 @@ public final class HistoryViewModel: ObservableObject {
     /// Called with an image item's encoded image to show it on screen (⌥T); `nil` when
     /// screenshots and pins are not available.
     public var onPinImage: ((Data) -> Void)?
+    /// Called with a text item's text to show it on screen as a card (⌥T, FR-13.2); `nil` when
+    /// pins are not available.
+    public var onPinText: ((String) -> Void)?
+    /// Called with a web link to open in the browser (⌘O, FR-9.9).
+    public var onOpenURL: ((URL) -> Void)?
     /// Called with an image item's encoded image to copy the text in it (⌘⇧C); `nil` when
     /// text recognition is not available.
     public var onCopyText: ((Data) -> Void)?
     /// Called with an image item's encoded image to open it in the editor (⌘E); `nil` when the
     /// editor is not available.
     public var onAnnotateImage: ((Data) -> Void)?
+    /// Called with a text item and its text to edit it before pasting (⌘E, FR-9.6); `nil`
+    /// where editing is not available.
+    public var onEditText: ((ItemSummary, String) -> Void)?
 
     public init(controller: ClipboardController) {
         self.controller = controller
@@ -61,6 +71,40 @@ public final class HistoryViewModel: ObservableObject {
             items = (try? engine.search(query: trimmed, mode: mode, kind: nil, limit: Self.pageSize)) ?? []
         }
         selectedIndex = items.isEmpty ? 0 : min(selectedIndex, items.count - 1)
+        selectionAnchor = nil
+    }
+
+    /// The selected rows: one, or the range made with ⇧↑/⇧↓.
+    public var selectedRows: ClosedRange<Int> {
+        guard let anchor = selectionAnchor, items.indices.contains(anchor) else { return selectedIndex...selectedIndex }
+        return min(anchor, selectedIndex)...max(anchor, selectedIndex)
+    }
+
+    /// ⇧↑/⇧↓: grows or shrinks the selection by one row.
+    public func extendSelection(by offset: Int) {
+        guard !items.isEmpty else { return }
+        let anchor = selectionAnchor ?? selectedIndex
+        if selectedIndex + offset >= items.count - 1 { loadMore() }
+        selectedIndex = max(0, min(items.count - 1, selectedIndex + offset))
+        selectionAnchor = anchor
+    }
+
+    /// The texts of the selected rows joined with new lines, in list order (FR-9.7); images are
+    /// left out. `nil` when fewer than two rows have text.
+    public var mergedSelection: String? {
+        let texts = selectedRows.compactMap { row -> String? in
+            guard items[row].kind != .image else { return nil }
+            return PasteboardWriter.plainTextOf(payload(of: items[row]))
+        }
+        return texts.count >= 2 ? texts.joined(separator: "\n") : nil
+    }
+
+    /// Pastes (or copies) the selected rows merged into one text; false when there is nothing to merge.
+    @discardableResult
+    public func mergeSelected(copyOnly: Bool) -> Bool {
+        guard let text = mergedSelection else { return false }
+        useEditedText(text, keepAsNewItem: false, copyOnly: copyOnly)
+        return true
     }
 
     /// Fetches the next page of the plain list (called when scrolling near the end).
@@ -72,6 +116,7 @@ public final class HistoryViewModel: ObservableObject {
     }
 
     public func moveSelection(by offset: Int) {
+        selectionAnchor = nil
         guard !items.isEmpty else { return }
         if selectedIndex + offset >= items.count - 1 { loadMore() }
         selectedIndex = max(0, min(items.count - 1, selectedIndex + offset))
@@ -148,15 +193,21 @@ public final class HistoryViewModel: ObservableObject {
         movePin(fromRow: selectedIndex, toRow: selectedIndex + (offset > 0 ? offset + 1 : offset), nowMs: nowMs)
     }
 
-    /// Pins the selected image item to the screen and closes the panel; false when the
-    /// selection is not an image or pins are not available.
+    /// Pins the selected item to the screen — an image as it is, a text as a card — and closes
+    /// the panel; false when there is nothing to pin or pins are not available.
     @discardableResult
     public func pinSelectedToScreen() -> Bool {
-        guard let item = selected, item.kind == .image, let onPinImage, let bytes = imageBytes(of: item) else {
-            return false
+        guard let item = selected else { return false }
+        if item.kind == .image {
+            guard let onPinImage, let bytes = imageBytes(of: item) else { return false }
+            onClose?()
+            onPinImage(bytes)
+            return true
         }
+        guard let onPinText, let text = PasteboardWriter.plainTextOf(payload(of: item)),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         onClose?()
-        onPinImage(bytes)
+        onPinText(text)
         return true
     }
 
@@ -189,6 +240,51 @@ public final class HistoryViewModel: ObservableObject {
         onClose?()
         onAnnotateImage(bytes)
         return true
+    }
+
+    /// Edits the selected item: an image opens in the editor, a text in the panel's text editor.
+    /// False when there is nothing to edit.
+    @discardableResult
+    public func editSelected() -> Bool {
+        guard let item = selected else { return false }
+        if item.kind == .image { return annotateSelected() }
+        guard let onEditText, let text = PasteboardWriter.plainTextOf(payload(of: item)) else { return false }
+        onEditText(item, text)
+        return true
+    }
+
+    /// Pastes (or with `copyOnly` copies) an edited text and closes the panel. The item it came
+    /// from is unchanged; with `keepAsNewItem` the edited text is added to the history too.
+    @discardableResult
+    public func useEditedText(_ text: String, keepAsNewItem: Bool, copyOnly: Bool) -> ChooseResult {
+        let paste = !copyOnly && (settings?.pasteAutomatically ?? true)
+        onClose?()
+        let result = controller.useText(text, record: keepAsNewItem, paste: paste)
+        if result == .needsAccessibility { onNeedsAccessibility?() }
+        return result
+    }
+
+    /// Opens the selected link item in the browser and closes the panel; false for anything but
+    /// a web (http or https) link.
+    @discardableResult
+    public func openSelectedLink() -> Bool {
+        guard let item = selected, let onOpenURL,
+              let url = Self.webLink(in: payload(of: item)) else { return false }
+        onClose?()
+        onOpenURL(url)
+        return true
+    }
+
+    /// The web link of a link item; other schemes (file, javascript, custom apps) are never opened.
+    static func webLink(in representations: [PasteRepresentation]) -> URL? {
+        for case let .url(text, _) in representations {
+            guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil else {
+                return nil
+            }
+            return url
+        }
+        return nil
     }
 
     public func deleteSelected() {
