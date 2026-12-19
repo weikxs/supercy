@@ -133,23 +133,50 @@ pub(super) fn blur(canvas: &mut Pixmap, origin: (f32, f32), rect: &Rect, radius:
     };
     let radius = usize::try_from(radius).unwrap_or(usize::MAX);
     let mut pixels = read(canvas, &area);
-    let mut line = Vec::new();
     let mut out = Vec::new();
+    let mut columns = Vec::new();
     for _ in 0..BLUR_PASSES {
         for row in pixels.chunks_exact_mut(area.width) {
             box_blur(row, radius, &mut out);
             row.copy_from_slice(&out);
         }
-        for x in 0..area.width {
-            line.clear();
-            line.extend((0..area.height).map(|y| pixels[y * area.width + x]));
-            box_blur(&line, radius, &mut out);
-            for (y, pixel) in out.iter().enumerate() {
-                pixels[y * area.width + x] = *pixel;
-            }
-        }
+        box_blur_columns(&pixels, area.width, radius, &mut columns);
+        std::mem::swap(&mut pixels, &mut columns);
     }
     write(canvas, &area, &pixels);
+}
+
+/// One box-blur pass down every column of the `width`-wide `pixels` into `out`, row by row (all
+/// columns at once, so memory is read in order). The same sums as [`box_blur`] on each column.
+fn box_blur_columns(pixels: &[Pixel], width: usize, radius: usize, out: &mut Vec<Pixel>) {
+    out.clear();
+    if width == 0 || pixels.len() < width {
+        return;
+    }
+    let height = pixels.len() / width;
+    let row = |i: isize| {
+        let y = usize::try_from(i).unwrap_or(0).min(height - 1);
+        &pixels[y * width..(y + 1) * width]
+    };
+    let r = isize::try_from(radius).unwrap_or(isize::MAX);
+    let window = u32::try_from(2 * radius + 1).unwrap_or(u32::MAX);
+    let mut sums = vec![[0u32; 4]; width];
+    for i in -r..=r {
+        add_row(&mut sums, row(i), true);
+    }
+    for i in 0..isize::try_from(height).unwrap_or(isize::MAX) {
+        out.extend(sums.iter().map(|sum| {
+            sum.map(|total| u8::try_from((total + window / 2) / window).unwrap_or(u8::MAX))
+        }));
+        add_row(&mut sums, row(i + r + 1), true);
+        add_row(&mut sums, row(i - r), false);
+    }
+}
+
+fn add_row(sums: &mut [[u32; 4]], row: &[Pixel], plus: bool) {
+    for (sum, pixel) in sums.iter_mut().zip(row) {
+        add(sum, *pixel, plus);
+    }
 }
 
 /// One box-blur pass over `line` into `out`, repeating the edge pixels beyond the ends.
@@ -249,6 +276,36 @@ mod tests {
         let middle = at(&edge, 4, 0)[0];
         assert!(middle > 100 && middle < 255, "{middle}");
         assert_eq!(at(&edge, 0, 0), [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn columns_blur_like_each_column_on_its_own() {
+        let (width, height) = (7, 5);
+        let pixels: Vec<Pixel> = (0..width * height)
+            .map(|i| {
+                let v = u8::try_from((i * 37 + 11) % 256).unwrap_or(0);
+                [v, v / 2, 255 - v, 255]
+            })
+            .collect();
+        for radius in [0, 1, 2, 9] {
+            let mut together = Vec::new();
+            box_blur_columns(&pixels, width, radius, &mut together);
+            let mut out = Vec::new();
+            for x in 0..width {
+                let column: Vec<Pixel> = (0..height).map(|y| pixels[y * width + x]).collect();
+                box_blur(&column, radius, &mut out);
+                for (y, pixel) in out.iter().enumerate() {
+                    assert_eq!(
+                        together[y * width + x],
+                        *pixel,
+                        "radius {radius}, x {x}, y {y}"
+                    );
+                }
+            }
+        }
+        let mut empty = vec![[1, 2, 3, 4]];
+        box_blur_columns(&[], 0, 3, &mut empty);
+        assert!(empty.is_empty());
     }
 
     #[test]
