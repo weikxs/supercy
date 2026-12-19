@@ -224,3 +224,74 @@ final class RecordImageTests: XCTestCase {
         XCTAssertEqual(rig.pasteboard.readItems().first?.first?.type, PasteboardType.png)
     }
 }
+
+final class AnnotationRedrawTests: XCTestCase {
+    private let style = AnnotationStyle(color: AnnotationColor(r: 255, g: 0, b: 0, a: 255), strokeWidth: 6, opacity: 1)
+
+    private func shape(_ id: UInt64, _ kind: AnnotationShapeKind) -> AnnotationShape {
+        AnnotationShape(id: id, kind: kind, style: style)
+    }
+
+    private func mosaic(_ x: Float, _ y: Float, _ size: Float) -> AnnotationShapeKind {
+        .mosaic(rect: AnnotationRect(x: x, y: y, width: size, height: size), block: 8)
+    }
+
+    /// The preview's boxes hold what the core draws, so a partial redraw never cuts a shape.
+    func testDrawnBoxesHoldTheCoresBounds() throws {
+        let image = try XCTUnwrap(makeTestImage(width: 200, height: 160) { _, _ in (240, 240, 240) })
+        let document = try AnnotationDocument.fromPng(png: try XCTUnwrap(CaptureImage.png(image)), scale: 2)
+        let preview = AnnotationPreview(constants: annotationStyleConstants(), scale: 2, font: nil)
+        let kinds: [AnnotationShapeKind] = [
+            .rect(rect: AnnotationRect(x: 20, y: 20, width: 60, height: 40), filled: false),
+            .ellipse(rect: AnnotationRect(x: 30, y: 30, width: 50, height: 20), filled: true),
+            .line(from: point(10, 10), to: point(90, 70)),
+            .arrow(from: point(100, 100), to: point(102, 101)),
+            .pen(points: [point(10, 100), point(40, 120), point(60, 90)]),
+            .highlighter(points: [point(100, 20), point(150, 30)]),
+            .step(center: point(150, 120), number: 1),
+            mosaic(120, 40, 30),
+        ]
+        for kind in kinds {
+            let id = try XCTUnwrap(try document.apply(command: .add(kind: kind, style: style)))
+            let core = try XCTUnwrap(document.selectionBounds(shapeIds: [id]))
+            let drawn = try XCTUnwrap(preview.drawnBox(kind, style: style))
+            XCTAssertTrue(drawn.contains(cgRect(core)), "\(kind): \(drawn) does not hold \(core)")
+        }
+        XCTAssertNil(preview.drawnBox(.text(origin: point(0, 0), text: "a", fontSize: 12), style: style))
+    }
+
+    func testOnlyEffectsAnEditReachesAreStale() {
+        let near = shape(1, mosaic(0, 0, 20))
+        let far = shape(2, mosaic(100, 100, 20))
+        let pen = shape(3, .pen(points: [point(30, 30), point(40, 40)]))
+        let box: (AnnotationShape) -> CGRect? = { cgRect(AnnotationHandles.box(of: $0.kind)!).insetBy(dx: -2, dy: -2) }
+        // Moving the pen next to the first mosaic reaches it, not the far one.
+        let moved = shape(3, .pen(points: [point(15, 15), point(40, 40)]))
+        XCTAssertEqual(AnnotationEffects.stale(before: [near, far, pen], after: [near, far, moved], box: box), [1])
+        // An edit far from both reaches neither; no edit reaches nothing.
+        let away = shape(3, .pen(points: [point(50, 50), point(60, 60)]))
+        XCTAssertEqual(AnnotationEffects.stale(before: [near, far, pen], after: [near, far, away], box: box), [])
+        XCTAssertEqual(AnnotationEffects.stale(before: [near, far], after: [near, far], box: box), [])
+        // A removed or changed effect is stale itself.
+        XCTAssertEqual(AnnotationEffects.stale(before: [near, far], after: [near], box: box), [2])
+    }
+
+    func testOverlappingEffectsGoStaleTogether() {
+        let first = shape(1, mosaic(0, 0, 20))
+        let second = shape(2, mosaic(15, 15, 20))
+        let third = shape(3, mosaic(80, 80, 10))
+        let line = shape(4, .line(from: point(30, 30), to: point(34, 34)))
+        let moved = shape(4, .line(from: point(31, 30), to: point(34, 34)))
+        let box: (AnnotationShape) -> CGRect? = { cgRect(AnnotationHandles.box(of: $0.kind)!) }
+        XCTAssertEqual(AnnotationEffects.stale(before: [first, second, third, line],
+                                               after: [first, second, third, moved], box: box), [1, 2])
+    }
+
+    func testAChangedShapeWithoutABoxMakesEveryEffectStale() {
+        let effect = shape(1, mosaic(0, 0, 20))
+        let text = shape(2, .text(origin: point(90, 90), text: "a", fontSize: 12))
+        let edited = shape(2, .text(origin: point(90, 90), text: "ab", fontSize: 12))
+        let stale = AnnotationEffects.stale(before: [effect, text], after: [effect, edited]) { _ in nil }
+        XCTAssertEqual(stale, [1])
+    }
+}

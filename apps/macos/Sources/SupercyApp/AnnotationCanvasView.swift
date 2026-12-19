@@ -29,8 +29,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     var selection: [UInt64] = []
     var gesture: Gesture?
-    /// Mosaic and blur pixels from the core, by shape id; dropped after every edit.
+    /// Mosaic and blur pixels from the core, by shape id; dropped when an edit reaches them.
     var effects: [UInt64: CGImage] = [:]
+    /// The document's shapes, read from the core once per change instead of on every draw.
+    private var cachedShapes: [AnnotationShape]?
     var textEditor: NSTextView?
     /// The text shape being edited, or `nil` while typing a new one.
     var editingTextId: UInt64?
@@ -38,6 +40,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     static let margin: CGFloat = 16
     static let handleSide: CGFloat = 8
+    /// Base-image pixels drawn beyond a dirty rectangle, so its edges are smoothed as in a full draw.
+    static let baseOverdraw: CGFloat = 4
+    /// View points around a gesture's box, for anti-aliasing and the 1-point frames.
+    static let redrawMargin: CGFloat = 2
     /// Eraser radius in points.
     static let eraserRadius: Float = 8
     /// Arrow-key nudges, in image pixels (⇧ for the large one).
@@ -75,14 +81,29 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     /// Image pixels per view point, for tolerances given in view points.
     var pixelsPerPoint: Float { Float(1 / viewport.displayScale) }
 
+    /// Every shape, bottom first.
+    var shapes: [AnnotationShape] {
+        if let cachedShapes { return cachedShapes }
+        let read = document.shapes()
+        cachedShapes = read
+        return read
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        // The image is fitted anew: keep an open text box over its place and at its scale.
+        if let textEditor { styleTextEditor(textEditor) }
+    }
+
     // MARK: Edits
 
     /// Applies `command`; returns the added shape's id. Failures leave the document as it was.
     @discardableResult
     func apply(_ command: AnnotationCommand) -> UInt64? {
+        let before = shapes
         do {
             let id = try document.apply(command: command)
-            documentChanged()
+            documentChanged(from: before)
             return id
         } catch {
             NSSound.beep()
@@ -92,12 +113,14 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     func undo() {
         finishTextEditing()
-        if document.undo() { setSelection([]); documentChanged() }
+        let before = shapes
+        if document.undo() { setSelection([]); documentChanged(from: before) }
     }
 
     func redo() {
         finishTextEditing()
-        if document.redo() { setSelection([]); documentChanged() }
+        let before = shapes
+        if document.redo() { setSelection([]); documentChanged(from: before) }
     }
 
     /// Applies the palette to the selection (when there is one) and remembers it.
@@ -119,12 +142,21 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     func selectAll() {
         tool = .select
-        setSelection(document.shapes().map(\.id))
+        setSelection(shapes.map(\.id))
     }
 
-    func documentChanged() {
-        effects = [:]
-        selection = selection.filter { document.shape(id: $0) != nil }
+    /// After an edit, undo or redo: reads the shapes again and drops the effect pixels it reaches.
+    func documentChanged(from before: [AnnotationShape]) {
+        cachedShapes = nil
+        let after = shapes
+        let present = Set(after.map(\.id))
+        if !effects.isEmpty {
+            let stale = AnnotationEffects.stale(before: before, after: after) { [preview] shape in
+                preview.drawnBox(shape.kind, style: shape.style)
+            }
+            effects = effects.filter { present.contains($0.key) && !stale.contains($0.key) }
+        }
+        selection = selection.filter { present.contains($0) }
         needsDisplay = true
         delegate?.canvasDidChange(self)
     }

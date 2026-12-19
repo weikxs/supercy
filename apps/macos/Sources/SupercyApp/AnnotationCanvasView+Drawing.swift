@@ -12,12 +12,28 @@ extension AnnotationCanvasView {
         context.saveGState()
         context.translateBy(x: port.origin.x, y: port.origin.y)
         context.scaleBy(x: port.displayScale, y: port.displayScale)
-        drawImage(base, in: CGRect(x: 0, y: 0, width: base.width, height: base.height), context: context)
+        drawBase(under: dirtyRect, viewport: port, context: context)
         drawShapes(context)
         drawGesture(context)
         context.restoreGState()
         drawCrop(context, viewport: port)
         drawSelection(context, viewport: port)
+    }
+
+    /// Draws the part of the base image under `dirtyRect` (view points), a few pixels wider so the
+    /// smoothing at its edges is the same as when the whole image is drawn.
+    func drawBase(under dirtyRect: CGRect, viewport port: AnnotationViewport, context: CGContext) {
+        let whole = CGRect(x: 0, y: 0, width: base.width, height: base.height)
+        let under = CGRect(x: (dirtyRect.minX - port.origin.x) / port.displayScale,
+                           y: (dirtyRect.minY - port.origin.y) / port.displayScale,
+                           width: dirtyRect.width / port.displayScale, height: dirtyRect.height / port.displayScale)
+        let part = under.insetBy(dx: -Self.baseOverdraw, dy: -Self.baseOverdraw).integral.intersection(whole)
+        guard !part.isNull, !part.isEmpty else { return }
+        if part == whole {
+            drawImage(base, in: whole, context: context)
+        } else if let pixels = base.cropping(to: part) {
+            drawImage(pixels, in: part, context: context)
+        }
     }
 
     /// Draws `image` upright into `rect` of the flipped context.
@@ -35,7 +51,7 @@ extension AnnotationCanvasView {
             guard case let .move(start, current)? = gesture else { return nil }
             return (current.x - start.x, current.y - start.y)
         }()
-        for shape in document.shapes() {
+        for shape in shapes {
             if shape.id == editingTextId { continue }
             let offset = selection.contains(shape.id) ? moving : nil
             context.saveGState()

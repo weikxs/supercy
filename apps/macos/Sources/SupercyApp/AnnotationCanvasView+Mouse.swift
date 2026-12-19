@@ -54,6 +54,7 @@ extension AnnotationCanvasView {
     override func mouseDragged(with event: NSEvent) {
         let point = viewport.imagePoint(convert(event.locationInWindow, from: nil))
         let constrain = event.modifierFlags.contains(.shift)
+        let before = gestureArea()
         switch gesture {
         case let .drag(start, _, _)?: gesture = .drag(start: start, current: point, constrain: constrain)
         case let .stroke(points)?: gesture = .stroke(points: points + [point])
@@ -62,7 +63,7 @@ extension AnnotationCanvasView {
         case let .band(start, _)?: gesture = .band(start: start, current: point)
         case .none: return
         }
-        needsDisplay = true
+        redrawGesture(from: before)
     }
 
     override func mouseUp(with event: NSEvent) {
