@@ -19,7 +19,8 @@ public enum SettingsCoding {
             "showMenuIcon": s.showMenuIcon, "menuIcon": name(s.menuIcon, menuIcons),
             "showRecentInMenuBar": s.showRecentInMenuBar, "clearOnQuit": s.clearOnQuit,
             "visibleItems": s.visibleItems, "imagePreviewHeight": s.imagePreviewHeight,
-            "language": name(s.language, languages),
+            "titleLength": s.titleLength, "captureDefault": name(s.captureDefault, captureDefaults),
+            "restorePins": s.restorePins, "language": name(s.language, languages),
         ]
     }
 
@@ -37,6 +38,7 @@ public enum SettingsCoding {
         (.cursor, "cursor"), (.menuIcon, "menuIcon"), (.screenCenter, "screenCenter"), (.lastPosition, "lastPosition"),
     ]
     static let menuIcons: [(MenuIcon, String)] = [(.clipboard, "clipboard"), (.paperclip, "paperclip"), (.scissors, "scissors"), (.stack, "stack")]
+    static let captureDefaults: [(CaptureDefault, String)] = [(.copy, "copy"), (.annotate, "annotate"), (.pin, "pin")]
     static let languages: [(Language, String)] = [(.system, "system"), (.simplifiedChinese, "simplifiedChinese"), (.english, "english")]
 
     static func name<T: Equatable>(_ value: T, _ table: [(T, String)]) -> String {
@@ -85,7 +87,8 @@ public enum SettingsCoding {
                   let pinPosition = choice("pinPosition", SettingsCoding.pinPositions),
                   let popupPosition = choice("popupPosition", SettingsCoding.popupPositions),
                   let menuIcon = choice("menuIcon", SettingsCoding.menuIcons),
-                  let language = choice("language", SettingsCoding.languages)
+                  let language = choice("language", SettingsCoding.languages),
+                  let captureDefault = choice("captureDefault", SettingsCoding.captureDefaults)
             else { return nil }
             return Settings(
                 maxItems: u32("maxItems"), maxTextBytes: u32("maxTextBytes"), maxImageBytes: u32("maxImageBytes"),
@@ -101,7 +104,9 @@ public enum SettingsCoding {
                 pollIntervalMs: u32("pollIntervalMs"), showSpecialChars: bool("showSpecialChars"),
                 showMenuIcon: bool("showMenuIcon"), menuIcon: menuIcon,
                 showRecentInMenuBar: bool("showRecentInMenuBar"), clearOnQuit: bool("clearOnQuit"),
-                visibleItems: u32("visibleItems"), imagePreviewHeight: u32("imagePreviewHeight"), language: language
+                visibleItems: u32("visibleItems"), imagePreviewHeight: u32("imagePreviewHeight"),
+                titleLength: u32("titleLength"), captureDefault: captureDefault, restorePins: bool("restorePins"),
+                language: language
             )
         }
     }

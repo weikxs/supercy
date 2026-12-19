@@ -598,7 +598,8 @@ final class HistoryCell: NSTableCellView {
             iconWidth.constant = 16
         }
         title.attributedStringValue = RowPresentation.title(for: item, showSpecialChars: settings?.showSpecialChars ?? false,
-                                                           fontSize: fontSize)
+                                                           fontSize: fontSize,
+                                                           maxLength: Int(settings?.titleLength ?? 300))
         let pinned = item.pinned ? "📌 " : ""
         let locked = item.sensitiveUntilMs != nil ? "🔒 " : ""
         hint.stringValue = locked + pinned + RowPresentation.hint(for: item, index: index)

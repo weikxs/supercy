@@ -10,6 +10,7 @@ final class SettingsChannelTests: XCTestCase {
         s.popupPosition = .screenCenter; s.historyShortcut = "ctrl+opt+v"; s.pollIntervalMs = 700
         s.showSpecialChars = true; s.menuIcon = .scissors; s.showRecentInMenuBar = true; s.clearOnQuit = true
         s.visibleItems = 30; s.imagePreviewHeight = 64; s.language = .simplifiedChinese
+        s.titleLength = 60; s.captureDefault = .annotate; s.restorePins = true
         return s
     }
 

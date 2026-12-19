@@ -61,7 +61,8 @@ final class CaptureCoordinator {
             self.isCapturing = false
             switch result {
             case let .success(shots):
-                let session = CaptureSession(shots: shots, preset: repeatLast ? self.lastRegion : nil)
+                let session = CaptureSession(shots: shots, preset: repeatLast ? self.lastRegion : nil,
+                                             returnAction: self.output.returnAction)
                 session.onFinish = { [weak self] result in self?.finish(result) }
                 self.session = session
                 session.show()

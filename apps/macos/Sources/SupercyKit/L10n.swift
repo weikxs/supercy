@@ -34,6 +34,7 @@ public enum L10nKey: String, CaseIterable {
     case updateCheckFailed, rotateRight, rotateLeft
     case historySource, newGroup, renameGroup, deleteGroup, groupName, deleteGroupConfirm, snippetTitle
     case addedToGroup, snippetEditHints, noSnippets, snippetKeyHints, addToGroup
+    case captureDefault, restorePins, restorePinsNote, titleLength
 }
 
 /// The interface language actually used.
@@ -150,6 +151,9 @@ public enum L10n {
         .deleteGroup: "Delete Group…", .groupName: "Group name", .deleteGroupConfirm: "Delete “%@” and its snippets?",
         .snippetTitle: "Title (optional)", .addedToGroup: "Added to “%@”", .addToGroup: "Add to Snippets",
         .snippetEditHints: "⌘⏎ save · Esc back to the list",
+        .captureDefault: "Return after choosing a screenshot area", .restorePins: "Keep pins after Supercy restarts",
+        .restorePinsNote: "Pins are then stored on this Mac, encrypted, until you close them. Turning this off forgets them.",
+        .titleLength: "Longest row title (characters)",
         .noSnippets: "No snippets yet: ⌘N writes one, ⌘D in the history adds a copy of an item.",
         .snippetKeyHints: "⏎ paste · ⌥⏎ copy · ⌘N new · ⌘E edit · ⌥⌫ delete · ⌘1–9 choose · ⌘[ ⌘] history and groups",
     ]
@@ -231,6 +235,9 @@ public enum L10n {
         .deleteGroup: "删除分组…", .groupName: "分组名称", .deleteGroupConfirm: "删除“%@”及其中的片段吗？",
         .snippetTitle: "标题（可选）", .addedToGroup: "已加入“%@”", .addToGroup: "加入片段",
         .snippetEditHints: "⌘⏎ 保存 · Esc 返回列表",
+        .captureDefault: "选好截图区域后按回车", .restorePins: "Supercy 重启后保留贴图",
+        .restorePinsNote: "开启后，贴图会加密保存在这台 Mac 上，直到你关闭它们。关闭这个选项会清除已保存的贴图。",
+        .titleLength: "列表标题最长字符数",
         .noSnippets: "还没有片段：按 ⌘N 新建，或在历史里按 ⌘D 把条目加进来。",
         .snippetKeyHints: "⏎ 粘贴 · ⌥⏎ 复制 · ⌘N 新建 · ⌘E 编辑 · ⌥⌫ 删除 · ⌘1–9 选择 · ⌘[ ⌘] 历史与分组",
     ]

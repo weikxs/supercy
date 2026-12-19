@@ -34,7 +34,11 @@ final class SelectionView: NSView {
     private static let labelGap: CGFloat = 6
     private static let dimAlpha: CGFloat = 0.45
 
-    init(shot: DisplayShot, preset: CGRect?) {
+    /// What ⏎ does (the setting); ⌘C always copies.
+    private let returnAction: CaptureAction
+
+    init(shot: DisplayShot, preset: CGRect?, returnAction: CaptureAction = .copy) {
+        self.returnAction = returnAction
         self.shot = shot
         state = SelectionState(bounds: shot.bounds, windows: shot.windows, selection: preset)
         super.init(frame: NSRect(origin: .zero, size: shot.screen.frame.size))
@@ -200,7 +204,8 @@ final class SelectionView: NSView {
         let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
         switch (event.keyCode, flags) {
         case (Key.escape, _): delegate?.selectionViewDidCancel(self)
-        case (Key.returnKey, []), (Key.enter, []), (Key.c, .command): if state.hasSelection { choose(.copy) }
+        case (Key.returnKey, []), (Key.enter, []): if state.hasSelection { choose(returnAction) }
+        case (Key.c, .command): if state.hasSelection { choose(.copy) }
         case (Key.c, [.command, .shift]): if state.hasSelection { choose(.copyText) }
         case (Key.s, .command): if state.hasSelection { choose(.save) }
         case (Key.e, .command): if state.hasSelection { choose(.edit) }

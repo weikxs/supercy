@@ -65,6 +65,13 @@ private struct GeneralTab: View {
                 Text(L10n.text(.pinTop)).tag(PinPosition.top)
                 Text(L10n.text(.pinBottom)).tag(PinPosition.bottom)
             }
+            Picker(L10n.text(.captureDefault), selection: binding(model, \.captureDefault)) {
+                Text(L10n.text(.copy)).tag(CaptureDefault.copy)
+                Text(L10n.text(.annotate).replacingOccurrences(of: "…", with: "")).tag(CaptureDefault.annotate)
+                Text(L10n.text(.pinToScreen)).tag(CaptureDefault.pin)
+            }
+            Toggle(L10n.text(.restorePins), isOn: binding(model, \.restorePins))
+                .help(L10n.text(.restorePinsNote))
             Picker(L10n.text(.language), selection: binding(model, \.language)) {
                 Text(L10n.text(.languageSystem)).tag(Language.system)
                 Text(L10n.text(.languageChinese)).tag(Language.simplifiedChinese)
@@ -214,6 +221,9 @@ private struct AppearanceTab: View {
             }
             Stepper(value: binding(model, \.imagePreviewHeight), in: 16...400, step: 8) {
                 Text("\(L10n.text(.imagePreviewHeight)): \(model.settings.imagePreviewHeight)")
+            }
+            Stepper(value: binding(model, \.titleLength), in: 20...300, step: 10) {
+                Text("\(L10n.text(.titleLength)): \(model.settings.titleLength)")
             }
         }
     }
