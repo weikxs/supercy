@@ -40,12 +40,21 @@ extension HistoryViewModel {
         return true
     }
 
-    /// Saves a snippet: changes snippet `id`, or adds a new one to the listed group.
-    public func saveSnippet(id: String?, title: String, text: String) throws {
+    /// The group a new snippet goes to: the listed one.
+    public var shownGroup: String? {
+        if case let .group(group) = source { return group }
+        return nil
+    }
+
+    /// Saves a snippet: changes snippet `id`, or adds a new one to `group` (the group listed
+    /// when editing began, so switching the list meanwhile does not move or lose it).
+    public func saveSnippet(id: String?, title: String, text: String, in group: String? = nil) throws {
         if let id {
             try shelf.update(id, title: title, text: text)
-        } else if case let .group(group) = source {
+        } else if let group = group ?? shownGroup {
             try shelf.add(title: title, text: text, to: group)
+        } else {
+            throw SupercyError.InvalidSnippet(message: L10n.text(.snippetNeedsGroup))
         }
         refresh()
     }
@@ -72,12 +81,6 @@ extension HistoryViewModel {
     /// Keys while a group is listed; history-only commands do nothing.
     func performInSnippets(_ command: KeyCommand) -> Bool {
         switch command {
-        case .moveUp: moveSelection(by: -1)
-        case .moveDown: moveSelection(by: 1)
-        case .close: onClose?()
-        case .openSettings: onOpenSettings?()
-        case .previousSource: cycleSource(by: -1)
-        case .nextSource: cycleSource(by: 1)
         case let .choose(_, copyOnly):
             guard let snippet = selectedSnippet else { return false }
             chooseSnippet(snippet, copyOnly: copyOnly)

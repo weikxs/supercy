@@ -1,8 +1,7 @@
 import AppKit
-import ImageIO
 
-/// The images pinned to the screen. Several can be open; each is independent. Not restored
-/// after a restart (ADR-11).
+/// The images pinned to the screen. Several can be open; each is independent. They come back
+/// after a restart only when the setting asks for it (FR-13.10).
 final class PinsController: PinWindowDelegate {
     private var pins: [PinWindow] = []
     /// Copy and save are the capture output's (pasteboard, history, save panel).
@@ -28,7 +27,7 @@ final class PinsController: PinWindowDelegate {
     /// Pins `image` (taken at `scale` pixels per point) where `frame` (AppKit coordinates) is,
     /// keeping no more pixels than the screen there shows at 100 %.
     func pin(_ image: CGImage, scale: CGFloat, frame: CGRect) {
-        let screen = NSScreen.screens.first { $0.frame.intersects(frame) } ?? NSScreen.main
+        let screen = NSScreen.mostOf(frame)
         let screenScale = screen?.backingScaleFactor ?? scale
         let kept = PinMetrics.keptPixels(pixels: CGSize(width: image.width, height: image.height), imageScale: scale,
                                          screenScale: screenScale)
@@ -55,7 +54,7 @@ final class PinsController: PinWindowDelegate {
     func restore(_ data: Data) {
         for saved in PinArchive.decode(data) {
             guard let image = saved.image else { continue }
-            let frame = saved.frame
+            let frame = Self.onScreen(saved.frame)
             let pin = PinWindow(image: image, scale: saved.scale, frame: frame)
             pin.delegate = self
             pins.append(pin)
@@ -64,26 +63,33 @@ final class PinsController: PinWindowDelegate {
         }
     }
 
+    /// A saved frame moved onto a screen when its display is gone (or was rearranged).
+    private static func onScreen(_ frame: CGRect) -> CGRect {
+        if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) { return frame }
+        let visible = NSScreen.main?.visibleFrame ?? NSScreen.fallbackFrame
+        return CGRect(x: visible.midX - frame.width / 2, y: visible.midY - frame.height / 2,
+                      width: frame.width, height: frame.height)
+    }
+
     /// Pins a text item as a card in the middle of the screen with the pointer (FR-13.2).
     func pin(text: String) {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main
-        guard let screen, let card = TextCard.image(for: text, scale: screen.backingScaleFactor) else { return }
-        pinCentered(card, on: screen)
+        guard let screen = NSScreen.underPointer,
+              let card = TextCard.image(for: text, scale: screen.backingScaleFactor) else { return }
+        pinCentered(card)
     }
 
     /// Pins an encoded image (a history item) in the middle of the screen with the pointer, at
     /// one image pixel per screen pixel, smaller if it would not fit.
     func pin(imageData: Data) {
-        let mouse = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main,
-              let source = CGImageSourceCreateWithData(imageData as CFData, nil),
-              let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
-        pinCentered(decoded, on: screen)
+        guard let decoded = CaptureImage.decode(imageData) else { return }
+        pinCentered(decoded)
     }
 
-    private func pinCentered(_ decoded: CGImage, on screen: NSScreen) {
-        let scale = screen.backingScaleFactor
+    /// Pins `decoded` in the middle of the screen with the pointer, taken at `scale` pixels per
+    /// point (the screen's when not given), made smaller if it would not fit there.
+    func pinCentered(_ decoded: CGImage, scale imageScale: CGFloat? = nil) {
+        guard let screen = NSScreen.underPointer else { return }
+        let scale = imageScale ?? screen.backingScaleFactor
         let visible = screen.visibleFrame
         guard let image = CaptureImage.fitting(decoded, maxWidth: Int(visible.width * scale),
                                                maxHeight: Int(visible.height * scale)) else { return }
@@ -94,7 +100,12 @@ final class PinsController: PinWindowDelegate {
     }
 
     func closeAll() {
-        pins.forEach { $0.close() }
+        // One change for all of them, not one per pin.
+        let closing = pins
+        pins = []
+        closing.forEach { $0.close() }
+        onClosed?()
+        onChanged?()
     }
 
     // MARK: PinWindowDelegate
@@ -116,6 +127,7 @@ final class PinsController: PinWindowDelegate {
     }
 
     func pinDidClose(_ pin: PinWindow) {
+        guard pins.contains(where: { $0 === pin }) else { return }
         pins.removeAll { $0 === pin }
         onClosed?()
         onChanged?()

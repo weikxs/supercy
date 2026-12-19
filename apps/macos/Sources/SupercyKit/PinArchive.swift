@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import ImageIO
 
 /// Pins in the form kept across restarts (FR-13.10): each pin's image as PNG, where it was, its
 /// pixels per point, zoom and opacity. The core stores the archive encrypted, only while the
@@ -29,8 +28,7 @@ public enum PinArchive {
 
         /// The decoded image, or `nil` when the data is not an image.
         public var image: CGImage? {
-            guard let source = CGImageSourceCreateWithData(png as CFData, nil) else { return nil }
-            return CGImageSourceCreateImageAtIndex(source, 0, nil)
+            CaptureImage.decode(png)
         }
     }
 

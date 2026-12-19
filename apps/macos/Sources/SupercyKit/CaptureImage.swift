@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 
 /// Image work on captured screenshots, with Core Graphics only.
 public enum CaptureImage {
@@ -71,6 +72,23 @@ public enum CaptureImage {
 
     /// PNG data of `image`.
     public static func png(_ image: CGImage) -> Data? {
-        SnapshotReader.pngData(image)
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
+
+    /// The first image in encoded `data` (PNG, JPEG, GIF, TIFF…); `nil` when it is not one.
+    public static func decode(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
+    /// `data` as PNG: as it is when it already is, else decoded and encoded again.
+    public static func asPNG(_ data: Data) -> Data? {
+        if data.starts(with: pngSignature) { return data }
+        return decode(data).flatMap(png)
+    }
+
+    private static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
 }

@@ -27,17 +27,12 @@ final class AnnotationEditors: AnnotationEditorDelegate {
 
     /// Opens an encoded image from the history, at the scale of the screen with the pointer.
     func open(imageData: Data) {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        open(png: imageData, scale: screen?.backingScaleFactor ?? 2)
+        open(png: imageData, scale: NSScreen.underPointer?.backingScaleFactor ?? 2)
     }
 
     private func open(png: Data, scale: CGFloat) {
         guard let editor = AnnotationEditor(png: png, scale: scale) else {
-            let alert = NSAlert()
-            alert.messageText = L10n.text(.editorOpenFailed)
-            NSApp.activate(ignoringOtherApps: true)
-            alert.runModal()
+            Alerts.inform(.editorOpenFailed)
             return
         }
         editor.delegate = self
@@ -52,17 +47,12 @@ final class AnnotationEditors: AnnotationEditorDelegate {
     }
 
     func editor(_ editor: AnnotationEditor, save data: Data, image: CGImage, format: ExportImageFormat) {
-        output.recordEdited(image)
+        // The history keeps PNG: a PNG export is used as it is, a JPEG one is encoded again.
+        if case .png = format { output.recordEdited(png: data, image: image) } else { output.recordEdited(image) }
     }
 
     func editor(_ editor: AnnotationEditor, pin image: CGImage, scale: CGFloat) {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let size = PinMetrics.size(pixels: CGSize(width: image.width, height: image.height), scale: scale, zoom: 1)
-        let frame = CGRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2, width: size.width,
-                           height: size.height)
-        pins.pin(image, scale: scale, frame: frame)
+        pins.pinCentered(image, scale: scale)
         output.recordEdited(image)
     }
 

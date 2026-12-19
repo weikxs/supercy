@@ -17,9 +17,7 @@ final class CountdownPanel {
     }
 
     func start() {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        let area = screen?.frame ?? NSRect(x: 0, y: 0, width: Self.side, height: Self.side)
+        let area = NSScreen.underPointer?.frame ?? NSRect(x: 0, y: 0, width: Self.side, height: Self.side)
         let frame = NSRect(x: area.midX - Self.side / 2, y: area.midY - Self.side / 2, width: Self.side, height: Self.side)
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .screenSaver

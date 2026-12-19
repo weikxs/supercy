@@ -2,15 +2,11 @@ import AppKit
 
 /// A panel that takes the keyboard without activating Supercy, so the app you were using
 /// stays in front and receives the paste.
-final class KeyPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-}
-
 /// Shows the history panel and routes its keys to the view model.
 final class HistoryPanelController: NSObject, NSWindowDelegate {
     private let controller: ClipboardController
     private let clock: Clock
-    private var panel: KeyPanel?
+    private var panel: KeyablePanel?
     private var model: HistoryViewModel?
     private var view: HistoryPanelView?
     private var keyMonitor: Any?
@@ -42,6 +38,11 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
     }
 
     func show(near statusButton: NSStatusBarButton?) {
+        // Already open (the menu's Open History while the shortcut opened it): bring it forward.
+        if let panel, panel.isVisible {
+            panel.makeKeyAndOrderFront(nil)
+            return
+        }
         controller.tick()
         let model = HistoryViewModel(controller: controller)
         model.onClose = { [weak self] in self?.close() }
@@ -60,7 +61,7 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
         model.onEditSnippet = { [weak view] snippet in view?.beginEditing(snippet: snippet) }
         model.onAddToSnippets = { [weak view] text in view?.offerToGroups(text) }
         self.view = view
-        let panel = KeyPanel(contentRect: NSRect(origin: .zero, size: view.frame.size),
+        let panel = KeyablePanel(contentRect: NSRect(origin: .zero, size: view.frame.size),
                              styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
                              backing: .buffered, defer: false)
         panel.titleVisibility = .hidden
@@ -139,8 +140,17 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
     }
 
     private func origin(for size: NSSize, statusButton: NSStatusBarButton?, settings: Settings?) -> NSPoint {
-        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let mouse = NSEvent.mouseLocation
+        // The screen the panel opens on: the one with the menu icon or the last position when it
+        // opens there, else the one with the pointer (not always the main screen).
+        let anchor: CGRect?
+        switch settings?.popupPosition ?? .cursor {
+        case .menuIcon: anchor = statusButton?.window?.frame
+        case .lastPosition: anchor = lastOrigin.map { CGRect(origin: $0, size: size) }
+        case .cursor, .screenCenter: anchor = nil
+        }
+        let screen = (anchor.flatMap { NSScreen.mostOf($0) } ?? NSScreen.underPointer)?.visibleFrame
+            ?? NSScreen.fallbackFrame
         let raw: NSPoint
         switch settings?.popupPosition ?? .cursor {
         case .cursor:

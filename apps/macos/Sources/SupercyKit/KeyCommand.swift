@@ -96,25 +96,22 @@ extension HistoryViewModel {
     /// Runs `command`; returns whether it was handled.
     @discardableResult
     public func perform(_ command: KeyCommand, nowMs: UInt64) -> Bool {
+        if let handled = performShared(command) { return handled }
         if source != .history { return performInSnippets(command) }
         switch command {
-        case .moveUp: moveSelection(by: -1)
-        case .moveDown: moveSelection(by: 1)
-        case .close: onClose?()
         case .togglePin: togglePinSelected(nowMs: nowMs)
         case .movePinUp: moveSelectedPin(by: -1, nowMs: nowMs)
         case .movePinDown: moveSelectedPin(by: 1, nowMs: nowMs)
         case .delete: deleteSelected()
         case .clearHistory: clear(keepPinned: true)
         case .clearAll: clear(keepPinned: false)
-        case .openSettings: onOpenSettings?()
         case let .choose(plainText, copyOnly): chooseSelected(plainText: plainText, copyOnly: copyOnly)
         case let .selectNumber(number):
             guard let item = select(number: number) else { return false }
             choose(item)
         case let .pinKey(key):
-            guard let item = select(pinKey: key) else { return false }
-            choose(item)
+            guard let id = select(pinKey: key) else { return false }
+            choose(id: id)
         case .pinToScreen:
             return pinSelectedToScreen()
         case .copyText:
@@ -127,12 +124,24 @@ extension HistoryViewModel {
         case .extendDown: extendSelection(by: 1)
         case let .merge(copyOnly):
             return mergeSelected(copyOnly: copyOnly)
-        case .previousSource: cycleSource(by: -1)
-        case .nextSource: cycleSource(by: 1)
         case .addToSnippets:
             return addSelectedToSnippets()
-        case .newSnippet:
+        default:
             return false
+        }
+        return true
+    }
+
+    /// Commands that work the same on the history and on a snippet group; `nil` for the rest.
+    private func performShared(_ command: KeyCommand) -> Bool? {
+        switch command {
+        case .moveUp: moveSelection(by: -1)
+        case .moveDown: moveSelection(by: 1)
+        case .close: onClose?()
+        case .openSettings: onOpenSettings?()
+        case .previousSource: cycleSource(by: -1)
+        case .nextSource: cycleSource(by: 1)
+        default: return nil
         }
         return true
     }

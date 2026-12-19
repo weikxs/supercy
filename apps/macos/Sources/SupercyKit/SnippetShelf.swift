@@ -83,7 +83,7 @@ public final class SnippetShelf {
     /// The row title of a snippet: its title, or the first line of its text.
     public static func title(of snippet: Snippet) -> String {
         if !snippet.title.isEmpty { return snippet.title }
-        let line = snippet.text.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
+        let line = snippet.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         return line.trimmingCharacters(in: .whitespaces)
     }
 }

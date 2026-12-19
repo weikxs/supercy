@@ -106,7 +106,8 @@ final class CaptureCoordinator {
         }
         let action = selection.action
         let scale = shot.scale
-        if action != .save { restoreFocus() }
+        // Saving and editing open Supercy's own windows; the rest goes back to the app in front.
+        if action == .save || action == .edit { previousApp = nil } else { restoreFocus() }
         guard let window = selection.window else {
             output.deliver(crop, action: action, frame: frame, scale: scale)
             return
@@ -132,10 +133,7 @@ final class CaptureCoordinator {
     }
 
     private func showFailure() {
-        let alert = NSAlert()
-        alert.messageText = L10n.text(.captureFailed)
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        Alerts.inform(.captureFailed)
     }
 
     /// FR-15.1: why the permission is needed, then System Settings if the user agrees.

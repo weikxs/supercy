@@ -17,14 +17,7 @@ final class SystemPasteboard: PasteboardReading, PasteboardWriting {
 
     func write(items: [[PasteboardEntry]]) {
         pasteboard.clearContents()
-        let pasteboardItems = items.map { entries -> NSPasteboardItem in
-            let item = NSPasteboardItem()
-            for entry in entries {
-                if let data = entry.data { item.setData(data, forType: NSPasteboard.PasteboardType(entry.type)) }
-            }
-            return item
-        }
-        pasteboard.writeObjects(pasteboardItems)
+        pasteboard.writeObjects(items.map(NSPasteboardItem.init(entries:)))
     }
 }
 

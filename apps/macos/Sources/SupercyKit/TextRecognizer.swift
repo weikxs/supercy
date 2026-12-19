@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import ImageIO
 import Vision
 
 /// Reads the text in an image on this Mac with Apple's Vision framework, for Copy Text
@@ -28,9 +27,7 @@ public enum TextRecognizer {
 
     /// The text in an encoded image (PNG, JPEG, TIFF…); `nil` when it cannot be decoded or read.
     public static func text(inImageData data: Data) -> String? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        return text(in: image)
+        CaptureImage.decode(data).flatMap(text(in:))
     }
 
     /// Recognized lines as one text: trimmed, empty lines left out.

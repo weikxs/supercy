@@ -16,7 +16,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     private let base: CGImage
     private let preview: AnnotationPreview
     private let font: AnnotationFont?
-    private let constants: AnnotationStyleConstants
     weak var delegate: AnnotationCanvasDelegate?
 
     var tool: AnnotationTool = .rect {
@@ -57,7 +56,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         self.base = base
         self.font = font
         let constants = annotationStyleConstants()
-        self.constants = constants
         preview = AnnotationPreview(constants: constants, scale: document.imageScale(), font: font)
         super.init(frame: .zero)
     }

@@ -4,8 +4,8 @@ import Foundation
 public enum L10nKey: String, CaseIterable {
     case appName, searchPlaceholder, emptyHistory, noMatches, openHistory, pauseRecording
     case pauseFifteenMinutes, pauseOneHour, pauseUntilResumed, resumeRecording, ignoreNextCopy
-    case settings, quit, clearHistory, clearAll, pin, unpin, delete, paste, pastePlain, copyOnly
-    case copiedFrom, copies, firstCopied, lastUsed, size, sensitiveUntil, truncated, pinKey
+    case settings, quit, clearHistory, delete, copyOnly
+    case copiedFrom, copies, firstCopied, lastUsed, size, sensitiveUntil, truncated
     case tabGeneral, tabStorage, tabIgnore, tabAppearance, tabPermissions, tabAbout
     case launchAtLogin, historyShortcut, recordShortcut, pressShortcut, pasteAutomatically
     case pastePlainByDefault, popupPosition, popupCursor, popupMenuIcon, popupCenter, popupLast
@@ -25,7 +25,7 @@ public enum L10nKey: String, CaseIterable {
     case pinToScreen, cancel, closePin, closeAllPins, pinsClickThrough, actualSize, opacity
     case screenRecording, screenRecordingExplanation, needsScreenRecordingTitle, captureFailed, saveFailed
     case captureHint, colorHint, copyText, noTextFound
-    case annotate, editorTitle, undo, redo, done, discardChangesTitle, discard, keepEditing, exportFailed
+    case annotate, editorTitle, undo, redo, discardChangesTitle, discard, keepEditing, exportFailed
     case editorOpenFailed
     case toolSelect, toolRectangle, toolEllipse, toolLine, toolArrow, toolPen, toolHighlighter, toolText
     case toolStep, toolMosaic, toolBlur, toolEraser, toolCrop, color, lineWidth, textSize
@@ -33,8 +33,8 @@ public enum L10nKey: String, CaseIterable {
     case checkForUpdates, upToDate, updateAvailable, updateAvailableDetail, openReleasePage, noReleaseYet
     case updateCheckFailed, rotateRight, rotateLeft
     case historySource, newGroup, renameGroup, deleteGroup, groupName, deleteGroupConfirm, snippetTitle
-    case addedToGroup, snippetEditHints, noSnippets, snippetKeyHints, addToGroup
-    case captureDefault, restorePins, restorePinsNote, titleLength
+    case addedToGroup, snippetEditHints, noSnippets, snippetKeyHints, snippetNeedsGroup
+    case captureDefault, restorePins, restorePinsNote, titleLength, shortcutUnavailable
 }
 
 /// The interface language actually used.
@@ -76,12 +76,12 @@ public enum L10n {
         .pauseFifteenMinutes: "For 15 Minutes", .pauseOneHour: "For 1 Hour",
         .pauseUntilResumed: "Until Resumed", .resumeRecording: "Resume Recording",
         .ignoreNextCopy: "Ignore Next Copy", .settings: "Settings…", .quit: "Quit Supercy",
-        .clearHistory: "Clear History (Keep Pins)", .clearAll: "Clear Everything", .pin: "Pin",
-        .unpin: "Unpin", .delete: "Delete", .paste: "Paste", .pastePlain: "Paste Without Formatting",
+        .clearHistory: "Clear History (Keep Pins)",
+        .delete: "Delete",
         .copyOnly: "Copy Only", .copiedFrom: "Copied from", .copies: "Copies",
         .firstCopied: "First copied", .lastUsed: "Last used", .size: "Size",
         .sensitiveUntil: "Sensitive, deleted at", .truncated: "Cut to the size limit",
-        .pinKey: "Pin key", .tabGeneral: "General", .tabStorage: "Storage", .tabIgnore: "Ignore",
+        .tabGeneral: "General", .tabStorage: "Storage", .tabIgnore: "Ignore",
         .tabAppearance: "Appearance", .tabPermissions: "Permissions", .tabAbout: "About",
         .launchAtLogin: "Open at login", .historyShortcut: "Open history",
         .recordShortcut: "Change", .pressShortcut: "Press the new shortcut…",
@@ -130,7 +130,7 @@ public enum L10n {
         .captureHint: "Drag to select · click a window · Space whole screen · arrows move · Esc cancel",
         .colorHint: "C copy colour · ⇧C copy RGB",
         .copyText: "Copy Text", .noTextFound: "No text was found in the image.",
-        .annotate: "Annotate…", .editorTitle: "Supercy Annotation", .undo: "Undo", .redo: "Redo", .done: "Done",
+        .annotate: "Annotate…", .editorTitle: "Supercy Annotation", .undo: "Undo", .redo: "Redo",
         .discardChangesTitle: "Close without copying or saving the changes?", .discard: "Discard Changes",
         .keepEditing: "Keep Editing", .exportFailed: "The image could not be exported.",
         .editorOpenFailed: "The image could not be opened for annotation.",
@@ -149,7 +149,7 @@ public enum L10n {
         .rotateRight: "Rotate Right", .rotateLeft: "Rotate Left",
         .historySource: "History", .newGroup: "New Group…", .renameGroup: "Rename Group…",
         .deleteGroup: "Delete Group…", .groupName: "Group name", .deleteGroupConfirm: "Delete “%@” and its snippets?",
-        .snippetTitle: "Title (optional)", .addedToGroup: "Added to “%@”", .addToGroup: "Add to Snippets",
+        .snippetTitle: "Title (optional)", .addedToGroup: "Added to “%@”", .shortcutUnavailable: "This shortcut is used by another app; choose another in Settings", .snippetNeedsGroup: "Choose a snippet group first",
         .snippetEditHints: "⌘⏎ save · Esc back to the list",
         .captureDefault: "Return after choosing a screenshot area", .restorePins: "Keep pins after Supercy restarts",
         .restorePinsNote: "Pins are then stored on this Mac, encrypted, until you close them. Turning this off forgets them.",
@@ -163,11 +163,11 @@ public enum L10n {
         .noMatches: "没有匹配项", .openHistory: "打开历史", .pauseRecording: "暂停记录",
         .pauseFifteenMinutes: "15 分钟", .pauseOneHour: "1 小时", .pauseUntilResumed: "直到恢复",
         .resumeRecording: "恢复记录", .ignoreNextCopy: "忽略下一次复制", .settings: "设置…",
-        .quit: "退出 Supercy", .clearHistory: "清空历史（保留置顶）", .clearAll: "全部清空",
-        .pin: "置顶", .unpin: "取消置顶", .delete: "删除", .paste: "粘贴",
-        .pastePlain: "粘贴为纯文本", .copyOnly: "仅复制", .copiedFrom: "来源",
+        .quit: "退出 Supercy", .clearHistory: "清空历史（保留置顶）",
+        .delete: "删除",
+        .copyOnly: "仅复制", .copiedFrom: "来源",
         .copies: "复制次数", .firstCopied: "首次复制", .lastUsed: "最近使用", .size: "大小",
-        .sensitiveUntil: "敏感内容，删除于", .truncated: "已按上限截断", .pinKey: "置顶按键",
+        .sensitiveUntil: "敏感内容，删除于", .truncated: "已按上限截断",
         .tabGeneral: "通用", .tabStorage: "存储", .tabIgnore: "忽略", .tabAppearance: "外观",
         .tabPermissions: "权限", .tabAbout: "关于", .launchAtLogin: "登录时打开",
         .historyShortcut: "打开历史", .recordShortcut: "修改", .pressShortcut: "请按下新的快捷键…",
@@ -214,7 +214,7 @@ public enum L10n {
         .captureHint: "拖动选择 · 单击选窗口 · 空格全屏 · 方向键移动 · Esc 取消",
         .colorHint: "C 复制颜色 · ⇧C 复制 RGB",
         .copyText: "复制文字", .noTextFound: "图片中没有识别到文字。",
-        .annotate: "标注…", .editorTitle: "Supercy 标注", .undo: "撤销", .redo: "重做", .done: "完成",
+        .annotate: "标注…", .editorTitle: "Supercy 标注", .undo: "撤销", .redo: "重做",
         .discardChangesTitle: "不复制也不保存，直接关闭吗？", .discard: "放弃修改",
         .keepEditing: "继续编辑", .exportFailed: "无法导出图片。",
         .editorOpenFailed: "无法打开这张图片进行标注。",
@@ -233,7 +233,7 @@ public enum L10n {
         .rotateRight: "向右旋转", .rotateLeft: "向左旋转",
         .historySource: "历史", .newGroup: "新建分组…", .renameGroup: "重命名分组…",
         .deleteGroup: "删除分组…", .groupName: "分组名称", .deleteGroupConfirm: "删除“%@”及其中的片段吗？",
-        .snippetTitle: "标题（可选）", .addedToGroup: "已加入“%@”", .addToGroup: "加入片段",
+        .snippetTitle: "标题（可选）", .addedToGroup: "已加入“%@”", .shortcutUnavailable: "该快捷键已被其他应用占用，请在设置中换一个", .snippetNeedsGroup: "请先选择一个片段分组",
         .snippetEditHints: "⌘⏎ 保存 · Esc 返回列表",
         .captureDefault: "选好截图区域后按回车", .restorePins: "Supercy 重启后保留贴图",
         .restorePinsNote: "开启后，贴图会加密保存在这台 Mac 上，直到你关闭它们。关闭这个选项会清除已保存的贴图。",

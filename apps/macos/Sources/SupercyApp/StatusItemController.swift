@@ -8,6 +8,8 @@ final class StatusItemController: NSObject {
     private var item: NSStatusItem?
     private var showRecent = false
     private var style: MenuIcon = .clipboard
+    /// Characters of the latest copy shown next to the menu bar icon, ellipsis included.
+    private static let menuBarTitleLength = 25
     /// Shows the trial notice at the top of the menu.
     var isTrial = false
     var onOpenSettings: (() -> Void)?
@@ -57,7 +59,8 @@ final class StatusItemController: NSObject {
         }
         button.imagePosition = .imageLeading
         if showRecent, let latest = try? controller.engine.list(kind: nil, offset: 0, limit: 1).first {
-            button.title = " " + String(PreviewFormatter.title(latest.preview, showSpecialChars: false).prefix(24))
+            let title = PreviewFormatter.title(latest.preview, showSpecialChars: false)
+            button.title = " " + RowPresentation.cut(title, to: Self.menuBarTitleLength)
         } else {
             button.title = ""
         }
@@ -80,27 +83,27 @@ final class StatusItemController: NSObject {
             menu.addItem(notice)
             menu.addItem(.separator())
         }
-        menu.addItem(menuItem(.openHistory, #selector(openHistory)))
+        menu.addItem(NSMenuItem(.openHistory, action: #selector(openHistory), target: self))
         if let capture { addCaptureItems(to: menu, capture: capture) }
         menu.addItem(.separator())
         if controller.isPaused {
-            menu.addItem(menuItem(.resumeRecording, #selector(resume)))
+            menu.addItem(NSMenuItem(.resumeRecording, action: #selector(resume), target: self))
         } else {
             let pause = NSMenuItem(title: L10n.text(.pauseRecording), action: nil, keyEquivalent: "")
             let submenu = NSMenu()
-            submenu.addItem(menuItem(.pauseFifteenMinutes, #selector(pause15)))
-            submenu.addItem(menuItem(.pauseOneHour, #selector(pause60)))
-            submenu.addItem(menuItem(.pauseUntilResumed, #selector(pauseOpen)))
+            submenu.addItem(NSMenuItem(.pauseFifteenMinutes, action: #selector(pause15), target: self))
+            submenu.addItem(NSMenuItem(.pauseOneHour, action: #selector(pause60), target: self))
+            submenu.addItem(NSMenuItem(.pauseUntilResumed, action: #selector(pauseOpen), target: self))
             pause.submenu = submenu
             menu.addItem(pause)
         }
-        menu.addItem(menuItem(.ignoreNextCopy, #selector(skipNext)))
+        menu.addItem(NSMenuItem(.ignoreNextCopy, action: #selector(skipNext), target: self))
         menu.addItem(.separator())
-        menu.addItem(menuItem(.clearHistory, #selector(clearHistory)))
-        menu.addItem(menuItem(.settings, #selector(openSettings)))
-        if onCheckForUpdates != nil { menu.addItem(menuItem(.checkForUpdates, #selector(checkForUpdates))) }
+        menu.addItem(NSMenuItem(.clearHistory, action: #selector(clearHistory), target: self))
+        menu.addItem(NSMenuItem(.settings, action: #selector(openSettings), target: self))
+        if onCheckForUpdates != nil { menu.addItem(NSMenuItem(.checkForUpdates, action: #selector(checkForUpdates), target: self)) }
         menu.addItem(.separator())
-        menu.addItem(menuItem(.quit, #selector(quit)))
+        menu.addItem(NSMenuItem(.quit, action: #selector(quit), target: self))
         item?.menu = menu
         item?.button?.performClick(nil)
         item?.menu = nil
@@ -108,7 +111,7 @@ final class StatusItemController: NSObject {
 
     private func addCaptureItems(to menu: NSMenu, capture: CaptureCoordinator) {
         menu.addItem(.separator())
-        let take = menuItem(.captureScreen, #selector(captureScreen))
+        let take = NSMenuItem(.captureScreen, action: #selector(captureScreen), target: self)
         if let shortcut = captureShortcut {
             take.keyEquivalent = shortcut.key.count == 1 ? shortcut.key : ""
             take.keyEquivalentModifierMask = NSEvent.ModifierFlags(shortcutModifiers: shortcut.modifiers)
@@ -125,21 +128,15 @@ final class StatusItemController: NSObject {
         }
         delayed.submenu = delays
         menu.addItem(delayed)
-        let repeatItem = menuItem(.repeatLastRegion, #selector(repeatLastRegion))
+        let repeatItem = NSMenuItem(.repeatLastRegion, action: #selector(repeatLastRegion), target: self)
         // Without an action the (auto-enabling) menu shows it disabled.
         if !capture.canRepeatLastRegion { repeatItem.action = nil }
         menu.addItem(repeatItem)
         guard capture.pins.count > 0 else { return }
-        let through = menuItem(.pinsClickThrough, #selector(togglePinsClickThrough))
+        let through = NSMenuItem(.pinsClickThrough, action: #selector(togglePinsClickThrough), target: self)
         through.state = capture.pins.isAnyClickThrough ? .on : .off
         menu.addItem(through)
-        menu.addItem(menuItem(.closeAllPins, #selector(closeAllPins)))
-    }
-
-    private func menuItem(_ key: L10nKey, _ action: Selector) -> NSMenuItem {
-        let menuItem = NSMenuItem(title: L10n.text(key), action: action, keyEquivalent: "")
-        menuItem.target = self
-        return menuItem
+        menu.addItem(NSMenuItem(.closeAllPins, action: #selector(closeAllPins), target: self))
     }
 
     @objc private func openHistory() { panel.show(near: button) }
@@ -148,7 +145,14 @@ final class StatusItemController: NSObject {
     @objc private func pause60() { controller.pause(minutes: 60); refresh() }
     @objc private func pauseOpen() { controller.pause(minutes: nil); refresh() }
     @objc private func skipNext() { controller.skipNextCopy() }
-    @objc private func clearHistory() { _ = try? controller.engine.clear(keepPinned: true); refresh() }
+    @objc private func clearHistory() {
+        do {
+            _ = try controller.engine.clear(keepPinned: true)
+        } catch {
+            Alerts.inform(.clearHistory, detail: SettingsModel.message(error))
+        }
+        refresh()
+    }
     @objc private func openSettings() { onOpenSettings?() }
     @objc private func checkForUpdates() { onCheckForUpdates?() }
     @objc private func captureScreen() { capture?.start(fromMenu: true) }

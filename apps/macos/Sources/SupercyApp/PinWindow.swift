@@ -2,10 +2,6 @@ import AppKit
 import QuartzCore
 
 /// A panel that takes the keyboard without activating Supercy.
-final class PinPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-}
-
 /// What a pin asks of its owner.
 protocol PinWindowDelegate: AnyObject {
     func pinWantsCopy(_ pin: PinWindow)
@@ -27,7 +23,7 @@ final class PinWindow: NSObject {
     private(set) var zoom: CGFloat = 1
     private(set) var opacity: CGFloat = 1
     weak var delegate: PinWindowDelegate?
-    private var panel: PinPanel?
+    private var panel: KeyablePanel?
     private static let opacities: [CGFloat] = [1, 0.8, 0.6, 0.4, 0.2]
 
     /// Shows `image` (taken at `scale` pixels per point) with its top-left corner where
@@ -38,7 +34,7 @@ final class PinWindow: NSObject {
         super.init()
         let size = PinMetrics.size(pixels: CGSize(width: image.width, height: image.height), scale: scale, zoom: 1)
         let rect = CGRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height)
-        let panel = PinPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+        let panel = KeyablePanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
                              defer: false)
         panel.level = .floating
         panel.isFloatingPanel = true
@@ -126,14 +122,14 @@ final class PinWindow: NSObject {
 
     fileprivate func menu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(item(.copy, #selector(copyImage)))
-        menu.addItem(item(.copyText, #selector(copyText)))
-        menu.addItem(item(.annotate, #selector(annotate)))
-        menu.addItem(item(.save, #selector(saveImage)))
+        menu.addItem(NSMenuItem(.copy, action: #selector(copyImage), target: self))
+        menu.addItem(NSMenuItem(.copyText, action: #selector(copyText), target: self))
+        menu.addItem(NSMenuItem(.annotate, action: #selector(annotate), target: self))
+        menu.addItem(NSMenuItem(.save, action: #selector(saveImage), target: self))
         menu.addItem(.separator())
-        menu.addItem(item(.actualSize, #selector(actualSize)))
-        menu.addItem(item(.rotateRight, #selector(rotateRight)))
-        menu.addItem(item(.rotateLeft, #selector(rotateLeft)))
+        menu.addItem(NSMenuItem(.actualSize, action: #selector(actualSize), target: self))
+        menu.addItem(NSMenuItem(.rotateRight, action: #selector(rotateRight), target: self))
+        menu.addItem(NSMenuItem(.rotateLeft, action: #selector(rotateLeft), target: self))
         let opacityItem = NSMenuItem(title: L10n.text(.opacity), action: nil, keyEquivalent: "")
         let opacityMenu = NSMenu()
         for value in Self.opacities {
@@ -145,18 +141,12 @@ final class PinWindow: NSObject {
         }
         opacityItem.submenu = opacityMenu
         menu.addItem(opacityItem)
-        let through = item(.pinsClickThrough, #selector(clickThrough))
+        let through = NSMenuItem(.pinsClickThrough, action: #selector(clickThrough), target: self)
         menu.addItem(through)
         menu.addItem(.separator())
-        menu.addItem(item(.closePin, #selector(closeClicked)))
-        menu.addItem(item(.closeAllPins, #selector(closeAll)))
+        menu.addItem(NSMenuItem(.closePin, action: #selector(closeClicked), target: self))
+        menu.addItem(NSMenuItem(.closeAllPins, action: #selector(closeAll), target: self))
         return menu
-    }
-
-    private func item(_ key: L10nKey, _ action: Selector) -> NSMenuItem {
-        let item = NSMenuItem(title: L10n.text(key), action: action, keyEquivalent: "")
-        item.target = self
-        return item
     }
 
     @objc fileprivate func copyImage() { delegate?.pinWantsCopy(self) }
