@@ -77,7 +77,7 @@ impl Keystore for CredentialKeystore {
         // SAFETY: every pointer in `credential` points into buffers alive for the call.
         let written = unsafe { CredWriteW(&raw const credential, 0) } != 0;
         // The secret's copy is wiped before it is dropped.
-        blob.iter_mut().for_each(|byte| *byte = 0);
+        blob.fill(0);
         if written {
             Ok(())
         } else {

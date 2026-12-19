@@ -65,6 +65,7 @@ struct App {
 }
 
 /// Starts the tray app and runs until Quit.
+#[must_use]
 pub fn run() -> ExitCode {
     // SAFETY: called once, before any window exists.
     unsafe { SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2 as *mut core::ffi::c_void) };
@@ -282,7 +283,7 @@ fn handle(
             press_paste();
         }
         WM_COMMAND if app.popup.is(window) => {
-            app.control(wparam & 0xFFFF, (wparam >> 16) as u32 & 0xFFFF)
+            app.control(wparam & 0xFFFF, (wparam >> 16) as u32 & 0xFFFF);
         }
         WM_ACTIVATE if app.popup.is(window) && wparam & 0xFFFF == WA_INACTIVE => app.hide_history(),
         WM_CLOSE if app.popup.is(window) => app.hide_history(),
