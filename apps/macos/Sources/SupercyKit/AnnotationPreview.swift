@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import CoreText
 import Foundation
 
@@ -25,7 +25,7 @@ public struct AnnotationPreview {
         context.setLineCap(.round)
         context.setLineJoin(.round)
         context.setLineWidth(width)
-        let color = Self.cgColor(style.color, alpha: alpha)
+        let color = style.color.cgColor(alpha: alpha)
         context.setStrokeColor(color)
         context.setFillColor(color)
         switch kind {
@@ -45,8 +45,9 @@ public struct AnnotationPreview {
             stroke(points, width: width, in: context)
         case let .highlighter(points):
             context.setBlendMode(.multiply)
-            context.setStrokeColor(Self.cgColor(style.color, alpha: alpha * CGFloat(constants.highlighterAlpha)))
-            context.setFillColor(Self.cgColor(style.color, alpha: alpha * CGFloat(constants.highlighterAlpha)))
+            let highlight = style.color.cgColor(alpha: alpha * CGFloat(constants.highlighterAlpha))
+            context.setStrokeColor(highlight)
+            context.setFillColor(highlight)
             stroke(points, width: width * CGFloat(constants.highlighterWidthFactor), in: context)
         case let .text(origin, text, fontSize):
             drawText(text, at: origin, size: CGFloat(fontSize) * scale, color: color, in: context)
@@ -121,7 +122,7 @@ public struct AnnotationPreview {
         // One layer, so the shaft and head overlap without doubling a translucent colour.
         context.setAlpha(alpha)
         context.beginTransparencyLayer(auxiliaryInfo: nil)
-        let solid = Self.cgColor(style.color, alpha: 1)
+        let solid = style.color.cgColor(alpha: 1)
         context.setStrokeColor(solid)
         context.setFillColor(solid)
         context.move(to: point(from))
@@ -142,7 +143,7 @@ public struct AnnotationPreview {
         let middle = point(center)
         context.fillEllipse(in: CGRect(x: middle.x - radius, y: middle.y - radius, width: radius * 2, height: radius * 2))
         guard let digits = line(String(number), size: radius * CGFloat(constants.stepFontSizePerRadius),
-                                color: Self.cgColor(AnnotationColor(r: 255, g: 255, b: 255, a: 255), alpha: alpha))
+                                color: AnnotationColor(r: 255, g: 255, b: 255, a: 255).cgColor(alpha: alpha))
         else { return }
         let bounds = CTLineGetImageBounds(digits, context)
         // y is down in the context: draw the glyphs upright, centred on the circle.
@@ -182,13 +183,20 @@ public struct AnnotationPreview {
 
     // MARK: Conversions
 
-    static func cgColor(_ color: AnnotationColor, alpha: CGFloat) -> CGColor {
-        CGColor(srgbRed: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255, blue: CGFloat(color.b) / 255,
-                alpha: alpha)
-    }
-
     private static func point(_ p: AnnotationPoint) -> CGPoint { CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)) }
     private func point(_ p: AnnotationPoint) -> CGPoint { Self.point(p) }
+}
+
+extension AnnotationColor {
+    /// The colour with `alpha` (its own alpha channel is left out), for Core Graphics.
+    public func cgColor(alpha: CGFloat) -> CGColor {
+        CGColor(srgbRed: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: alpha)
+    }
+
+    /// The colour, opaque, for AppKit.
+    public var nsColor: NSColor {
+        NSColor(srgbRed: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: 1)
+    }
 }
 
 /// Conversions between the core's rectangles and Core Graphics'.

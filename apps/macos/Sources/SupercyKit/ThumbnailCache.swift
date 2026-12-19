@@ -6,18 +6,18 @@ import ImageIO
 /// kept in a small least-recently-used cache. The cache belongs to the open panel and goes
 /// away with it, so nothing stays in memory while the panel is closed.
 public final class ThumbnailCache {
-    public let maxEntries: Int
-    public let maxBytes: Int
+    let maxEntries: Int
+    let maxBytes: Int
     private var entries: [String: CGImage] = [:]
     private var order: [String] = []
-    public private(set) var bytes = 0
+    private(set) var bytes = 0
 
     public init(maxEntries: Int = 48, maxBytes: Int = 4 * 1024 * 1024) {
         self.maxEntries = maxEntries
         self.maxBytes = maxBytes
     }
 
-    public var count: Int { entries.count }
+    var count: Int { entries.count }
 
     /// The thumbnail for `key` at most `maxPixels` high or wide; `load` supplies the encoded
     /// image only when it is not cached.

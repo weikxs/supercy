@@ -75,12 +75,12 @@ public enum AnnotationGesture {
 
     /// Mosaic block size (points) for a strength (the line width setting).
     public static func mosaicBlock(_ strength: Float) -> UInt32 {
-        UInt32(min(max((strength * 3).rounded(), 4), 64))
+        UInt32((strength * 3).rounded().clamped(to: 4...64))
     }
 
     /// Blur radius (points) for a strength.
     public static func blurRadius(_ strength: Float) -> Float {
-        min(max(strength * 2.5, 2), 50)
+        (strength * 2.5).clamped(to: 2...50)
     }
 
     /// The crop box a drag makes, kept inside the image; `nil` when it is too small.

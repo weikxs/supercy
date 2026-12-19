@@ -66,8 +66,9 @@ final class HistoryCell: NSTableCellView {
         iconHeight.constant = 16
         iconWidth.constant = 16
         title.attributedStringValue = NSAttributedString(
-            string: SnippetShelf.title(of: snippet), attributes: [.font: NSFont.systemFont(ofSize: fontSize)])
-        hint.stringValue = index < 9 ? "⌘\(index + 1)" : ""
+            string: SnippetShelf.title(of: snippet),
+            attributes: [.font: RowPresentation.fonts(ofSize: fontSize).regular])
+        hint.stringValue = RowPresentation.numberHint(index: index)
         setAccessibilityLabel(title.stringValue)
     }
 }

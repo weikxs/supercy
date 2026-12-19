@@ -236,16 +236,16 @@ private final class PinView: NSView, NSDraggingSource, NSPasteboardItemDataProvi
     override func menu(for event: NSEvent) -> NSMenu? { pin?.menu() }
 
     override func keyDown(with event: NSEvent) {
-        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let flags = event.modifierFlags.intersection(.shortcutRelevant)
         switch (event.keyCode, flags) {
-        case (53, _), (13, .command): pin?.closeClicked() // Esc, ⌘W
-        case (8, .command): pin?.copyImage() // ⌘C
-        case (8, [.command, .shift]): pin?.copyText() // ⌘⇧C
-        case (14, .command): pin?.annotate() // ⌘E
-        case (1, .command): pin?.saveImage() // ⌘S
-        case (29, .command): pin?.actualSize() // ⌘0
-        case (15, .command): pin?.rotateRight() // ⌘R
-        case (15, [.command, .shift]): pin?.rotateLeft() // ⇧⌘R
+        case (KeyCode.escape, _), (KeyCode.w, .command): pin?.closeClicked()
+        case (KeyCode.c, .command): pin?.copyImage()
+        case (KeyCode.c, [.command, .shift]): pin?.copyText()
+        case (KeyCode.e, .command): pin?.annotate()
+        case (KeyCode.s, .command): pin?.saveImage()
+        case (KeyCode.digit0, .command): pin?.actualSize()
+        case (KeyCode.r, .command): pin?.rotateRight()
+        case (KeyCode.r, [.command, .shift]): pin?.rotateLeft()
         default: super.keyDown(with: event)
         }
     }

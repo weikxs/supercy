@@ -24,7 +24,7 @@ public final class HistoryViewModel: ObservableObject {
     /// `pageSize` matches. Keeps the work (and memory) of opening the panel small.
     public static let pageSize: UInt32 = 200
     /// Whether the plain list has more rows than fetched so far.
-    public private(set) var hasMore = false
+    private(set) var hasMore = false
 
     /// Called when the panel should close (after choosing an item).
     public var onClose: (() -> Void)?
@@ -48,7 +48,7 @@ public final class HistoryViewModel: ObservableObject {
     public var onAnnotateImage: ((Data) -> Void)?
     /// Called with a text item and its text to edit it before pasting (⌘E, FR-9.6); `nil`
     /// where editing is not available.
-    public var onEditText: ((ItemSummary, String) -> Void)?
+    public var onEditText: ((String) -> Void)?
     /// Called with a text to add to a snippet group; the view asks which one (⌘D).
     public var onAddToSnippets: ((String) -> Void)?
     /// Called to edit a snippet in the panel, or with `nil` to write a new one (⌘E, ⌘N).
@@ -65,13 +65,19 @@ public final class HistoryViewModel: ObservableObject {
         items.indices.contains(selectedIndex) ? items[selectedIndex] : nil
     }
 
+    /// The query as searched: without spaces around it.
+    var trimmedQuery: String { query.trimmingCharacters(in: .whitespaces) }
+
+    /// Whether the plain list shows (no search): only it loads more pages and rearranges pins.
+    var isPlainList: Bool { trimmedQuery.isEmpty }
+
     /// Reloads the list for the current query, keeping the selection in range.
     public func refresh() {
         cachedPayload = nil
         let engine = controller.engine
         let mode = settings?.searchMode ?? .fuzzy
         queryProblem = queryError(query: query, mode: mode)
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        let trimmed = trimmedQuery
         if case let .group(group) = source {
             hasMore = false
             items = []
@@ -95,7 +101,7 @@ public final class HistoryViewModel: ObservableObject {
 
     /// Fetches the next page of the plain list (called when scrolling near the end).
     public func loadMore() {
-        guard source == .history, hasMore, query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard source == .history, hasMore, isPlainList else { return }
         let page = (try? controller.engine.list(kind: nil, offset: UInt32(items.count), limit: Self.pageSize)) ?? []
         hasMore = page.count == Int(Self.pageSize)
         if !page.isEmpty { items += page }

@@ -31,7 +31,12 @@ public enum RowPresentation {
     /// The shortcut hint: ⌃ + letter for pinned items, ⌘1–⌘9 for the first nine rows.
     public static func hint(for item: ItemSummary, index: Int) -> String {
         if let key = item.pinKey { return "⌃" + key.uppercased() }
-        return index < 9 ? "⌘\(index + 1)" : ""
+        return numberHint(index: index)
+    }
+
+    /// ⌘1–⌘9 for the first nine rows (0-based `index`), nothing for the rest.
+    public static func numberHint(index: Int) -> String {
+        (0..<9).contains(index) ? "⌘\(index + 1)" : ""
     }
 
     /// The row title with matches in bold.
@@ -39,7 +44,7 @@ public enum RowPresentation {
                              maxLength: Int = defaultTitleLength) -> NSAttributedString {
         if item.kind == .image {
             let size = item.imageWidth.map { "\($0)×\(item.imageHeight ?? 0)" } ?? ""
-            return NSAttributedString(string: "\(kindName(.image)) \(size)", attributes: [.font: NSFont.systemFont(ofSize: fontSize)])
+            return NSAttributedString(string: "\(kindName(.image)) \(size)", attributes: [.font: fonts(ofSize: fontSize).regular])
         }
         let title = cut(PreviewFormatter.title(item.preview, showSpecialChars: showSpecialChars), to: maxLength)
         return highlighted(title, matches: item.matches, fontSize: fontSize)
@@ -56,14 +61,30 @@ public enum RowPresentation {
 
     /// `text` with the UTF-16 `matches` in bold.
     public static func highlighted(_ text: String, matches: [TextRange], fontSize: CGFloat) -> NSAttributedString {
-        let result = NSMutableAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: fontSize)])
+        let faces = fonts(ofSize: fontSize)
+        let result = NSMutableAttributedString(string: text, attributes: [.font: faces.regular])
         for range in matches {
             let nsRange = NSRange(location: Int(range.location), length: Int(range.length))
             guard NSMaxRange(nsRange) <= result.length else { continue }
-            result.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: fontSize), range: nsRange)
+            result.addAttribute(.font, value: faces.bold, range: nsRange)
         }
         return result
     }
+
+    /// Row fonts by size, made once: rows are laid out often, in one or two sizes.
+    private static var fontsBySize: [CGFloat: (regular: NSFont, bold: NSFont)] = [:]
+    private static let fontsLock = NSLock()
+
+    /// The regular and bold system fonts of `size`.
+    static func fonts(ofSize size: CGFloat) -> (regular: NSFont, bold: NSFont) {
+        fontsLock.lock()
+        defer { fontsLock.unlock() }
+        if let fonts = fontsBySize[size] { return fonts }
+        let fonts = (regular: NSFont.systemFont(ofSize: size), bold: NSFont.boldSystemFont(ofSize: size))
+        fontsBySize[size] = fonts
+        return fonts
+    }
+
 
     /// The details under the preview: source, copies, times, size, sensitivity, truncation.
     public static func details(for item: ItemSummary) -> String {

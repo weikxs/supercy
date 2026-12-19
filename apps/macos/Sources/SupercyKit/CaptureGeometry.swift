@@ -23,8 +23,8 @@ public enum CaptureGeometry {
 
     /// `rect` moved by (`dx`, `dy`) but kept inside `bounds`, size unchanged.
     public static func moved(_ rect: CGRect, dx: CGFloat, dy: CGFloat, in bounds: CGRect) -> CGRect {
-        let x = clamp(rect.minX + dx, bounds.minX, max(bounds.minX, bounds.maxX - rect.width))
-        let y = clamp(rect.minY + dy, bounds.minY, max(bounds.minY, bounds.maxY - rect.height))
+        let x = (rect.minX + dx).clamped(between: bounds.minX, and: max(bounds.minX, bounds.maxX - rect.width))
+        let y = (rect.minY + dy).clamped(between: bounds.minY, and: max(bounds.minY, bounds.maxY - rect.height))
         return CGRect(x: x, y: y, width: rect.width, height: rect.height)
     }
 
@@ -81,8 +81,8 @@ public enum CaptureGeometry {
         case .down: (dx, dy) = (0, step)
         }
         guard resize else { return moved(rect, dx: dx, dy: dy, in: bounds) }
-        let width = clamp(rect.width + dx, 1, bounds.maxX - rect.minX)
-        let height = clamp(rect.height + dy, 1, bounds.maxY - rect.minY)
+        let width = (rect.width + dx).clamped(between: 1, and: bounds.maxX - rect.minX)
+        let height = (rect.height + dy).clamped(between: 1, and: bounds.maxY - rect.minY)
         return CGRect(x: rect.minX, y: rect.minY, width: width, height: height)
     }
 
@@ -102,7 +102,7 @@ public enum CaptureGeometry {
     }
 
     /// An AppKit global point in display space of the screen whose frame is `screenFrame`.
-    public static func displayPoint(_ point: CGPoint, screenFrame: CGRect) -> CGPoint {
+    static func displayPoint(_ point: CGPoint, screenFrame: CGRect) -> CGPoint {
         CGPoint(x: point.x - screenFrame.minX, y: screenFrame.maxY - point.y)
     }
 
@@ -118,14 +118,10 @@ public enum CaptureGeometry {
     }
 
     private static func atLeastOnePoint(_ rect: CGRect, in bounds: CGRect) -> CGRect {
-        let x = clamp(rect.minX.rounded(), bounds.minX, bounds.maxX - 1)
-        let y = clamp(rect.minY.rounded(), bounds.minY, bounds.maxY - 1)
-        let width = clamp(rect.width.rounded(), 1, bounds.maxX - x)
-        let height = clamp(rect.height.rounded(), 1, bounds.maxY - y)
+        let x = rect.minX.rounded().clamped(between: bounds.minX, and: bounds.maxX - 1)
+        let y = rect.minY.rounded().clamped(between: bounds.minY, and: bounds.maxY - 1)
+        let width = rect.width.rounded().clamped(between: 1, and: bounds.maxX - x)
+        let height = rect.height.rounded().clamped(between: 1, and: bounds.maxY - y)
         return CGRect(x: x, y: y, width: width, height: height)
-    }
-
-    static func clamp(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
-        min(max(value, low), high)
     }
 }

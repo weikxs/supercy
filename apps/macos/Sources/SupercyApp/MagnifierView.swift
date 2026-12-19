@@ -97,8 +97,7 @@ final class MagnifierView: NSView {
         let swatch = NSRect(x: padding, y: Self.infoHeight - 30, width: 10, height: 10)
         ("\(pixel.x), \(pixel.y)" as NSString).draw(at: NSPoint(x: padding, y: Self.infoHeight - 17), withAttributes: attributes)
         if let color {
-            NSColor(srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255,
-                    blue: CGFloat(color.blue) / 255, alpha: 1).setFill()
+            color.nsColor.setFill()
             swatch.fill()
             (color.hex as NSString).draw(at: NSPoint(x: swatch.maxX + 4, y: swatch.minY - 2), withAttributes: attributes)
         }

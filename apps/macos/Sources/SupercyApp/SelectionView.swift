@@ -193,29 +193,25 @@ final class SelectionView: NSView {
         if !handleKey(event) { super.keyDown(with: event) }
     }
 
-    private enum Key {
-        static let returnKey: UInt16 = 36, enter: UInt16 = 76, escape: UInt16 = 53, space: UInt16 = 49
-        static let a: UInt16 = 0, c: UInt16 = 8, s: UInt16 = 1, t: UInt16 = 17, e: UInt16 = 14
-        static let left: UInt16 = 123, right: UInt16 = 124, down: UInt16 = 125, up: UInt16 = 126
-    }
-
     /// The overlay's keys; returns whether the key was used.
     private func handleKey(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let flags = event.modifierFlags.intersection(.shortcutRelevant)
+
         switch (event.keyCode, flags) {
-        case (Key.escape, _): delegate?.selectionViewDidCancel(self)
-        case (Key.returnKey, []), (Key.enter, []): if state.hasSelection { choose(returnAction) }
-        case (Key.c, .command): if state.hasSelection { choose(.copy) }
-        case (Key.c, [.command, .shift]): if state.hasSelection { choose(.copyText) }
-        case (Key.s, .command): if state.hasSelection { choose(.save) }
-        case (Key.e, .command): if state.hasSelection { choose(.edit) }
-        case (Key.t, .option): if state.hasSelection { choose(.pin) }
-        case (Key.space, []), (Key.a, .command):
+        case (KeyCode.escape, _): delegate?.selectionViewDidCancel(self)
+        case (KeyCode.returnKey, []), (KeyCode.enter, []): if state.hasSelection { choose(returnAction) }
+        case (KeyCode.c, .command): if state.hasSelection { choose(.copy) }
+        case (KeyCode.c, [.command, .shift]): if state.hasSelection { choose(.copyText) }
+        case (KeyCode.s, .command): if state.hasSelection { choose(.save) }
+        case (KeyCode.e, .command): if state.hasSelection { choose(.edit) }
+        case (KeyCode.t, .option): if state.hasSelection { choose(.pin) }
+        case (KeyCode.space, []), (KeyCode.a, .command):
             delegate?.selectionViewDidStartSelecting(self)
             update(state.selectingAll())
-        case (Key.c, []): pickColor(rgb: false)
-        case (Key.c, .shift): pickColor(rgb: true)
-        case (Key.left, _), (Key.right, _), (Key.up, _), (Key.down, _): nudge(event.keyCode, flags: flags)
+        case (KeyCode.c, []): pickColor(rgb: false)
+        case (KeyCode.c, .shift): pickColor(rgb: true)
+        case (KeyCode.left, _), (KeyCode.right, _), (KeyCode.up, _), (KeyCode.down, _):
+            nudge(event.keyCode, flags: flags)
         default: return false
         }
         return true
@@ -224,9 +220,9 @@ final class SelectionView: NSView {
     private func nudge(_ keyCode: UInt16, flags: NSEvent.ModifierFlags) {
         let direction: NudgeDirection
         switch keyCode {
-        case Key.left: direction = .left
-        case Key.right: direction = .right
-        case Key.up: direction = .up
+        case KeyCode.left: direction = .left
+        case KeyCode.right: direction = .right
+        case KeyCode.up: direction = .up
         default: direction = .down
         }
         update(state.nudged(direction, resize: flags.contains(.shift), large: flags.contains(.option)))

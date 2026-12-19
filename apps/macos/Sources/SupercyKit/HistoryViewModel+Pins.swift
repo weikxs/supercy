@@ -13,7 +13,7 @@ extension HistoryViewModel {
     /// Rows of the pinned items when they can be rearranged: in the plain list, not in search
     /// results (pinned items are listed together, in their own order).
     public var pinnedRows: ClosedRange<Int>? {
-        guard query.trimmingCharacters(in: .whitespaces).isEmpty,
+        guard isPlainList,
               let first = items.firstIndex(where: \.pinned),
               let last = items.lastIndex(where: \.pinned) else { return nil }
         return first...last

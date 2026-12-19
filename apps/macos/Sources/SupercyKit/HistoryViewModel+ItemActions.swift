@@ -7,12 +7,7 @@ extension HistoryViewModel {
     @discardableResult
     public func pinSelectedToScreen() -> Bool {
         guard let item = selected else { return false }
-        if item.kind == .image {
-            guard let onPinImage, let bytes = imageBytes(of: item) else { return false }
-            onClose?()
-            onPinImage(bytes)
-            return true
-        }
+        if item.kind == .image { return handOffSelectedImage(to: onPinImage) }
         guard let onPinText, let text = PasteboardWriter.plainTextOf(payload(of: item)),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         onClose?()
@@ -27,16 +22,22 @@ extension HistoryViewModel {
         return nil
     }
 
+    /// Closes the panel and hands the selected image item's bytes, made ready by `prepare`, to
+    /// `action`; false when the selection is not an image or `action` is not available.
+    private func handOffSelectedImage(to action: ((Data) -> Void)?,
+                                      prepare: (Data) -> Data? = { $0 }) -> Bool {
+        guard let item = selected, item.kind == .image, let action,
+              let bytes = imageBytes(of: item).flatMap(prepare) else { return false }
+        onClose?()
+        action(bytes)
+        return true
+    }
+
     /// Hands the selected image item to text recognition and closes the panel; false when the
     /// selection is not an image or recognition is not available.
     @discardableResult
     public func copyTextOfSelected() -> Bool {
-        guard let item = selected, item.kind == .image, let onCopyText, let bytes = imageBytes(of: item) else {
-            return false
-        }
-        onClose?()
-        onCopyText(bytes)
-        return true
+        handOffSelectedImage(to: onCopyText)
     }
 
     /// Opens the selected image item in the editor and closes the panel; false when the
@@ -44,13 +45,7 @@ extension HistoryViewModel {
     @discardableResult
     public func annotateSelected() -> Bool {
         // The editor reads PNG only; JPEG and GIF copies are converted first.
-        guard let item = selected, item.kind == .image, let onAnnotateImage,
-              let bytes = imageBytes(of: item).flatMap(CaptureImage.asPNG) else {
-            return false
-        }
-        onClose?()
-        onAnnotateImage(bytes)
-        return true
+        handOffSelectedImage(to: onAnnotateImage, prepare: CaptureImage.asPNG)
     }
 
     /// Edits the selected item: an image opens in the editor, a text in the panel's text editor.
@@ -60,7 +55,7 @@ extension HistoryViewModel {
         guard let item = selected else { return false }
         if item.kind == .image { return annotateSelected() }
         guard let onEditText, let text = PasteboardWriter.plainTextOf(payload(of: item)) else { return false }
-        onEditText(item, text)
+        onEditText(text)
         return true
     }
 

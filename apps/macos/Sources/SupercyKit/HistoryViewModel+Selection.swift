@@ -42,12 +42,14 @@ extension HistoryViewModel {
         selectedIndex = max(0, min(rowCount - 1, selectedIndex + offset))
     }
 
-    /// ⌘1–⌘9: the n-th visible item (1-based).
-    public func select(number: Int) -> ItemSummary? {
+    /// ⌘1–⌘9: selects the n-th listed row (1-based), of the history or of a snippet group;
+    /// false when there is no such row.
+    @discardableResult
+    public func select(number: Int) -> Bool {
         let index = number - 1
-        guard items.indices.contains(index) else { return nil }
+        guard (0..<rowCount).contains(index) else { return false }
         selectedIndex = index
-        return items[index]
+        return true
     }
 
     /// The id of the pinned item with letter `key`, selecting its row when it is listed. Pins

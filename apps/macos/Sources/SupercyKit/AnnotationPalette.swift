@@ -19,9 +19,9 @@ public struct AnnotationPalette: Equatable {
     public var fontSizeIndex: Int
 
     public init(colorIndex: Int = 0, widthIndex: Int = 1, fontSizeIndex: Int = 1) {
-        self.colorIndex = Self.clamped(colorIndex, Self.colors.count)
-        self.widthIndex = Self.clamped(widthIndex, Self.widths.count)
-        self.fontSizeIndex = Self.clamped(fontSizeIndex, Self.fontSizes.count)
+        self.colorIndex = colorIndex.clamped(between: 0, and: Self.colors.count - 1)
+        self.widthIndex = widthIndex.clamped(between: 0, and: Self.widths.count - 1)
+        self.fontSizeIndex = fontSizeIndex.clamped(between: 0, and: Self.fontSizes.count - 1)
     }
 
     public var color: AnnotationColor { Self.colors[colorIndex] }
@@ -41,10 +41,6 @@ public struct AnnotationPalette: Equatable {
         }
         if let index = Self.widths.firstIndex(of: style.strokeWidth) { next.widthIndex = index }
         return next
-    }
-
-    private static func clamped(_ index: Int, _ count: Int) -> Int {
-        min(max(index, 0), count - 1)
     }
 
     /// The last choice, for the next editor in this session (FR-11.10). Kept in memory only:

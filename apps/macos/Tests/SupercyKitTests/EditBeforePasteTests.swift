@@ -17,7 +17,7 @@ final class EditBeforePasteTests: XCTestCase {
         let (_, model) = try model(with: ["Dear team,\nsee you at 10."])
         var edited: [String] = []
         XCTAssertFalse(model.perform(.edit, nowMs: demoNow), "nothing happens without an editor")
-        model.onEditText = { _, text in edited.append(text) }
+        model.onEditText = { text in edited.append(text) }
 
         XCTAssertTrue(model.perform(.edit, nowMs: demoNow))
         XCTAssertEqual(edited, ["Dear team,\nsee you at 10."])
