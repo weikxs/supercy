@@ -41,13 +41,42 @@ final class PinsController: PinWindowDelegate {
         onChanged?()
     }
 
-    /// The open pins as an archive (FR-13.10).
-    func archive() -> Data? {
-        let saved = pins.compactMap { pin -> PinArchive.Pin? in
-            guard let image = pin.image, let png = CaptureImage.png(image), let frame = pin.frame else { return nil }
-            return PinArchive.Pin(png: png, frame: frame, scale: pin.scale, zoom: pin.zoom, opacity: pin.opacity)
+    /// What is kept of an open pin; read on the main thread, encoded on any.
+    private struct Kept {
+        let image: CGImage
+        let frame: CGRect
+        let scale: CGFloat
+        let zoom: CGFloat
+        let opacity: CGFloat
+    }
+
+    private var kept: [Kept] {
+        pins.compactMap { pin in
+            guard let image = pin.image, let frame = pin.frame else { return nil }
+            return Kept(image: image, frame: frame, scale: pin.scale, zoom: pin.zoom, opacity: pin.opacity)
+        }
+    }
+
+    private static func encode(_ kept: [Kept]) -> Data? {
+        let saved = kept.compactMap { pin -> PinArchive.Pin? in
+            guard let png = CaptureImage.png(pin.image) else { return nil }
+            return PinArchive.Pin(png: png, frame: pin.frame, scale: pin.scale, zoom: pin.zoom, opacity: pin.opacity)
         }
         return saved.isEmpty ? nil : PinArchive.encode(saved)
+    }
+
+    /// The open pins as an archive (FR-13.10); encodes on the calling thread (when quitting).
+    func archive() -> Data? {
+        Self.encode(kept)
+    }
+
+    /// The open pins as an archive, encoded off the main thread; `completion` runs on it.
+    func archive(completion: @escaping (Data?) -> Void) {
+        let kept = kept
+        DispatchQueue.global(qos: .utility).async {
+            let data = Self.encode(kept)
+            DispatchQueue.main.async { completion(data) }
+        }
     }
 
     /// Opens the pins of an archive where they were, with their zoom and opacity.

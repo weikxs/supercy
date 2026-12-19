@@ -143,17 +143,52 @@ public final class HistoryViewModel: ObservableObject {
 
     private var cachedPayload: (id: String, representations: [PasteRepresentation])?
 
+    /// The full content of an item read once (merging, dragging), leaving the preview's cached one.
+    public func payloadOnce(of item: ItemSummary) -> [PasteRepresentation] {
+        if let cached = cachedPayload, cached.id == item.id { return cached.representations }
+        return (try? controller.engine.payload(id: item.id)) ?? []
+    }
+
     /// Thumbnails of image items, decoded at display size; dropped with the panel.
     public let thumbnails = ThumbnailCache()
+    /// Thumbnails being decoded, and those that could not be (not tried again).
+    private var thumbnailsLoading: Set<String> = []
+    private var thumbnailsMissing: Set<String> = []
 
     /// The thumbnail of an image item, at most `maxPixels` on its longer side.
     public func thumbnail(of item: ItemSummary, maxPixels: Int) -> CGImage? {
         guard item.kind == .image else { return nil }
-        return thumbnails.thumbnail(for: item.id, maxPixels: maxPixels) {
-            // The small thumbnail stored at copy time; only items from before it existed fall
-            // back to the full image.
-            if let stored = try? controller.engine.thumbnail(id: item.id) { return stored }
-            return imageBytes(of: item)
+        return thumbnails.thumbnail(for: item.id, maxPixels: maxPixels) { thumbnailData(of: item) }
+    }
+
+    /// The encoded thumbnail: the small one stored at copy time; only items from before it
+    /// existed fall back to the full image.
+    private func thumbnailData(of item: ItemSummary) -> Data? {
+        if let stored = try? controller.engine.thumbnail(id: item.id) { return stored }
+        return imageBytes(of: item)
+    }
+
+    /// The thumbnail when it is cached; otherwise `nil` now, and `ready` is called on the main
+    /// thread once it has been read and decoded on another one (rows never wait for it).
+    public func thumbnail(of item: ItemSummary, maxPixels: Int, ready: @escaping () -> Void) -> CGImage? {
+        guard item.kind == .image else { return nil }
+        if let cached = thumbnails.cached(for: item.id, maxPixels: maxPixels) { return cached }
+        let key = "\(item.id)@\(maxPixels)"
+        guard !thumbnailsLoading.contains(key), !thumbnailsMissing.contains(key) else { return nil }
+        thumbnailsLoading.insert(key)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let image = self?.thumbnailData(of: item).flatMap { ThumbnailCache.decode($0, maxPixels: maxPixels) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.thumbnailsLoading.remove(key)
+                guard let image else {
+                    self.thumbnailsMissing.insert(key)
+                    return
+                }
+                self.thumbnails.store(image, for: item.id, maxPixels: maxPixels)
+                ready()
+            }
         }
+        return nil
     }
 }

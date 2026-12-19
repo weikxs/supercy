@@ -57,6 +57,22 @@ final class ThumbnailCacheTests: XCTestCase {
         XCTAssertEqual(thumbnail.width, 60)
         XCTAssertEqual(model.thumbnails.count, 1)
     }
+
+    func testRowsGetThumbnailsDecodedOffTheMainThread() throws {
+        let rig = try Rig(self)
+        rig.controller.start()
+        rig.pasteboard.write(items: [[PasteboardEntry(type: PasteboardType.png, data: try png(width: 300, height: 200))]])
+        rig.scheduler.fireRepeating()
+        let model = HistoryViewModel(controller: rig.controller)
+        let item = try XCTUnwrap(model.items.first)
+        let decoded = expectation(description: "decoded")
+
+        XCTAssertNil(model.thumbnail(of: item, maxPixels: 40, ready: { decoded.fulfill() }), "the row does not wait")
+        XCTAssertNil(model.thumbnail(of: item, maxPixels: 40, ready: { XCTFail("asked once") }))
+        wait(for: [decoded], timeout: 5)
+
+        XCTAssertEqual(model.thumbnail(of: item, maxPixels: 40, ready: { XCTFail("cached") })?.width, 40)
+    }
 }
 
 final class StoredThumbnailTests: XCTestCase {

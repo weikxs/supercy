@@ -182,18 +182,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pinsSaveTimer?.invalidate()
         pinsSaveTimer = Timer.scheduledTimer(withTimeInterval: Self.pinsSaveDelay, repeats: false) { [weak self] _ in
             self?.pinsSaveTimer = nil
-            self?.savePins()
+            guard let self, self.keepsPins, let pins = self.capture?.pins else { return }
+            pins.archive { [weak self] data in self?.storePins(data) }
         }
         pinsSaveTimer?.tolerance = 1
     }
 
-    /// Keeps the open pins for the next start, when the setting asks for it (FR-13.10).
+    /// Whether the open pins are kept for the next start (FR-13.10).
+    private var keepsPins: Bool {
+        (try? controller?.engine.settings().restorePins) == true
+    }
+
+    /// Keeps the open pins now (when quitting).
     private func savePins() {
         pinsSaveTimer?.invalidate()
         pinsSaveTimer = nil
-        guard let controller, (try? controller.engine.settings().restorePins) == true else { return }
+        guard keepsPins else { return }
+        storePins(capture?.pins.archive())
+    }
+
+    private func storePins(_ archive: Data?) {
         do {
-            try controller.engine.savePins(pins: capture?.pins.archive())
+            try controller?.engine.savePins(pins: archive)
         } catch {
             NSLog("Supercy: the pins could not be kept: %@", SettingsModel.message(error))
         }
