@@ -82,6 +82,8 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         table.action = #selector(clicked)
         table.registerForDraggedTypes([Self.pinnedRowType])
         table.draggingDestinationFeedbackStyle = .gap
+        // Rows can be dragged into other apps (FR-9.9), as a copy of the item.
+        table.setDraggingSourceOperationMask(.copy, forLocal: false)
         table.style = .plain
         table.intercellSpacing = .zero
         let listScroll = NSScrollView()
@@ -260,18 +262,24 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         model.items.count
     }
 
-    // MARK: Rearranging pinned items by drag and drop
+    // MARK: Dragging rows out, and rearranging pinned items by drag and drop
 
+    /// A row's content for another app, plus (for a pinned row) its row number for rearranging.
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        guard model.pinnedRows?.contains(row) == true else { return nil }
+        guard model.items.indices.contains(row) else { return nil }
         let item = NSPasteboardItem()
-        item.setString(String(row), forType: Self.pinnedRowType)
-        return item
+        let entries = PasteboardWriter.items(for: model.payload(of: model.items[row]), plainText: false).first ?? []
+        for entry in entries {
+            if let data = entry.data { item.setData(data, forType: NSPasteboard.PasteboardType(entry.type)) }
+        }
+        if model.pinnedRows?.contains(row) == true { item.setString(String(row), forType: Self.pinnedRowType) }
+        return item.types.isEmpty ? nil : item
     }
 
     func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
                    proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
         guard dropOperation == .above, info.draggingSource as? NSTableView === table,
+              info.draggingPasteboard.types?.contains(Self.pinnedRowType) == true,
               let rows = model.pinnedRows, (rows.lowerBound...rows.upperBound + 1).contains(row) else { return [] }
         return .move
     }

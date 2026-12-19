@@ -30,6 +30,8 @@ public final class HistoryViewModel: ObservableObject {
     /// Called with a text item's text to show it on screen as a card (⌥T, FR-13.2); `nil` when
     /// pins are not available.
     public var onPinText: ((String) -> Void)?
+    /// Called with a web link to open in the browser (⌘O, FR-9.9).
+    public var onOpenURL: ((URL) -> Void)?
     /// Called with an image item's encoded image to copy the text in it (⌘⇧C); `nil` when
     /// text recognition is not available.
     public var onCopyText: ((Data) -> Void)?
@@ -223,6 +225,29 @@ public final class HistoryViewModel: ObservableObject {
         let result = controller.useText(text, record: keepAsNewItem, paste: paste)
         if result == .needsAccessibility { onNeedsAccessibility?() }
         return result
+    }
+
+    /// Opens the selected link item in the browser and closes the panel; false for anything but
+    /// a web (http or https) link.
+    @discardableResult
+    public func openSelectedLink() -> Bool {
+        guard let item = selected, let onOpenURL,
+              let url = Self.webLink(in: payload(of: item)) else { return false }
+        onClose?()
+        onOpenURL(url)
+        return true
+    }
+
+    /// The web link of a link item; other schemes (file, javascript, custom apps) are never opened.
+    static func webLink(in representations: [PasteRepresentation]) -> URL? {
+        for case let .url(text, _) in representations {
+            guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil else {
+                return nil
+            }
+            return url
+        }
+        return nil
     }
 
     public func deleteSelected() {

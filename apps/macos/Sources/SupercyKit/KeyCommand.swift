@@ -18,11 +18,13 @@ public enum KeyCommand: Equatable {
     case copyText
     /// ⌘E: edit the selected item — annotate an image, or change a text before pasting it.
     case edit
+    /// ⌘O: open the selected link in the browser.
+    case openLink
 
     private enum Code {
         static let returnKey: UInt16 = 36, enter: UInt16 = 76, escape: UInt16 = 53
         static let up: UInt16 = 126, down: UInt16 = 125, delete: UInt16 = 51
-        static let p: UInt16 = 35, comma: UInt16 = 43, t: UInt16 = 17, c: UInt16 = 8, e: UInt16 = 14
+        static let p: UInt16 = 35, comma: UInt16 = 43, t: UInt16 = 17, c: UInt16 = 8, e: UInt16 = 14, o: UInt16 = 31
         static let digits: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
     }
 
@@ -41,6 +43,7 @@ public enum KeyCommand: Equatable {
         case Code.t where flags == .option: return .pinToScreen
         case Code.c where flags == [.command, .shift]: return .copyText
         case Code.e where flags == .command: return .edit
+        case Code.o where flags == .command: return .openLink
         case Code.comma where flags == .command: return .openSettings
         default: break
         }
@@ -98,6 +101,8 @@ extension HistoryViewModel {
             return copyTextOfSelected()
         case .edit:
             return editSelected()
+        case .openLink:
+            return openSelectedLink()
         }
         return true
     }

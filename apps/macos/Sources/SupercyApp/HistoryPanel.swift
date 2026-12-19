@@ -52,6 +52,7 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
         model.onNeedsAccessibility = { [weak self] in self?.onNeedsAccessibility?() }
         if let onPinImage { model.onPinImage = onPinImage }
         if let onPinText { model.onPinText = onPinText }
+        model.onOpenURL = { url in NSWorkspace.shared.open(url) }
         if let onCopyText { model.onCopyText = onCopyText }
         if let onAnnotateImage { model.onAnnotateImage = onAnnotateImage }
         let view = HistoryPanelView(model: model, isPaused: controller.isPaused, clock: clock)

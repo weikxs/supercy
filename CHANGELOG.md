@@ -45,6 +45,8 @@ Nothing has been released yet. This section records what exists on `main` so far
   four text sizes, remembered while Supercy runs; select, move, resize, restyle and delete what was drawn; undo and
   redo. Copy (⌘C), save as PNG or JPEG (⌘S), pin (⌥T) or copy the text (⌘⇧C); the result goes into the history as
   a new item and the original stays as it was. Closing with changes that were not used asks first.
+- ⌘O opens a link item in the browser (web links only), and any row of the history can be dragged into another
+  app as a copy.
 - ⌥T on a text item in the history pins it to the screen as a card, like an image.
 - Check for Updates… in the menu bar menu asks GitHub once whether a newer release exists and offers its page.
   It only runs when you choose it; the request carries no cookies and nothing about you or your history.
