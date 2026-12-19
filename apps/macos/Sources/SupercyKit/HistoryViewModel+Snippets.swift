@@ -77,26 +77,4 @@ extension HistoryViewModel {
         try shelf.deleteGroup(group)
         show(.history)
     }
-
-    /// Keys while a group is listed; history-only commands do nothing.
-    func performInSnippets(_ command: KeyCommand) -> Bool {
-        switch command {
-        case let .choose(_, copyOnly):
-            guard let snippet = selectedSnippet else { return false }
-            chooseSnippet(snippet, copyOnly: copyOnly)
-        case let .selectNumber(number):
-            guard snippetRows.indices.contains(number - 1) else { return false }
-            selectedIndex = number - 1
-            chooseSnippet(snippetRows[number - 1], copyOnly: false)
-        case .edit:
-            guard let snippet = selectedSnippet, let onEditSnippet else { return false }
-            onEditSnippet(snippet)
-        case .newSnippet:
-            guard let onEditSnippet else { return false }
-            onEditSnippet(nil)
-        case .delete: deleteSelectedSnippet()
-        default: return false
-        }
-        return true
-    }
 }

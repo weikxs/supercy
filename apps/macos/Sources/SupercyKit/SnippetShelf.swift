@@ -1,11 +1,5 @@
 import Foundation
 
-/// What the history panel lists: the history, or one snippet group.
-public enum PanelSource: Equatable {
-    case history
-    case group(String)
-}
-
 /// The snippet groups and their snippets as the panel uses them (FR-9.5). Every change goes
 /// straight to the core; the groups are re-read after each one.
 public final class SnippetShelf {
