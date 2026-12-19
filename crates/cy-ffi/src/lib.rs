@@ -16,6 +16,7 @@ mod error;
 mod images;
 mod keystore;
 mod settings;
+mod snippets;
 mod types;
 
 pub use annotation::{
@@ -36,6 +37,7 @@ pub use images::{
 };
 pub use keystore::Keystore;
 pub use settings::{Language, MenuIcon, PinPosition, PopupPosition, Settings, SortOrder};
+pub use snippets::{Snippet, SnippetGroup};
 pub use types::{
     ClipEntry, ClipboardSnapshot, DropReason, ImageFormat, IngestOutcome, IngestResult, ItemKind,
     ItemSummary, PasteRepresentation, PinsImport, SearchMode, SourceApp, TextRange,

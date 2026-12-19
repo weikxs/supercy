@@ -31,7 +31,7 @@ impl std::fmt::Debug for SupercyEngine {
     }
 }
 
-fn parse_id(id: &str) -> Result<ItemId, SupercyError> {
+pub(crate) fn parse_id(id: &str) -> Result<ItemId, SupercyError> {
     ItemId::from_hex(id).map_err(|e| SupercyError::InvalidId {
         message: e.to_string(),
     })

@@ -25,6 +25,12 @@ pub enum EngineError {
     /// Another pinned item has this letter.
     #[error("another pinned item already uses this letter; choose another one")]
     PinKeyTaken,
+    /// A snippet or group name is empty or too long, or a snippet text is empty or too long.
+    #[error("a snippet needs a text, and names and texts have a length limit")]
+    InvalidSnippet,
+    /// There are already as many snippets or groups as Supercy keeps.
+    #[error("there are already as many snippets or groups as Supercy keeps; delete some first")]
+    SnippetLimit,
     /// A file to import is not a Supercy pins file this version reads, or is damaged.
     #[error("this is not a Supercy pins file, or it is damaged or from a newer Supercy")]
     InvalidPinsFile,

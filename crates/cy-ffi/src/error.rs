@@ -61,6 +61,12 @@ pub enum SupercyError {
         /// What is wrong.
         message: String,
     },
+    /// A snippet or group is not valid (empty or too long), or there are too many.
+    #[error("{message}")]
+    InvalidSnippet {
+        /// What is wrong.
+        message: String,
+    },
     /// Storage or another internal failure.
     #[error("{message}")]
     Internal {
@@ -85,6 +91,9 @@ impl From<EngineError> for SupercyError {
                 Self::InvalidPinKey { message }
             }
             EngineError::InvalidPinsFile | EngineError::File(_) => Self::PinsFile { message },
+            EngineError::InvalidSnippet | EngineError::SnippetLimit => {
+                Self::InvalidSnippet { message }
+            }
             _ => Self::Internal { message },
         }
     }
