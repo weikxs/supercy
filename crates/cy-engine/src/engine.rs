@@ -13,6 +13,7 @@ use cy_store::Store;
 
 use crate::pause::{Gate, PauseState};
 use crate::persist::{SETTINGS_KEY, load_or_create_device, load_settings};
+use crate::snippets::SnippetBook;
 use crate::{EngineError, ItemSummary, Settings};
 
 /// What happened to a snapshot.
@@ -60,6 +61,9 @@ pub struct Engine {
     policy: FilterPolicy,
     pub(crate) pause: PauseState,
     unreadable: usize,
+    pub(crate) snippets: SnippetBook,
+    /// The snippets record could not be read: it is left untouched and changes are refused.
+    pub(crate) snippets_damaged: bool,
 }
 
 impl std::fmt::Debug for Engine {
@@ -82,6 +86,7 @@ impl Engine {
         let settings = load_settings(&store)?;
         store.expire(now_ms)?;
         let loaded = Loaded::from_store(&store)?;
+        let snippets = SnippetBook::load(&store)?;
         let clock = HlcClock::resume(loaded.newest.map_or(Hlc::new(0, 0, device), |h| {
             Hlc::new(h.wall_ms(), h.counter(), device)
         }));
@@ -94,6 +99,8 @@ impl Engine {
             settings,
             pause: PauseState::default(),
             unreadable: loaded.unreadable,
+            snippets_damaged: snippets.is_none(),
+            snippets: snippets.unwrap_or_default(),
         })
     }
 

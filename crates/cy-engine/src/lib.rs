@@ -13,6 +13,7 @@ mod persist;
 mod pins;
 mod screenshot;
 mod settings;
+mod snippets;
 mod summary;
 mod thumbnails;
 mod transfer;
@@ -29,6 +30,10 @@ pub use screenshot::{
 pub use settings::{
     DEFAULT_IGNORED_APPS, Language, MenuIcon, PinPositionSetting, PopupPosition, SearchModeSetting,
     Settings, SettingsError, SortSetting, check_pattern,
+};
+pub use snippets::{
+    MAX_SNIPPET_CHARS, MAX_SNIPPET_GROUPS, MAX_SNIPPET_NAME_CHARS, MAX_SNIPPETS, Snippet,
+    SnippetGroup,
 };
 pub use summary::{ItemSummary, PREVIEW_CHARS};
 pub use thumbnails::THUMBNAIL_TYPE;

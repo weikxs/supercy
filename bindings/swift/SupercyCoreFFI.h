@@ -442,14 +442,34 @@ void uniffi_cy_ffi_fn_free_supercyengine(void*_Nonnull ptr, RustCallStatus *_Non
 void*_Nonnull uniffi_cy_ffi_fn_constructor_supercyengine_open(RustBuffer data_dir, void*_Nonnull keystore, uint64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_ADD_SNIPPET
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_ADD_SNIPPET
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_add_snippet(void*_Nonnull ptr, RustBuffer group_id, RustBuffer title, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CLEAR
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CLEAR
 uint64_t uniffi_cy_ffi_fn_method_supercyengine_clear(void*_Nonnull ptr, int8_t keep_pinned, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CREATE_SNIPPET_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CREATE_SNIPPET_GROUP
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_create_snippet_group(void*_Nonnull ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_DELETE
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_DELETE
 int8_t uniffi_cy_ffi_fn_method_supercyengine_delete(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_DELETE_SNIPPET
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_DELETE_SNIPPET
+void uniffi_cy_ffi_fn_method_supercyengine_delete_snippet(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_DELETE_SNIPPET_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_DELETE_SNIPPET_GROUP
+void uniffi_cy_ffi_fn_method_supercyengine_delete_snippet_group(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_EXPORT_PINS
@@ -497,6 +517,16 @@ void uniffi_cy_ffi_fn_method_supercyengine_mark_used(void*_Nonnull ptr, RustBuff
 void uniffi_cy_ffi_fn_method_supercyengine_move_pin(void*_Nonnull ptr, RustBuffer id, uint32_t to_index, uint64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_MOVE_SNIPPET
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_MOVE_SNIPPET
+void uniffi_cy_ffi_fn_method_supercyengine_move_snippet(void*_Nonnull ptr, RustBuffer id, RustBuffer group_id, uint32_t to_index, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_MOVE_SNIPPET_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_MOVE_SNIPPET_GROUP
+void uniffi_cy_ffi_fn_method_supercyengine_move_snippet_group(void*_Nonnull ptr, RustBuffer id, uint32_t to_index, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_PAUSE
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_PAUSE
 void uniffi_cy_ffi_fn_method_supercyengine_pause(void*_Nonnull ptr, RustBuffer until_ms, RustCallStatus *_Nonnull out_status
@@ -512,6 +542,11 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_pause_status(void*_Nonnull ptr,
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_payload(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RENAME_SNIPPET_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RENAME_SNIPPET_GROUP
+void uniffi_cy_ffi_fn_method_supercyengine_rename_snippet_group(void*_Nonnull ptr, RustBuffer id, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RESUME
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RESUME
 void uniffi_cy_ffi_fn_method_supercyengine_resume(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
@@ -520,6 +555,11 @@ void uniffi_cy_ffi_fn_method_supercyengine_resume(void*_Nonnull ptr, RustCallSta
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SEARCH
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_search(void*_Nonnull ptr, RustBuffer query, RustBuffer mode, RustBuffer kind, uint32_t limit, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SEARCH_SNIPPETS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SEARCH_SNIPPETS
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_search_snippets(void*_Nonnull ptr, RustBuffer query, RustBuffer mode, RustBuffer group_id, uint32_t limit, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_PIN_KEY
@@ -542,6 +582,16 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_settings(void*_Nonnull ptr, Rus
 void uniffi_cy_ffi_fn_method_supercyengine_skip_next(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SNIPPET_GROUPS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SNIPPET_GROUPS
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_snippet_groups(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SNIPPETS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SNIPPETS
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_snippets(void*_Nonnull ptr, RustBuffer group_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_THUMBNAIL
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_THUMBNAIL
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_thumbnail(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
@@ -555,6 +605,11 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_tick(void*_Nonnull ptr, uint64_
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_UPDATE_SETTINGS
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_UPDATE_SETTINGS
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_update_settings(void*_Nonnull ptr, RustBuffer settings, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_UPDATE_SNIPPET
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_UPDATE_SNIPPET
+void uniffi_cy_ffi_fn_method_supercyengine_update_snippet(void*_Nonnull ptr, RustBuffer id, RustBuffer title, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_ANNOTATION_FILE_NAME
@@ -1085,15 +1140,39 @@ uint16_t uniffi_cy_ffi_checksum_method_keystore_delete(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_ADD_SNIPPET
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_ADD_SNIPPET
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_add_snippet(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CLEAR
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CLEAR
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_clear(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CREATE_SNIPPET_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CREATE_SNIPPET_GROUP
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_create_snippet_group(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_DELETE
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_DELETE
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_delete(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_DELETE_SNIPPET
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_DELETE_SNIPPET
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_delete_snippet(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_DELETE_SNIPPET_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_DELETE_SNIPPET_GROUP
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_delete_snippet_group(void
     
 );
 #endif
@@ -1151,6 +1230,18 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_move_pin(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_MOVE_SNIPPET
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_MOVE_SNIPPET
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_move_snippet(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_MOVE_SNIPPET_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_MOVE_SNIPPET_GROUP
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_move_snippet_group(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_PAUSE
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_PAUSE
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_pause(void
@@ -1169,6 +1260,12 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_payload(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RENAME_SNIPPET_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RENAME_SNIPPET_GROUP
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_rename_snippet_group(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RESUME
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RESUME
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_resume(void
@@ -1178,6 +1275,12 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_resume(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SEARCH
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_search(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SEARCH_SNIPPETS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SEARCH_SNIPPETS
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_search_snippets(void
     
 );
 #endif
@@ -1205,6 +1308,18 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_skip_next(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SNIPPET_GROUPS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SNIPPET_GROUPS
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_snippet_groups(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SNIPPETS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SNIPPETS
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_snippets(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_THUMBNAIL
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_THUMBNAIL
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_thumbnail(void
@@ -1220,6 +1335,12 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_tick(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_UPDATE_SETTINGS
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_UPDATE_SETTINGS
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_update_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_UPDATE_SNIPPET
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_UPDATE_SNIPPET
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_update_snippet(void
     
 );
 #endif

@@ -1356,6 +1356,15 @@ public func FfiConverterTypeKeystore_lower(_ value: Keystore) -> UnsafeMutableRa
 public protocol SupercyEngineProtocol: AnyObject, Sendable {
     
     /**
+     * Adds a snippet at the end of a group; returns its id.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound`, `InvalidSnippet` (empty or too long, or too many) or `Internal`.
+     */
+    func addSnippet(groupId: String, title: String, text: String) throws  -> String
+    
+    /**
      * Deletes the history (optionally keeping pinned items); returns how many items were deleted.
      *
      * # Errors
@@ -1365,6 +1374,15 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func clear(keepPinned: Bool) throws  -> UInt64
     
     /**
+     * Adds a group at the end; returns its id.
+     *
+     * # Errors
+     *
+     * `InvalidSnippet` (empty or too long name, or too many groups) or `Internal`.
+     */
+    func createSnippetGroup(name: String) throws  -> String
+    
+    /**
      * Deletes an item; returns whether it existed.
      *
      * # Errors
@@ -1372,6 +1390,24 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
      * `InvalidId` or `Internal`.
      */
     func delete(id: String) throws  -> Bool
+    
+    /**
+     * Deletes a snippet.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+    func deleteSnippet(id: String) throws 
+    
+    /**
+     * Deletes a group with its snippets.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+    func deleteSnippetGroup(id: String) throws 
     
     /**
      * Writes the pinned items to the file at `path` (JSON, not encrypted, readable by this
@@ -1458,6 +1494,24 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func movePin(id: String, toIndex: UInt32, nowMs: UInt64) throws 
     
     /**
+     * Moves a snippet to place `to_index` of a group (its own or another).
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+    func moveSnippet(id: String, groupId: String, toIndex: UInt32) throws 
+    
+    /**
+     * Moves a group to place `to_index` (past the end means last).
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+    func moveSnippetGroup(id: String, toIndex: UInt32) throws 
+    
+    /**
      * Pauses recording until `until_ms`, or until `resume` when `nil`. Copies made while
      * paused are never read.
      *
@@ -1486,6 +1540,15 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func payload(id: String) throws  -> [PasteRepresentation]
     
     /**
+     * Renames a group.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound`, `InvalidSnippet` or `Internal`.
+     */
+    func renameSnippetGroup(id: String, name: String) throws 
+    
+    /**
      * Resumes recording.
      *
      * # Errors
@@ -1502,6 +1565,16 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
      * `Internal` after an earlier failure.
      */
     func search(query: String, mode: SearchMode, kind: ItemKind?, limit: UInt32) throws  -> [ItemSummary]
+    
+    /**
+     * Snippets matching `query` in their title or the beginning of their text, within
+     * `group_id` when given, at most `limit`; an empty query lists them all.
+     *
+     * # Errors
+     *
+     * `InvalidId` or `Internal`.
+     */
+    func searchSnippets(query: String, mode: SearchMode, groupId: String?, limit: UInt32) throws  -> [Snippet]
     
     /**
      * Gives pinned item `id` the letter `key` (`a`–`z`), or removes it with `nil`.
@@ -1540,6 +1613,24 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func skipNext() throws 
     
     /**
+     * The snippet groups, in order.
+     *
+     * # Errors
+     *
+     * `Internal`.
+     */
+    func snippetGroups() throws  -> [SnippetGroup]
+    
+    /**
+     * The snippets of a group, in order.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+    func snippets(groupId: String) throws  -> [Snippet]
+    
+    /**
      * The stored thumbnail (PNG) of an image item, if it has one: small, for the history list.
      *
      * # Errors
@@ -1566,6 +1657,15 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
      * `InvalidSetting` (nothing changes) or `Internal`.
      */
     func updateSettings(settings: Settings) throws  -> Settings
+    
+    /**
+     * Changes a snippet's title and text.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound`, `InvalidSnippet` or `Internal`.
+     */
+    func updateSnippet(id: String, title: String, text: String) throws 
     
 }
 /**
@@ -1641,6 +1741,23 @@ public static func `open`(dataDir: String, keystore: Keystore, nowMs: UInt64)thr
 
     
     /**
+     * Adds a snippet at the end of a group; returns its id.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound`, `InvalidSnippet` (empty or too long, or too many) or `Internal`.
+     */
+open func addSnippet(groupId: String, title: String, text: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_add_snippet(self.uniffiClonePointer(),
+        FfiConverterString.lower(groupId),
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+    
+    /**
      * Deletes the history (optionally keeping pinned items); returns how many items were deleted.
      *
      * # Errors
@@ -1651,6 +1768,21 @@ open func clear(keepPinned: Bool)throws  -> UInt64  {
     return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
     uniffi_cy_ffi_fn_method_supercyengine_clear(self.uniffiClonePointer(),
         FfiConverterBool.lower(keepPinned),$0
+    )
+})
+}
+    
+    /**
+     * Adds a group at the end; returns its id.
+     *
+     * # Errors
+     *
+     * `InvalidSnippet` (empty or too long name, or too many groups) or `Internal`.
+     */
+open func createSnippetGroup(name: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_create_snippet_group(self.uniffiClonePointer(),
+        FfiConverterString.lower(name),$0
     )
 })
 }
@@ -1668,6 +1800,34 @@ open func delete(id: String)throws  -> Bool  {
         FfiConverterString.lower(id),$0
     )
 })
+}
+    
+    /**
+     * Deletes a snippet.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+open func deleteSnippet(id: String)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_delete_snippet(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),$0
+    )
+}
+}
+    
+    /**
+     * Deletes a group with its snippets.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+open func deleteSnippetGroup(id: String)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_delete_snippet_group(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),$0
+    )
+}
 }
     
     /**
@@ -1813,6 +1973,37 @@ open func movePin(id: String, toIndex: UInt32, nowMs: UInt64)throws   {try rustC
 }
     
     /**
+     * Moves a snippet to place `to_index` of a group (its own or another).
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+open func moveSnippet(id: String, groupId: String, toIndex: UInt32)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_move_snippet(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(groupId),
+        FfiConverterUInt32.lower(toIndex),$0
+    )
+}
+}
+    
+    /**
+     * Moves a group to place `to_index` (past the end means last).
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+open func moveSnippetGroup(id: String, toIndex: UInt32)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_move_snippet_group(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),
+        FfiConverterUInt32.lower(toIndex),$0
+    )
+}
+}
+    
+    /**
      * Pauses recording until `until_ms`, or until `resume` when `nil`. Copies made while
      * paused are never read.
      *
@@ -1858,6 +2049,21 @@ open func payload(id: String)throws  -> [PasteRepresentation]  {
 }
     
     /**
+     * Renames a group.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound`, `InvalidSnippet` or `Internal`.
+     */
+open func renameSnippetGroup(id: String, name: String)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_rename_snippet_group(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(name),$0
+    )
+}
+}
+    
+    /**
      * Resumes recording.
      *
      * # Errors
@@ -1883,6 +2089,25 @@ open func search(query: String, mode: SearchMode, kind: ItemKind?, limit: UInt32
         FfiConverterString.lower(query),
         FfiConverterTypeSearchMode_lower(mode),
         FfiConverterOptionTypeItemKind.lower(kind),
+        FfiConverterUInt32.lower(limit),$0
+    )
+})
+}
+    
+    /**
+     * Snippets matching `query` in their title or the beginning of their text, within
+     * `group_id` when given, at most `limit`; an empty query lists them all.
+     *
+     * # Errors
+     *
+     * `InvalidId` or `Internal`.
+     */
+open func searchSnippets(query: String, mode: SearchMode, groupId: String?, limit: UInt32)throws  -> [Snippet]  {
+    return try  FfiConverterSequenceTypeSnippet.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_search_snippets(self.uniffiClonePointer(),
+        FfiConverterString.lower(query),
+        FfiConverterTypeSearchMode_lower(mode),
+        FfiConverterOptionString.lower(groupId),
         FfiConverterUInt32.lower(limit),$0
     )
 })
@@ -1947,6 +2172,35 @@ open func skipNext()throws   {try rustCallWithError(FfiConverterTypeSupercyError
 }
     
     /**
+     * The snippet groups, in order.
+     *
+     * # Errors
+     *
+     * `Internal`.
+     */
+open func snippetGroups()throws  -> [SnippetGroup]  {
+    return try  FfiConverterSequenceTypeSnippetGroup.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_snippet_groups(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * The snippets of a group, in order.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+open func snippets(groupId: String)throws  -> [Snippet]  {
+    return try  FfiConverterSequenceTypeSnippet.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_snippets(self.uniffiClonePointer(),
+        FfiConverterString.lower(groupId),$0
+    )
+})
+}
+    
+    /**
      * The stored thumbnail (PNG) of an image item, if it has one: small, for the history list.
      *
      * # Errors
@@ -1990,6 +2244,22 @@ open func updateSettings(settings: Settings)throws  -> Settings  {
         FfiConverterTypeSettings_lower(settings),$0
     )
 })
+}
+    
+    /**
+     * Changes a snippet's title and text.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound`, `InvalidSnippet` or `Internal`.
+     */
+open func updateSnippet(id: String, title: String, text: String)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_update_snippet(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(title),
+        FfiConverterString.lower(text),$0
+    )
+}
 }
     
 
@@ -4486,6 +4756,218 @@ public func FfiConverterTypeSettings_lift(_ buf: RustBuffer) throws -> Settings 
 #endif
 public func FfiConverterTypeSettings_lower(_ value: Settings) -> RustBuffer {
     return FfiConverterTypeSettings.lower(value)
+}
+
+
+/**
+ * One snippet.
+ */
+public struct Snippet {
+    /**
+     * Its id (hex).
+     */
+    public var id: String
+    /**
+     * The group it is in (hex).
+     */
+    public var groupId: String
+    /**
+     * A short name; empty when the text speaks for itself.
+     */
+    public var title: String
+    /**
+     * The text pasted.
+     */
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its id (hex).
+         */id: String, 
+        /**
+         * The group it is in (hex).
+         */groupId: String, 
+        /**
+         * A short name; empty when the text speaks for itself.
+         */title: String, 
+        /**
+         * The text pasted.
+         */text: String) {
+        self.id = id
+        self.groupId = groupId
+        self.title = title
+        self.text = text
+    }
+}
+
+#if compiler(>=6)
+extension Snippet: Sendable {}
+#endif
+
+
+extension Snippet: Equatable, Hashable {
+    public static func ==(lhs: Snippet, rhs: Snippet) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.groupId != rhs.groupId {
+            return false
+        }
+        if lhs.title != rhs.title {
+            return false
+        }
+        if lhs.text != rhs.text {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(groupId)
+        hasher.combine(title)
+        hasher.combine(text)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSnippet: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Snippet {
+        return
+            try Snippet(
+                id: FfiConverterString.read(from: &buf), 
+                groupId: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Snippet, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.groupId, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSnippet_lift(_ buf: RustBuffer) throws -> Snippet {
+    return try FfiConverterTypeSnippet.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSnippet_lower(_ value: Snippet) -> RustBuffer {
+    return FfiConverterTypeSnippet.lower(value)
+}
+
+
+/**
+ * A group of snippets.
+ */
+public struct SnippetGroup {
+    /**
+     * Its id (hex).
+     */
+    public var id: String
+    /**
+     * Its name.
+     */
+    public var name: String
+    /**
+     * How many snippets it holds.
+     */
+    public var count: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its id (hex).
+         */id: String, 
+        /**
+         * Its name.
+         */name: String, 
+        /**
+         * How many snippets it holds.
+         */count: UInt32) {
+        self.id = id
+        self.name = name
+        self.count = count
+    }
+}
+
+#if compiler(>=6)
+extension SnippetGroup: Sendable {}
+#endif
+
+
+extension SnippetGroup: Equatable, Hashable {
+    public static func ==(lhs: SnippetGroup, rhs: SnippetGroup) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.name != rhs.name {
+            return false
+        }
+        if lhs.count != rhs.count {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(name)
+        hasher.combine(count)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSnippetGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SnippetGroup {
+        return
+            try SnippetGroup(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                count: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SnippetGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterUInt32.write(value.count, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSnippetGroup_lift(_ buf: RustBuffer) throws -> SnippetGroup {
+    return try FfiConverterTypeSnippetGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSnippetGroup_lower(_ value: SnippetGroup) -> RustBuffer {
+    return FfiConverterTypeSnippetGroup.lower(value)
 }
 
 
@@ -7063,6 +7545,14 @@ public enum SupercyError: Swift.Error {
          */message: String
     )
     /**
+     * A snippet or group is not valid (empty or too long), or there are too many.
+     */
+    case InvalidSnippet(
+        /**
+         * What is wrong.
+         */message: String
+    )
+    /**
      * Storage or another internal failure.
      */
     case Internal(
@@ -7113,7 +7603,10 @@ public struct FfiConverterTypeSupercyError: FfiConverterRustBuffer {
         case 9: return .PinsFile(
             message: try FfiConverterString.read(from: &buf)
             )
-        case 10: return .Internal(
+        case 10: return .InvalidSnippet(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 11: return .Internal(
             message: try FfiConverterString.read(from: &buf)
             )
 
@@ -7173,8 +7666,13 @@ public struct FfiConverterTypeSupercyError: FfiConverterRustBuffer {
             FfiConverterString.write(message, into: &buf)
             
         
-        case let .Internal(message):
+        case let .InvalidSnippet(message):
             writeInt(&buf, Int32(10))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .Internal(message):
+            writeInt(&buf, Int32(11))
             FfiConverterString.write(message, into: &buf)
             
         }
@@ -7556,6 +8054,56 @@ fileprivate struct FfiConverterSequenceTypeItemSummary: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeSnippet: FfiConverterRustBuffer {
+    typealias SwiftType = [Snippet]
+
+    public static func write(_ value: [Snippet], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSnippet.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Snippet] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Snippet]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSnippet.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSnippetGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [SnippetGroup]
+
+    public static func write(_ value: [SnippetGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSnippetGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SnippetGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SnippetGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSnippetGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeTextRange: FfiConverterRustBuffer {
     typealias SwiftType = [TextRange]
 
@@ -7821,10 +8369,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_keystore_delete() != 9087) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_add_snippet() != 42512) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_clear() != 27353) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_create_snippet_group() != 65528) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_delete() != 54983) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_delete_snippet() != 52757) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_delete_snippet_group() != 10263) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_export_pins() != 963) {
@@ -7854,6 +8414,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_move_pin() != 29261) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_move_snippet() != 7548) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_move_snippet_group() != 28496) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_pause() != 42536) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7863,10 +8429,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_payload() != 11807) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_rename_snippet_group() != 28555) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_resume() != 32803) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_search() != 38817) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_search_snippets() != 31276) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_set_pin_key() != 55816) {
@@ -7881,6 +8453,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_skip_next() != 25809) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_snippet_groups() != 53271) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_snippets() != 37019) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_thumbnail() != 17959) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7888,6 +8466,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_update_settings() != 59074) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_update_snippet() != 65011) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_constructor_annotationdocument_from_png() != 33475) {
