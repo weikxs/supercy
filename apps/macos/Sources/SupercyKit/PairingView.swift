@@ -67,6 +67,9 @@ struct PairingView: View {
                         .interpolation(.none)
                         .resizable()
                         .frame(width: 160, height: 160)
+                        // The quiet zone scanners need, also in dark mode.
+                        .padding(10)
+                        .background(Color.white)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.text(.pairingShowCode)).fixedSize(horizontal: false, vertical: true)
