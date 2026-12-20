@@ -119,7 +119,7 @@ fn simulate(seed: u64) {
         assert_eq!(shown(&device.engine), first, "seed {seed}, device {n}");
     }
     let hidden: Vec<BTreeSet<String>> = devices
-        .iter()
+        .iter_mut()
         .map(|device| {
             device
                 .engine

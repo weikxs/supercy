@@ -114,6 +114,19 @@ fn new_rows_are_never_synced_until_marked_and_keep_their_author_sealed() {
     assert!(!remote_row.never_sync);
     assert_eq!(remote_row.author, Some(PEER));
     assert_eq!(store.never_sync_ids().unwrap(), vec![own.id]);
+    let unknown = ItemId::from_bytes([77; 16]);
+    assert_eq!(
+        store
+            .never_sync_among([own.id, remote.id, unknown])
+            .unwrap(),
+        [own.id].into()
+    );
+    assert!(
+        store
+            .never_sync_among(Vec::<ItemId>::new())
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(store.own_shown_count().unwrap(), 1);
     assert_eq!(
         store
@@ -190,6 +203,13 @@ fn hidden_items_leave_the_list_and_the_limits_until_shown_again() {
         (rows[0].id, rows[0].until_ms, rows[0].by),
         (hidden.id, 9_000, Some(PEER))
     );
+    assert_eq!(store.hidden_ids().unwrap(), vec![hidden.id]);
+    let row = store.sync_row(hidden.id).unwrap().unwrap();
+    assert_eq!(
+        (row.hidden_until_ms, row.hidden_by),
+        (Some(9_000), Some(PEER))
+    );
+    assert_eq!(store.sync_row(shown.id).unwrap().unwrap().hidden_by, None);
     assert_eq!(
         store.find_by_fingerprint(&hidden.fingerprint).unwrap(),
         Some(hidden.id)
@@ -202,6 +222,8 @@ fn hidden_items_leave_the_list_and_the_limits_until_shown_again() {
 
     assert_eq!(store.load().unwrap().items.len(), 2);
     assert!(store.hidden_rows().unwrap().is_empty());
+    assert!(store.hidden_ids().unwrap().is_empty());
+    assert_eq!(store.sync_row(hidden.id).unwrap().unwrap().hidden_by, None);
 }
 
 #[test]

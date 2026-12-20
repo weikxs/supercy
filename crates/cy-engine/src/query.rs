@@ -56,9 +56,45 @@ impl Engine {
         Ok(self.store.get(id)?.ok_or(EngineError::NotFound)?.reps)
     }
 
+    /// The start of the text the preview pane shows for `id`: the text of its first plain-text,
+    /// rich-text (the plain form) or link form, images skipped, cut to at most `max_chars`
+    /// characters (never inside one). `None` when the first such form is a file list, or there
+    /// is none: the shells word those themselves.
+    ///
+    /// # Errors
+    ///
+    /// [`EngineError::NotFound`] for an unknown id; storage failures.
+    pub fn preview_text(
+        &self,
+        id: ItemId,
+        max_chars: usize,
+    ) -> Result<Option<String>, EngineError> {
+        let item = self.store.get(id)?.ok_or(EngineError::NotFound)?;
+        let first = item
+            .reps
+            .iter()
+            .find(|rep| !matches!(rep, Representation::Image { .. }));
+        let text = match first {
+            Some(
+                Representation::PlainText(text) | Representation::RichText { plain: text, .. },
+            ) => text.expose(),
+            Some(Representation::Url { url, .. }) => url.expose(),
+            _ => return Ok(None),
+        };
+        Ok(Some(leading_chars(text, max_chars)))
+    }
+
     fn summaries_of(&self, ids: Vec<ItemId>) -> Vec<ItemSummary> {
         ids.into_iter()
             .filter_map(|id| self.summaries.get(&id).cloned())
             .collect()
+    }
+}
+
+/// The first `max_chars` characters of `text`.
+fn leading_chars(text: &str, max_chars: usize) -> String {
+    match text.char_indices().nth(max_chars) {
+        Some((end, _)) => text[..end].to_owned(),
+        None => text.to_owned(),
     }
 }

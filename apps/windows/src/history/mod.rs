@@ -342,6 +342,12 @@ impl History {
         if item.kind == ItemKind::Image {
             return row_title(item, max_chars, image_word);
         }
+        // Only the start of the text crosses over, one character more than shown so `cut` still
+        // knows to add the ellipsis; file lists (named here) and failures read the whole item.
+        let wanted = u32::try_from(max_chars.saturating_add(1)).unwrap_or(u32::MAX);
+        if let Ok(Some(start)) = self.engine.preview_text(item.id.clone(), wanted) {
+            return cut(&start, max_chars);
+        }
         let text = self
             .engine
             .payload(item.id.clone())
@@ -551,8 +557,19 @@ mod tests {
         let mut history = History::new(engine, "Snippets");
         assert_eq!(history.preview(100, "Image"), "first line\nsecond line");
         assert_eq!(history.preview(5, "Image"), "first…");
+        assert_eq!(history.preview(22, "Image"), "first line\nsecond line");
+        assert_eq!(history.preview(21, "Image"), "first line\nsecond lin…");
         history.set_query("nothing like this");
         assert_eq!(history.preview(100, "Image"), "");
+    }
+
+    #[test]
+    fn the_preview_cuts_chinese_text_between_characters() {
+        let (_dir, engine) = engine();
+        copy(&engine, "会议纪要：下周一发布", NOW);
+        let history = History::new(engine, "Snippets");
+        assert_eq!(history.preview(4, "Image"), "会议纪要…");
+        assert_eq!(history.preview(10, "Image"), "会议纪要：下周一发布");
     }
 
     #[test]

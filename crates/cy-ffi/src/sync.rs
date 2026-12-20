@@ -343,14 +343,25 @@ impl SupercyEngine {
         Ok(())
     }
 
-    /// Items other devices deleted or cleared here, restorable for 7 days (H4), the soonest
-    /// purged first.
+    /// Items deleted or cleared here or by other devices, restorable for 7 days (H4): the 100
+    /// most recently hidden, the soonest purged first ([`Self::hidden_count`] says how many
+    /// there are in all).
     ///
     /// # Errors
     ///
     /// `Internal` when storage fails.
     pub fn recently_hidden(&self) -> Result<Vec<HiddenItem>, SupercyError> {
-        hidden_items(&*self.engine()?)
+        let mut engine = self.engine()?;
+        hidden_items(&mut engine)
+    }
+
+    /// How many items are soft-deleted in all, listed by [`Self::recently_hidden`] or not.
+    ///
+    /// # Errors
+    ///
+    /// `Internal` when the engine cannot be reached.
+    pub fn hidden_count(&self) -> Result<u64, SupercyError> {
+        Ok(u64::try_from(self.engine()?.hidden_count()).unwrap_or(u64::MAX))
     }
 
     /// Restores a hidden item: it is shown again as just used, and the other devices hear of it.

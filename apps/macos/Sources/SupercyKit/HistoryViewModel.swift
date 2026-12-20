@@ -158,6 +158,23 @@ public final class HistoryViewModel: ObservableObject {
 
     private var cachedPayload: (id: String, representations: [PasteRepresentation])?
 
+    /// Unicode scalars asked of the core per character shown: a character can be several
+    /// scalars (a CRLF, an emoji sequence), so the start must hold more than `maxChars` of them.
+    static let previewScalarsPerChar = 4
+
+    /// The start of an item's plain text for the preview pane, at most `maxChars` characters.
+    /// Only the start crosses from the core, not the whole item; when it may not hold
+    /// `maxChars` whole characters (very long sequences) or the item is a file list, the full
+    /// content is read as before, so the text is always the same.
+    public func previewText(of item: ItemSummary, maxChars: Int) -> String {
+        let limit = maxChars * Self.previewScalarsPerChar
+        if let start = try? controller.engine.previewText(id: item.id, maxChars: UInt32(limit)),
+           start.unicodeScalars.count < limit || start.count > maxChars {
+            return String(start.prefix(maxChars))
+        }
+        return String((PasteboardWriter.plainTextOf(payload(of: item)) ?? "").prefix(maxChars))
+    }
+
     /// The full content of an item read once (merging, dragging), leaving the preview's cached one.
     public func payloadOnce(of item: ItemSummary) -> [PasteRepresentation] {
         if let cached = cachedPayload, cached.id == item.id { return cached.representations }

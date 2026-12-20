@@ -134,10 +134,10 @@ impl SyncHub {
 }
 
 /// The soft-deleted items, with the names of the devices that hid them.
-pub(crate) fn hidden_items(engine: &Engine) -> Result<Vec<HiddenItem>, crate::SupercyError> {
+pub(crate) fn hidden_items(engine: &mut Engine) -> Result<Vec<HiddenItem>, crate::SupercyError> {
+    let hidden = engine.recently_hidden()?;
     let group = engine.sync_group();
-    Ok(engine
-        .recently_hidden()?
+    Ok(hidden
         .into_iter()
         .map(|hidden| HiddenItem {
             item: hidden.summary.into(),

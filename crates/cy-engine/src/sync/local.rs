@@ -27,12 +27,17 @@ fn log_until(body: &OpBody) -> u64 {
     body.stamp().wall_ms().saturating_add(keep)
 }
 
+/// Until when an item soft-deleted here at `at` can be restored.
+fn restorable_until(at: Hlc) -> u64 {
+    at.wall_ms().saturating_add(SOFT_DELETE_MS)
+}
+
 /// The writes that soft-delete `row`'s item at `at`, as a delete (a newer tombstone) or under a
 /// clear's watermark.
 fn soft_delete(row: &SyncRow, at: Hlc, as_delete: bool) -> Vec<SyncWrite> {
     let mut writes = vec![SyncWrite::Hide {
         id: row.id,
-        until_ms: at.wall_ms().saturating_add(SOFT_DELETE_MS),
+        until_ms: restorable_until(at),
         by: None,
     }];
     if as_delete {
@@ -175,7 +180,8 @@ impl Engine {
     pub(crate) fn sync_delete(&mut self, row: &SyncRow, at: Hlc) -> Result<(), EngineError> {
         let body = outbound(LocalChange::Deleted { id: row.id, at }, facts(row));
         self.log_with(soft_delete(row, at, true), body.into_iter().collect())?;
-        self.refresh(&BTreeSet::from([row.id]))
+        self.hidden_here(&[row.id], restorable_until(at));
+        Ok(())
     }
 
     /// Clears the history at `at` with sync set up: every row in `rows` (the shown unpinned
@@ -203,7 +209,10 @@ impl Engine {
             writes.extend(soft_delete(row, at, row.pinned));
         }
         self.log_with(writes, bodies)?;
-        self.refresh(&rows.iter().map(|row| row.id).collect())
+        // Every row was only hidden: the in-memory history follows without reading any back.
+        let ids: Vec<ItemId> = rows.iter().map(|row| row.id).collect();
+        self.hidden_here(&ids, restorable_until(at));
+        Ok(())
     }
 
     /// A received item `remote` turned out to be local item `local` (same content) at `at`.

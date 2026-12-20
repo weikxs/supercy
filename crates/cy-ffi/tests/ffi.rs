@@ -103,6 +103,18 @@ fn a_full_round_trip_through_the_interface() {
     );
     assert_eq!(engine.item_count().unwrap(), 1);
     assert!(keychain.entries.lock().unwrap().contains_key("data-key"));
+    assert_eq!(
+        engine.preview_text(id.clone(), 5).unwrap().as_deref(),
+        Some("Hello")
+    );
+    assert_eq!(
+        engine.preview_text(id, 1_000).unwrap().as_deref(),
+        Some("Hello from Supercy")
+    );
+    assert!(matches!(
+        engine.preview_text("00".repeat(16), 5),
+        Err(SupercyError::NotFound { .. })
+    ));
 }
 
 #[test]

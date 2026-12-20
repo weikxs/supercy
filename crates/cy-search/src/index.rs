@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use cy_model::{Hlc, Item, ItemId, RepKind, Representation};
 
@@ -243,6 +244,17 @@ impl SearchIndex {
     pub fn remove(&mut self, id: ItemId) -> bool {
         let position = self.entries.iter().position(|e| e.id == id);
         position.map(|at| self.entries.swap_remove(at)).is_some()
+    }
+
+    /// Removes the entries for `ids` in one pass over the index; returns how many there were.
+    pub fn remove_many(&mut self, ids: &[ItemId]) -> usize {
+        if ids.is_empty() {
+            return 0;
+        }
+        let gone: HashSet<ItemId> = ids.iter().copied().collect();
+        let before = self.entries.len();
+        self.entries.retain(|e| !gone.contains(&e.id));
+        before - self.entries.len()
     }
 
     /// Items in list order, optionally of one kind.

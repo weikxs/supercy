@@ -607,6 +607,11 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_forget_all_networks(void*_Nonnu
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_forget_current_networks(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_HIDDEN_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_HIDDEN_COUNT
+uint64_t uniffi_cy_ffi_fn_method_supercyengine_hidden_count(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_IMPORT_PINS
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_IMPORT_PINS
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_import_pins(void*_Nonnull ptr, RustBuffer path, uint64_t now_ms, RustCallStatus *_Nonnull out_status
@@ -690,6 +695,11 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_pause_status(void*_Nonnull ptr,
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_PAYLOAD
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_PAYLOAD
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_payload(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_PREVIEW_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_PREVIEW_TEXT
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_preview_text(void*_Nonnull ptr, RustBuffer id, uint32_t max_chars, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RECENTLY_HIDDEN
@@ -1508,6 +1518,12 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_forget_current_networks(voi
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_HIDDEN_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_HIDDEN_COUNT
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_hidden_count(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_IMPORT_PINS
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_IMPORT_PINS
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_import_pins(void
@@ -1607,6 +1623,12 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_pause_status(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_PAYLOAD
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_PAYLOAD
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_payload(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_PREVIEW_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_PREVIEW_TEXT
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_preview_text(void
     
 );
 #endif
