@@ -15,7 +15,10 @@ Nothing has been released yet. This section records what exists on `main` so far
   links, images and copied files) into the same encrypted history, keeps its key in Windows Credential Manager,
   and opens a search window with Win+Shift+V (Ctrl+Alt+V when another app has that shortcut) to paste, paste
   as plain text, copy, pin or delete. Content password managers mark as hidden from clipboard monitors is never
-  stored.
+  stored. The tray menu also takes screenshots (Ctrl+Alt+A: drag out an area; it is copied and kept in the
+  history), starts Supercy with Windows, and has a Settings submenu (language, pasting, search mode, shortcut);
+  the history window shows the selected item in full beside the list. Starting Supercy again opens the running
+  one's history.
 - A macOS menu-bar app (macOS 14 or newer) that keeps a history of what you copy: text, rich text, links, images
   and references to copied files. It watches the clipboard only while recording is not paused.
 - A keyboard-first history panel, opened with a global shortcut (⇧⌘V by default): exact, fuzzy (with pinyin for
