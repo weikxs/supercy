@@ -395,22 +395,19 @@ pub(crate) fn enforce_limits(
     let keep = to_i64(limits.max_items.clamp(MIN_ITEMS, MAX_ITEMS) as u64)?;
     let mut removed = select_evicted(
         tx,
-        "SELECT id, remote FROM items WHERE pinned = 0 AND hidden_until IS NULL
-         ORDER BY last_used DESC LIMIT -1 OFFSET ?1",
+        "SELECT id, remote FROM items INDEXED BY items_kept
+         WHERE pinned = 0 AND hidden_until IS NULL ORDER BY last_used DESC LIMIT -1 OFFSET ?1",
         params![keep],
     )?;
     delete_ids(tx, removed.iter().map(|evicted| evicted.id))?;
-    let image_code = cy_model::RepKind::Image.code();
     let mut statement = tx
         .prepare(
-            "SELECT id, size, remote FROM items
-             WHERE pinned = 0 AND kind = ?1 AND hidden_until IS NULL ORDER BY last_used DESC",
+            "SELECT id, size, remote FROM items INDEXED BY items_kept_images
+             WHERE pinned = 0 AND kind = 4 AND hidden_until IS NULL ORDER BY last_used DESC",
         )
         .map_err(StoreError::from_sql)?;
     let images: Vec<(Vec<u8>, i64, bool)> = statement
-        .query_map(params![image_code], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-        })
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
         .and_then(|rows| rows.collect())
         .map_err(StoreError::from_sql)?;
     let mut total: u64 = 0;

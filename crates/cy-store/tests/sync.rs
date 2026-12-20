@@ -433,7 +433,8 @@ fn a_version_5_history_gets_sync_columns_with_items_never_synced() {
     drop(store);
     let raw = rusqlite::Connection::open(fixture.dir.path().join(DATABASE_FILE)).unwrap();
     raw.execute_batch(
-        "DROP INDEX items_hidden; DROP TABLE sync_records;
+        "DROP INDEX items_kept; DROP INDEX items_kept_images;
+         DROP INDEX items_hidden; DROP TABLE sync_records;
          ALTER TABLE items DROP COLUMN never_sync; ALTER TABLE items DROP COLUMN remote;
          ALTER TABLE items DROP COLUMN author; ALTER TABLE items DROP COLUMN deleted_at;
          ALTER TABLE items DROP COLUMN pin_at; ALTER TABLE items DROP COLUMN hidden_until;

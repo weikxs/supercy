@@ -21,7 +21,8 @@ const DEVICE: DeviceTag = DeviceTag([3; 8]);
 const MARKER: &str = "Hello from Supercy, plaintext marker";
 
 /// Takes a database back from version 6 to version 5 (the sync columns and records go).
-const UNDO_V6: &str = "DROP INDEX items_hidden; DROP TABLE sync_records;
+const UNDO_V6: &str = "DROP INDEX items_kept; DROP INDEX items_kept_images;
+    DROP INDEX items_hidden; DROP TABLE sync_records;
     ALTER TABLE items DROP COLUMN never_sync; ALTER TABLE items DROP COLUMN remote;
     ALTER TABLE items DROP COLUMN author; ALTER TABLE items DROP COLUMN deleted_at;
     ALTER TABLE items DROP COLUMN pin_at; ALTER TABLE items DROP COLUMN hidden_until;
