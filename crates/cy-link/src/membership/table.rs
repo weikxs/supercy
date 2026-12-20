@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Member, MemberEvent, MemberKind, Membership, SortKey, sort_key};
+use super::{Member, MemberEvent, MemberKind, Membership, SortKey, event_hash, sort_key};
 use crate::identity::DeviceId;
 
 /// The member table of a group founded by `founder`, computed from its events.
@@ -92,15 +92,26 @@ fn acts_after_join(
         .is_some_and(|index| event.stamp >= ordered[*index].stamp)
 }
 
-/// Remove-wins: every removal by an admitted device counts, whatever its stamp.
+/// Remove-wins: a removal by an admitted device counts whatever its stamp, when it names a join of its target
+/// that counts. A device cut off by its own removal never learns later joins, so it cannot remove the devices
+/// they admit.
 fn removals(
     ordered: &[&MemberEvent],
     joined: &BTreeMap<DeviceId, usize>,
 ) -> BTreeMap<DeviceId, BTreeSet<DeviceId>> {
+    let valid_joins: BTreeSet<(DeviceId, [u8; 32])> = ordered
+        .iter()
+        .filter(|event| acts_after_join(joined, ordered, event))
+        .filter_map(|event| match &event.kind {
+            MemberKind::Join { device, .. } => Some((*device, event_hash(event))),
+            _ => None,
+        })
+        .collect();
     let mut removed: BTreeMap<DeviceId, BTreeSet<DeviceId>> = BTreeMap::new();
     for event in ordered {
-        if let MemberKind::Remove { device } = &event.kind
+        if let MemberKind::Remove { device, join } = &event.kind
             && acts_after_join(joined, ordered, event)
+            && valid_joins.contains(&(*device, *join))
         {
             removed.entry(*device).or_default().insert(event.author);
         }
@@ -160,6 +171,7 @@ fn member_from(join: &MemberEvent) -> Option<Member> {
         platform: *platform,
         name: None,
         added_by: join.author,
+        join: event_hash(join),
         vouched_by: None,
         joined_at: join.stamp,
     })

@@ -2,8 +2,8 @@ use cy_model::{DeviceTag, Hlc};
 use proptest::prelude::*;
 
 use super::{
-    MAX_CLOCK_AHEAD_MS, MAX_GROUP_MEMBERS, MemberEvent, MemberKind, Platform, membership,
-    merge_events, sign_event, verify_event,
+    MAX_CLOCK_AHEAD_MS, MAX_GROUP_MEMBERS, MemberEvent, MemberKind, Platform, event_hash,
+    membership, merge_events, sign_event, verify_event,
 };
 use crate::identity::{DeviceId, Identity};
 
@@ -32,9 +32,25 @@ fn join(author: &Identity, joined: &Identity, wall_ms: u64) -> MemberEvent {
     )
 }
 
-fn remove(author: &Identity, removed: &Identity, wall_ms: u64) -> MemberEvent {
+/// A removal of `removed` naming the first of its joins in `known`, as its author saw them (an empty
+/// reference when it saw none).
+fn remove(
+    known: &[MemberEvent],
+    author: &Identity,
+    removed: &Identity,
+    wall_ms: u64,
+) -> MemberEvent {
+    let join = known
+        .iter()
+        .find(|e| matches!(&e.kind, MemberKind::Join { device, .. } if *device == removed.device_id()))
+        .map_or([0; 32], event_hash);
+    removal(author, removed, join, wall_ms)
+}
+
+fn removal(author: &Identity, removed: &Identity, join: [u8; 32], wall_ms: u64) -> MemberEvent {
     let kind = MemberKind::Remove {
         device: removed.device_id(),
+        join,
     };
     sign_event(author, &GROUP, kind, at(wall_ms))
 }
@@ -147,14 +163,13 @@ fn events_with_bad_signatures_or_certificates_or_outside_authors_count_for_nothi
 fn a_backdated_removal_does_not_save_its_author_and_mutual_removal_removes_both() {
     let (a, b, c) = (device(1), device(2), device(3));
     // B is stolen. A removes it at 10; the thief signs removals of A and C stamped just after B's join.
-    let events = [
-        join(&a, &a, 1),
-        join(&a, &b, 2),
-        join(&a, &c, 3),
-        remove(&a, &b, 10),
-        remove(&b, &a, 2),
-        remove(&b, &c, 2),
+    let known = [join(&a, &a, 1), join(&a, &b, 2), join(&a, &c, 3)];
+    let removals = [
+        remove(&known, &a, &b, 10),
+        remove(&known, &b, &a, 2),
+        remove(&known, &b, &c, 2),
     ];
+    let events = [known.as_slice(), removals.as_slice()].concat();
 
     let result = table(&events);
 
@@ -184,12 +199,9 @@ fn a_backdated_removal_does_not_save_its_author_and_mutual_removal_removes_both(
 fn a_removal_counts_whatever_its_stamp() {
     let (a, b, c) = (device(1), device(2), device(3));
 
-    let early = table(&[
-        join(&a, &a, 1),
-        join(&a, &b, 2),
-        join(&a, &c, 50),
-        remove(&a, &c, 3),
-    ]);
+    let known = [join(&a, &a, 1), join(&a, &b, 2), join(&a, &c, 50)];
+    let removal_of_c = remove(&known, &a, &c, 3);
+    let early = table(&[known.as_slice(), std::slice::from_ref(&removal_of_c)].concat());
 
     assert!(early.is_removed(c.device_id()));
     assert_eq!(
@@ -206,7 +218,7 @@ fn events_stamped_before_their_authors_join_count_for_nothing() {
         join(&a, &a, 1),
         join(&a, &b, 5),
         join(&b, &d, 3),
-        remove(&b, &a, 4),
+        remove(&[join(&a, &a, 1)], &b, &a, 4),
         rename(&b, &b, "Backdated", 4),
     ];
 
@@ -230,7 +242,7 @@ fn devices_added_by_a_later_removed_device_wait_for_a_confirmation() {
         join(&a, &c, 2),
         join(&b, &phone, 3),
         join(&phone, &tablet, 4),
-        remove(&a, &b, 6),
+        remove(&[join(&a, &b, 2)], &a, &b, 6),
         // A quarantined device cannot vouch for another.
         confirm(&phone, &tablet, 7),
     ];
@@ -268,7 +280,7 @@ fn a_removed_device_never_comes_back() {
     let result = table(&[
         join(&a, &a, 1),
         join(&a, &b, 2),
-        remove(&a, &b, 3),
+        remove(&[join(&a, &b, 2)], &a, &b, 3),
         join(&a, &b, 4),
         confirm(&a, &b, 5),
     ]);
@@ -326,7 +338,7 @@ fn merging_events_is_a_set_union_without_invalid_or_future_events() {
     let theirs = vec![join(&a, &b, 2), join(&b, &c, 4)];
     let mut with_bad = theirs.clone();
     with_bad.push(forged);
-    with_bad.push(remove(&b, &a, NOW + MAX_CLOCK_AHEAD_MS + 1));
+    with_bad.push(remove(&ours, &b, &a, NOW + MAX_CLOCK_AHEAD_MS + 1));
 
     let merged = merge_events(&GROUP, &ours, &with_bad, NOW);
 
@@ -334,7 +346,7 @@ fn merging_events_is_a_set_union_without_invalid_or_future_events() {
     assert_eq!(merged, merge_events(&GROUP, &theirs, &ours, NOW));
     assert_eq!(merged, merge_events(&GROUP, &merged, &merged, NOW));
     assert_eq!(merged, merge_events(&GROUP, &[], &merged, NOW));
-    let just_in_time = remove(&b, &c, NOW + MAX_CLOCK_AHEAD_MS);
+    let just_in_time = remove(&theirs, &b, &c, NOW + MAX_CLOCK_AHEAD_MS);
     assert_eq!(
         merge_events(&GROUP, &merged, std::slice::from_ref(&just_in_time), NOW).len(),
         4
@@ -358,7 +370,8 @@ fn a_group_is_full_at_sixteen_devices_quarantined_ones_included() {
     for n in 3..=u8::try_from(MAX_GROUP_MEMBERS).unwrap() {
         quarantined.push(join(&second, &device(n), 20 + u64::from(n)));
     }
-    quarantined.push(remove(&founder, &second, 100));
+    let removal_of_second = remove(&quarantined, &founder, &second, 100);
+    quarantined.push(removal_of_second);
     quarantined.push(join(&founder, &device(17), 101));
 
     let result = table(&quarantined);
@@ -387,6 +400,57 @@ fn a_new_member_names_itself_once_its_join_is_stamped() {
     );
 }
 
+#[test]
+fn a_removed_device_cannot_remove_a_device_that_joined_after_its_removal() {
+    let (a, b, stolen) = (device(1), device(2), device(3));
+    let before = [join(&a, &a, 1), join(&a, &stolen, 2)];
+    let cut_off = remove(&before, &a, &stolen, 3);
+    let later = join(&a, &b, 4);
+    // The thief removes B, naming the only joins it knows, its own join, and a guess.
+    let attempts = [
+        remove(&before, &stolen, &b, 5),
+        removal(&stolen, &b, event_hash(&before[1]), 5),
+        removal(&stolen, &b, [7; 32], 5),
+    ];
+    let mut events = vec![before[0].clone(), before[1].clone(), cut_off, later];
+    events.extend(attempts);
+    let mut reversed = events.clone();
+    reversed.reverse();
+
+    for order in [events, reversed] {
+        let result = table(&order);
+        assert!(result.is_member(b.device_id()), "B stays");
+        assert!(result.is_removed(stolen.device_id()));
+        assert!(!result.is_removed(b.device_id()));
+    }
+}
+
+#[test]
+fn a_removal_naming_a_forged_or_foreign_join_has_no_effect() {
+    let (a, b, c) = (device(1), device(2), device(3));
+    let known = [join(&a, &a, 1), join(&a, &b, 2), join(&a, &c, 3)];
+    let mut forged = known[1].clone();
+    forged.signature[0] ^= 1;
+    let attempts = [
+        removal(&a, &b, event_hash(&forged), 4),
+        removal(&a, &b, event_hash(&known[2]), 4),
+    ];
+    let events = [known.as_slice(), attempts.as_slice()].concat();
+
+    let result = table(&events);
+
+    assert!(result.is_member(b.device_id()));
+    assert!(result.removed.is_empty());
+    let valid = remove(&known, &a, &b, 4);
+    let counted = table(&[known.as_slice(), std::slice::from_ref(&valid)].concat());
+    assert!(counted.is_removed(b.device_id()));
+    assert_eq!(
+        counted.members[&a.device_id()].join,
+        event_hash(&known[0]),
+        "each member names the join a removal must cite"
+    );
+}
+
 /// One scripted event: kind (join, remove, confirm, rename), author, target and stamp.
 type Step = (u8, u8, u8, u64);
 
@@ -397,7 +461,8 @@ fn scripted(steps: &[Step]) -> Vec<MemberEvent> {
         let (author, target) = (device(*author), device(*target));
         events.push(match kind {
             0 => join(&author, &target, *stamp),
-            1 => remove(&author, &target, *stamp),
+            // The author has seen the events so far.
+            1 => remove(&events, &author, &target, *stamp),
             2 => confirm(&author, &target, *stamp),
             _ => rename(&author, &target, "Demo-PC", *stamp),
         });

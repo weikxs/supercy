@@ -7,9 +7,11 @@
 //! 1. **Joined.** The founder's self-join admits it. A `Join` admits a device when its author was admitted
 //!    and the join is not stamped before the author's own admission. Any event stamped before its author's
 //!    admission counts for nothing.
-//! 2. **Removed (remove-wins).** A `Remove` signed by any device that was ever admitted removes its target
-//!    for good, whatever the stamps say. Two devices that remove each other are both removed. A removed
-//!    device never becomes a member again.
+//! 2. **Removed (remove-wins).** A `Remove` names its target and the hash of a join of the target that
+//!    counts. Signed by any device that was ever admitted, it removes its target for good, whatever the stamps
+//!    say; two devices that remove each other are both removed; a removed device never becomes a member
+//!    again. A device that was removed is cut off from sessions, so it never learns the joins of devices added
+//!    after that and cannot remove them: a removal naming no join that counts counts for nothing.
 //! 3. **Trusted.** Current members are reached from the founder through joins and confirmations whose
 //!    authors are current members themselves. A device admitted only by a device that was later removed is
 //!    **quarantined**: it is listed, with who added it, but is not a member until a current member signs a
@@ -20,9 +22,9 @@
 //! Received events stamped more than [`MAX_CLOCK_AHEAD_MS`] ahead of the receiver's clock are refused when
 //! they are merged.
 //!
-//! Known limit: a removed device keeps the power to remove: a `Remove` it signs later still counts (the
-//! rules cannot tell it from a backdated one). Removal of every device that could vouch for the others —
-//! for example the founder, when it added everyone — leaves the rest quarantined.
+//! Known limits: a removed device can still remove the devices whose joins it saw before it was removed
+//! (indistinguishable from a removal it signed in time). Removal of every device that could vouch for the
+//! others — for example the founder, when it added everyone — leaves the rest quarantined.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -44,6 +46,8 @@ pub const MAX_CLOCK_AHEAD_MS: u64 = 10 * 60 * 1000;
 
 /// Domain separation for event signatures.
 const EVENT_CONTEXT: &[u8] = b"supercy member v1";
+/// Domain separation for event hashes.
+const EVENT_HASH_CONTEXT: &[u8] = b"supercy member event v1";
 
 /// The platform a device said it runs on when it joined; shown on the devices page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -98,6 +102,9 @@ pub enum MemberKind {
     Remove {
         /// The removed member.
         device: DeviceId,
+        /// The [`event_hash`] of a join of `device` that counts; a removal that names no such join counts for
+        /// nothing.
+        join: [u8; 32],
     },
     /// `device` takes a new name.
     Rename {
@@ -146,6 +153,8 @@ pub struct Member {
     pub name: Option<String>,
     /// The device that signed its join; the founder added itself.
     pub added_by: DeviceId,
+    /// The [`event_hash`] of that join, which a removal of this device names.
+    pub join: [u8; 32],
     /// The current member whose join or confirmation makes it a member; `None` for the founder and for
     /// quarantined devices.
     pub vouched_by: Option<DeviceId>,
@@ -232,6 +241,18 @@ pub fn verify_event(group_id: &GroupId, event: &MemberEvent) -> bool {
         } => verify_dx_cert(*device, group_id, dx_public, dx_cert),
         _ => true,
     }
+}
+
+/// The hash that names an event: BLAKE3 of the event's canonical CBOR, signature included.
+#[must_use]
+pub fn event_hash(event: &MemberEvent) -> [u8; 32] {
+    let mut bytes = Vec::new();
+    // Serializing an in-memory value into a Vec cannot fail.
+    let _ = ciborium::ser::into_writer(&codec::event_to_value(event), &mut bytes);
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(EVENT_HASH_CONTEXT);
+    hasher.update(&bytes);
+    *hasher.finalize().as_bytes()
 }
 
 /// What a signature covers: context, group, author, stamp and the canonical CBOR of the kind.

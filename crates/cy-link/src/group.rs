@@ -234,11 +234,19 @@ impl Group {
         if members.is_removed(device) {
             return Err(GroupError::Removed);
         }
-        if !in_group(&members, device) {
+        let Some(target) = members
+            .members
+            .get(&device)
+            .or_else(|| members.quarantined.get(&device))
+        else {
             return Err(GroupError::NotAMember);
-        }
+        };
+        let removal = MemberKind::Remove {
+            device,
+            join: target.join,
+        };
         tracing::info!("signed a member removal");
-        Ok(self.signed(me, MemberKind::Remove { device }, now_ms))
+        Ok(self.signed(me, removal, now_ms))
     }
 
     /// Vouches for a quarantined `device`. `me` must be a current member.
