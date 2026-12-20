@@ -9,6 +9,9 @@ mod fold;
 mod index;
 mod matcher;
 mod pinyin_forms;
+#[cfg(test)]
+mod reference;
+mod scoring;
 
 pub use index::{Hit, IndexDoc, ListOrder, PinPosition, SearchIndex, SortOrder};
 pub use matcher::{MatchMode, Query, highlight};

@@ -7,8 +7,9 @@ use std::collections::HashSet;
 use cy_model::{Hlc, Item, ItemId, RepKind, Representation};
 
 use crate::fold::fold;
-use crate::matcher::{MatchMode, Query, char_mask, regex_score, score};
+use crate::matcher::{MatchMode, Query, regex_score};
 use crate::pinyin_forms::{PinyinForms, pinyin_forms};
+use crate::scoring::{Needle, best_score, char_mask};
 use crate::{INDEX_TEXT_BYTES, PINYIN_BYTES};
 
 /// What the index needs to know about one item.
@@ -130,7 +131,7 @@ impl Entry {
         }
     }
 
-    fn haystacks(&self, with_pinyin: bool) -> impl Iterator<Item = &str> {
+    fn haystacks(&self, with_pinyin: bool) -> impl Iterator<Item = &str> + Clone {
         let pinyin = self.pinyin.iter().filter(move |_| with_pinyin);
         std::iter::once(&*self.text)
             .chain(pinyin.clone().map(|p| &*p.primary))
@@ -138,12 +139,12 @@ impl Entry {
     }
 
     /// Every term matches the text (or, for subsequence matching, a pinyin form).
-    fn term_score(&self, query: &Query, subsequence: bool) -> Option<u32> {
-        query.terms().iter().try_fold(0u32, |total, term| {
-            let best = self
-                .haystacks(subsequence)
-                .filter_map(|hay| score(hay, term, subsequence))
-                .max()?;
+    fn term_score(&self, needles: &[Needle<'_>], subsequence: bool) -> Option<u32> {
+        if !needles.iter().all(|n| self.mask & n.mask() == n.mask()) {
+            return None;
+        }
+        needles.iter().try_fold(0u32, |total, needle| {
+            let best = best_score(needle, self.haystacks(subsequence), subsequence)?;
             Some(total.saturating_add(best))
         })
     }
@@ -302,16 +303,17 @@ impl SearchIndex {
                 .map(|id| Hit { id, score: 0 })
                 .collect();
         }
+        let needles: Vec<Needle<'_>> = query.terms().iter().map(|t| Needle::new(t)).collect();
         let mut hits = match query.mode() {
-            MatchMode::Fuzzy => self.scored(query, kind, |e| e.term_score(query, true)),
-            MatchMode::Exact => self.scored(query, kind, |e| e.term_score(query, false)),
+            MatchMode::Fuzzy => self.scored(&needles, kind, true),
+            MatchMode::Exact => self.scored(&needles, kind, false),
             MatchMode::Regex => self.regex_hits(query, kind),
             MatchMode::Mixed => {
-                let exact = self.scored(query, kind, |e| e.term_score(query, false));
+                let exact = self.scored(&needles, kind, false);
                 if exact.is_empty() {
                     let regex = self.regex_hits(query, kind);
                     if regex.is_empty() {
-                        self.scored(query, kind, |e| e.term_score(query, true))
+                        self.scored(&needles, kind, true)
                     } else {
                         regex
                     }
@@ -320,28 +322,34 @@ impl SearchIndex {
                 }
             }
         };
-        hits.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.compare(b.1, order)));
+        if limit == 0 {
+            return Vec::new();
+        }
+        // Higher scores first, then list order. The list order ends at the last use, so the
+        // order is total and the best `limit` hits sorted are the first `limit` of all sorted.
+        let compare = |a: &(u32, &Entry), b: &(u32, &Entry)| {
+            b.0.cmp(&a.0).then_with(|| a.1.compare(b.1, order))
+        };
+        if limit < hits.len() {
+            hits.select_nth_unstable_by(limit - 1, compare);
+            hits.truncate(limit);
+        }
+        hits.sort_unstable_by(compare);
         hits.into_iter()
-            .take(limit)
             .map(|(score, e)| Hit { id: e.id, score })
             .collect()
     }
 
-    fn scored<'a>(
-        &'a self,
-        query: &Query,
+    fn scored(
+        &self,
+        needles: &[Needle<'_>],
         kind: Option<RepKind>,
-        score_of: impl Fn(&Entry) -> Option<u32>,
-    ) -> Vec<(u32, &'a Entry)> {
-        let masks: Vec<u64> = query
-            .terms()
-            .iter()
-            .map(|t| char_mask(t.iter().copied()))
-            .collect();
+        subsequence: bool,
+    ) -> Vec<(u32, &Entry)> {
         self.entries
             .iter()
-            .filter(|e| kind_matches(kind, e.kind) && masks.iter().all(|m| e.mask & m == *m))
-            .filter_map(|e| score_of(e).map(|s| (s, e)))
+            .filter(|e| kind_matches(kind, e.kind))
+            .filter_map(|e| e.term_score(needles, subsequence).map(|s| (s, e)))
             .collect()
     }
 
@@ -363,3 +371,7 @@ impl SearchIndex {
             + self.entries.iter().map(Entry::heap_bytes).sum::<usize>()
     }
 }
+
+#[cfg(test)]
+#[path = "index_tests.rs"]
+mod tests;
