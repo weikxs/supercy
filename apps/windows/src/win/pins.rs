@@ -208,7 +208,7 @@ fn handle(
                     clipboard::write(window, &outputs);
                 }
                 Recognized::Nothing => {
-                    message_box(strings.app_name, strings.no_text_found, MB_ICONINFORMATION)
+                    message_box(strings.app_name, strings.no_text_found, MB_ICONINFORMATION);
                 }
             }
             Some(0)
