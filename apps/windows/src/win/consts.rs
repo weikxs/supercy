@@ -6,6 +6,8 @@ pub const WM_DESTROY: u32 = 0x0002;
 pub const WM_ACTIVATE: u32 = 0x0006;
 pub const WM_CLOSE: u32 = 0x0010;
 pub const WM_SETFONT: u32 = 0x0030;
+/// `WM_SETREDRAW`: 0 stops a control drawing itself, 1 lets it draw again.
+pub const WM_SETREDRAW: u32 = 0x000B;
 pub const WM_KEYDOWN: u32 = 0x0100;
 pub const WM_SYSKEYDOWN: u32 = 0x0104;
 pub const WM_COMMAND: u32 = 0x0111;

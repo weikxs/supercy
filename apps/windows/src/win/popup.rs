@@ -6,7 +6,8 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::Graphics::Gdi::{
-    CreateFontIndirectW, DeleteObject, GetStockObject, HFONT, MonitorFromPoint,
+    CreateFontIndirectW, DeleteObject, GetStockObject, HFONT, MonitorFromPoint, RDW_ERASE,
+    RDW_FRAME, RDW_INVALIDATE, RedrawWindow,
 };
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, SystemParametersInfoForDpi};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
@@ -19,8 +20,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use super::consts::{
     DEFAULT_GUI_FONT, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, GWLP_USERDATA,
     LB_ADDSTRING, LB_GETCURSEL, LB_RESETCONTENT, LB_SETCURSEL, LBS_NOINTEGRALHEIGHT, LBS_NOTIFY,
-    MONITOR_DEFAULTTONEAREST, SW_HIDE, SW_SHOW, WM_SETFONT, WS_BORDER, WS_CHILD, WS_EX_CLIENTEDGE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    MONITOR_DEFAULTTONEAREST, SW_HIDE, SW_SHOW, WM_SETFONT, WM_SETREDRAW, WS_BORDER, WS_CHILD,
+    WS_EX_CLIENTEDGE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_TABSTOP, WS_VISIBLE,
+    WS_VSCROLL,
 };
 use super::system::{instance, work_area};
 use crate::text::{crlf, from_wide, wide};
@@ -235,8 +237,31 @@ impl Popup {
         unsafe { SetWindowTextW(self.search, text.as_ptr()) };
     }
 
-    /// Lists `rows` and selects `selected`; `empty` is shown when there are none.
+    /// Lists `rows` and selects `selected`; `empty` is shown when there are none. The list is
+    /// drawn once, after it is filled, not after every row.
     pub fn fill(&self, rows: &[String], selected: Option<usize>, empty: &str) {
+        // SAFETY: plain message on our own list.
+        unsafe { SendMessageW(self.list, WM_SETREDRAW, 0, 0) };
+        self.add_rows(rows, empty);
+        if !rows.is_empty()
+            && let Some(row) = selected
+        {
+            self.select(row);
+        }
+        // SAFETY: plain calls on our own list; the frame takes the scroll bar along.
+        unsafe {
+            SendMessageW(self.list, WM_SETREDRAW, 1, 0);
+            RedrawWindow(
+                self.list,
+                null(),
+                null_mut(),
+                RDW_INVALIDATE | RDW_ERASE | RDW_FRAME,
+            );
+        }
+    }
+
+    /// Replaces the list's rows with `rows`, or with `empty` alone when there are none.
+    fn add_rows(&self, rows: &[String], empty: &str) {
         // SAFETY: the strings are NUL-terminated and copied by the list box.
         unsafe {
             SendMessageW(self.list, LB_RESETCONTENT, 0, 0);
@@ -249,9 +274,6 @@ impl Popup {
                 let text = wide(row);
                 SendMessageW(self.list, LB_ADDSTRING, 0, text.as_ptr() as isize);
             }
-        }
-        if let Some(row) = selected {
-            self.select(row);
         }
     }
 
