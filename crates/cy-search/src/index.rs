@@ -136,7 +136,7 @@ impl Entry {
         }
     }
 
-    fn haystacks(&self, with_pinyin: bool) -> impl Iterator<Item = &str> {
+    fn haystacks(&self, with_pinyin: bool) -> impl Iterator<Item = &str> + Clone {
         let pinyin = self.pinyin.iter().filter(move |_| with_pinyin);
         std::iter::once(&*self.text)
             .chain(pinyin.clone().map(|p| &*p.primary))
