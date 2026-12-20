@@ -27,6 +27,7 @@ use crate::win::consts::{
     EN_CHANGE, LBN_DBLCLK, LBN_SELCHANGE, WA_INACTIVE, WM_ACTIVATE, WM_CLIPBOARDUPDATE, WM_CLOSE,
     WM_COMMAND, WM_DESTROY, WM_HOTKEY, WM_OPEN_HISTORY, WM_TIMER,
 };
+use crate::win::editor;
 use crate::win::ocr::{Recognized, WM_TEXT_FOUND};
 use crate::win::pins;
 use crate::win::popup::{LIST_ID, SEARCH_ID};
@@ -173,6 +174,12 @@ impl App {
             }
             // Saved by the caller, and kept in the history; not copied.
             Intent::Save | Intent::Read => {}
+            Intent::Edit => {
+                let engine = Arc::clone(&self.engine);
+                if !editor::open(shot.png.clone(), engine, self.strings) {
+                    self.notify(self.strings.editor_open_failed.to_owned(), true);
+                }
+            }
         }
         let image = CapturedImage {
             format: ImageFormat::Png,
@@ -365,6 +372,12 @@ impl App {
                 self.hide_history();
                 if let Some(pixels) = crate::image::decode_png(&png) {
                     pins::open(&pixels, png, None, self.strings);
+                }
+            }
+            Action::EditImage(png) => {
+                self.hide_history();
+                if !editor::open(png, Arc::clone(&self.engine), self.strings) {
+                    self.notify(self.strings.editor_open_failed.to_owned(), true);
                 }
             }
             Action::ReadImage(png) => {

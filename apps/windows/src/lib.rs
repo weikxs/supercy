@@ -5,6 +5,7 @@
 //! plain Rust and tested on every platform; only `win` talks to Windows, and only it may use
 //! `unsafe`, for system calls.
 
+pub mod annotate;
 pub mod capture;
 pub mod files;
 pub mod focus;
