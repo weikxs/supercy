@@ -339,10 +339,11 @@ fn engines_pair_sync_remove_and_stop_through_the_ffi() {
     assert!(mac.shell.heard().iter().any(
         |h| matches!(h, Heard::Joined(d) if d.short_fingerprint == laptop_seen.short_fingerprint)
     ));
-    laptop.engine.set_sync_enabled(true).unwrap();
-    wait_until("the laptop's sessions", || state(&laptop).connected == 2);
+    // (On loopback all three announce from one address, which a device refuses to follow when it
+    // shows more than one hint (H2): the laptop stays without sessions here.)
 
-    // Renaming and removing: the removed device is told who removed it, and stops.
+    // Renaming and removing: other members hear of it; the removed device is told who removed
+    // it, and stops.
     pc.engine.rename_this_device("Demo Desk".into()).unwrap();
     wait_until("the new name", || {
         mac.engine
@@ -354,19 +355,32 @@ fn engines_pair_sync_remove_and_stop_through_the_ffi() {
     mac.engine
         .remove_device(laptop_seen.device_id.clone())
         .unwrap();
-    laptop.shell.wait_for("the removal", |heard| {
-        heard.contains(&Heard::Removed(vec!["Demo Mac".into()]))
-    });
-    wait_until("the removed state", || {
-        state(&laptop).state == SyncState::Removed
-    });
     wait_until("the member gone", || {
         pc.engine.sync_devices().unwrap().len() == 2
     });
     laptop.engine.leave_sync().unwrap();
     assert_eq!(state(&laptop).state, SyncState::NotSetUp);
+    mac.engine.remove_device(pc_seen.device_id.clone()).unwrap();
+    pc.shell.wait_for("the removal", |heard| {
+        heard.contains(&Heard::Removed(vec!["Demo Mac".into()]))
+    });
+    wait_until("the removed state", || {
+        state(&pc).state == SyncState::Removed
+    });
+    pc.engine.leave_sync().unwrap();
+    assert_eq!(state(&pc).state, SyncState::NotSetUp);
+    assert_eq!(mac.engine.sync_devices().unwrap().len(), 1);
 
-    // Sync off: nothing listens any more and the runtime goes (T21).
+    // Pause and sync off: nothing listens any more and the runtime goes (T21, L3).
+    assert_eq!(
+        mac.engine.set_sync_paused(true).unwrap().state,
+        SyncState::Paused
+    );
+    assert_eq!(mac.engine.sync_listening_port(), None);
+    assert_eq!(
+        mac.engine.set_sync_paused(false).unwrap().state,
+        SyncState::Running
+    );
     let port = mac.engine.sync_listening_port().unwrap();
     assert_eq!(
         mac.engine.set_sync_enabled(false).unwrap().state,
@@ -375,8 +389,6 @@ fn engines_pair_sync_remove_and_stop_through_the_ffi() {
     assert_eq!(mac.engine.sync_listening_port(), None);
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
     wait_until("the runtime to go", || !mac.engine.has_sync_runtime());
-    pc.engine.set_sync_paused(true).unwrap();
-    assert_eq!(state(&pc).state, SyncState::Paused);
     wait_until("no announcement", || network.announcements() == 0);
     assert!(
         mac.shell
