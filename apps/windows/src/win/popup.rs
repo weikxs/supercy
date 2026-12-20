@@ -159,6 +159,13 @@ impl Popup {
         }
     }
 
+    /// Replaces the key hints (after the language changed).
+    pub fn set_hints(&self, hints: &str) {
+        let text = wide(hints);
+        // SAFETY: `text` is NUL-terminated.
+        unsafe { SetWindowTextW(self.hints, text.as_ptr()) };
+    }
+
     fn set_search(&self, text: &str) {
         let text = wide(text);
         // SAFETY: `text` is NUL-terminated.

@@ -25,6 +25,22 @@ pub struct Strings {
     pub start_with_windows: &'static str,
     /// Tray menu: quit.
     pub quit: &'static str,
+    /// Tray menu: the Settings submenu.
+    pub settings: &'static str,
+    /// Settings: follow the Windows display language.
+    pub language_system: &'static str,
+    /// Settings: paste after choosing.
+    pub paste_automatically: &'static str,
+    /// Settings: paste without formatting by default.
+    pub paste_plain_by_default: &'static str,
+    /// Settings: fuzzy search (with pinyin).
+    pub search_fuzzy: &'static str,
+    /// Settings: exact search.
+    pub search_exact: &'static str,
+    /// Settings: regular-expression search.
+    pub search_regex: &'static str,
+    /// Settings: mixed search.
+    pub search_mixed: &'static str,
     /// The search field's placeholder.
     pub search: &'static str,
     /// An image row.
@@ -50,6 +66,14 @@ const ENGLISH: Strings = Strings {
     clear_history: "Clear History (Keep Pins)",
     start_with_windows: "Start with Windows",
     quit: "Quit Supercy",
+    settings: "Settings",
+    language_system: "Language: Follow Windows",
+    paste_automatically: "Paste After Choosing",
+    paste_plain_by_default: "Paste Without Formatting by Default",
+    search_fuzzy: "Search: Fuzzy (with Pinyin)",
+    search_exact: "Search: Exact",
+    search_regex: "Search: Regular Expression",
+    search_mixed: "Search: Mixed",
     search: "Type to search",
     image: "Image",
     empty: "Nothing copied yet",
@@ -69,6 +93,14 @@ const CHINESE: Strings = Strings {
     clear_history: "清空历史（保留置顶）",
     start_with_windows: "开机时启动",
     quit: "退出 Supercy",
+    settings: "设置",
+    language_system: "语言：跟随 Windows",
+    paste_automatically: "选中后直接粘贴",
+    paste_plain_by_default: "默认粘贴为纯文本",
+    search_fuzzy: "搜索：模糊（支持拼音）",
+    search_exact: "搜索：精确",
+    search_regex: "搜索：正则表达式",
+    search_mixed: "搜索：混合",
     search: "输入以搜索",
     image: "图片",
     empty: "还没有复制过内容",

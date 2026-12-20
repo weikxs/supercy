@@ -34,9 +34,10 @@ use super::system::{
     activate, app_of, claim_single_instance, cursor, foreground, held_keys, instance, message,
     now_ms, press_paste, system_is_chinese, wake_running,
 };
-use super::tray::{self, MenuItem};
+use super::tray::{self, Chosen, MenuItem, MenuState};
 use crate::history::{Action, History, row_title};
 use crate::input::{self, Command, FALLBACK_SHORTCUT, HotKey, modifier};
+use crate::preferences::Preference;
 use crate::snapshot;
 use crate::strings::Strings;
 
@@ -312,7 +313,7 @@ fn handle(
 /// Left click opens the history; right click shows the menu (outside the app's borrow, since the
 /// menu runs its own message loop and copies may arrive meanwhile).
 fn tray_event(cell: &RefCell<Option<App>>, event: u32) -> Option<LRESULT> {
-    let (window, strings, paused, starts_with_windows) = {
+    let (window, strings, state) = {
         let mut guard = cell.try_borrow_mut().ok()?;
         let app = guard.as_mut()?;
         if event == WM_LBUTTONUP {
@@ -326,11 +327,19 @@ fn tray_event(cell: &RefCell<Option<App>>, event: u32) -> Option<LRESULT> {
             .engine
             .pause_status(now_ms())
             .is_ok_and(|status| status.paused);
-        (app.window, app.strings, paused, startup::is_enabled())
+        let state = MenuState {
+            paused,
+            starts_with_windows: startup::is_enabled(),
+            settings: app.engine.settings().ok(),
+        };
+        (app.window, app.strings, state)
     };
-    let item = tray::choose(window, strings, paused, starts_with_windows)?;
+    let chosen = tray::choose(window, strings, &state)?;
     if let Some(app) = cell.try_borrow_mut().ok()?.as_mut() {
-        app.menu(item);
+        match chosen {
+            Chosen::Item(item) => app.menu(item),
+            Chosen::Preference(preference) => app.prefer(preference),
+        }
     }
     Some(0)
 }
@@ -481,6 +490,20 @@ impl App {
                 }
             }
             Action::Failed(reason) => message(self.strings.app_name, &reason, MB_ICONERROR),
+        }
+    }
+
+    /// Saves a choice of the Settings menu; a new language applies to the texts at once.
+    fn prefer(&mut self, preference: Preference) {
+        let Ok(settings) = self.engine.settings() else {
+            return;
+        };
+        match self.engine.update_settings(preference.applied(&settings)) {
+            Ok(saved) => {
+                self.strings = Strings::for_language(saved.language, system_is_chinese());
+                self.popup.set_hints(self.strings.hints);
+            }
+            Err(error) => message(self.strings.app_name, &error.to_string(), MB_ICONERROR),
         }
     }
 
