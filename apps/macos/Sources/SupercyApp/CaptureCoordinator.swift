@@ -56,7 +56,7 @@ final class CaptureCoordinator {
     private func freeze(repeatLast: Bool) {
         guard !isBusy else { return }
         isCapturing = true
-        ScreenCapturer.captureDisplays { [weak self] result in
+        ScreenCapturer.captureDisplays(hidingDesktopIcons: output.hidesDesktopIcons) { [weak self] result in
             guard let self else { return }
             self.isCapturing = false
             switch result {

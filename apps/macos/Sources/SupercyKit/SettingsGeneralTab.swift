@@ -39,6 +39,7 @@ struct GeneralTab: View {
                 Text(L10n.text(.annotate).replacingOccurrences(of: "…", with: "")).tag(CaptureDefault.annotate)
                 Text(L10n.text(.pinToScreen)).tag(CaptureDefault.pin)
             }
+            Toggle(L10n.text(.hideDesktopIcons), isOn: binding(model, \.hideDesktopIcons))
             Toggle(L10n.text(.restorePins), isOn: binding(model, \.restorePins))
                 .help(L10n.text(.restorePinsNote))
             Picker(L10n.text(.language), selection: binding(model, \.language)) {
