@@ -21,7 +21,8 @@ public struct PasteboardChange {
 
 /// Turns the pasteboard into a `ClipboardSnapshot` for the core. All decisions (markers,
 /// ignore lists, limits) are the core's; the reader only reads, caps sizes and converts TIFF to
-/// PNG (macOS images are often uncompressed TIFF, many times larger).
+/// PNG (macOS images are often uncompressed TIFF, many times larger; the core's capture plan allows
+/// for that conversion). What to read comes from the core's capture plan.
 public struct SnapshotReader {
     /// Data larger than this is not read into the snapshot; only its size is passed on.
     public static let maxEntryBytes = 16 * 1024 * 1024
@@ -51,29 +52,46 @@ public struct SnapshotReader {
                                 frontApp: frontApp.frontApp(), capturedAtMs: nowMs)
     }
 
-    /// The change with type names only (and the few markers whose meaning is in their data), for
-    /// a copy the core drops on its types alone: no content is read.
-    public func typesOnly(_ change: PasteboardChange) -> ClipboardSnapshot {
-        let entries = zip(change.items, change.types).flatMap { item, types in
-            types.map { type in
-                Self.clipEntry(PasteboardEntry(type: type, data: CaptureTypes.isDataMarker(type) ? item.data(forType: type) : nil))
-            }
-        }
+    /// The change with its type names and only the data `wanted` (the core's capture plan) asks
+    /// for, for a copy the core drops on its types alone: then only the few markers whose meaning
+    /// is in their data are read.
+    public func typesOnly(_ change: PasteboardChange, wanted: [[Bool]]) -> ClipboardSnapshot {
+        let entries = Self.entries(of: change, wanted: wanted).flatMap { $0.map(Self.clipEntry) }
         return ClipboardSnapshot(entries: entries, frontApp: change.frontApp, capturedAtMs: change.capturedAtMs)
     }
 
-    /// The change with the data the core can use (see `CaptureTypes.wanted`), TIFF turned into
-    /// PNG and the thumbnail made; `nil` when the pasteboard changed meanwhile (a newer change
-    /// wins). Slow for large content: call it off the main thread.
-    public func read(_ change: PasteboardChange) -> ClipboardSnapshot? {
-        let wanted = CaptureTypes.wanted(change.types)
-        let items = zip(change.items, zip(change.types, wanted)).map { item, typesAndWanted in
-            zip(typesAndWanted.0, typesAndWanted.1).map { type, isWanted in
-                PasteboardEntry(type: type, data: isWanted ? item.data(forType: type) : nil)
-            }
-        }
+    /// The change with the data the core uses (`wanted`, from the core's capture plan) and the
+    /// thumbnail's source, TIFF turned into PNG and the thumbnail made; `nil` when the pasteboard
+    /// changed meanwhile (a newer change wins). Slow for large content: call it off the main thread.
+    public func read(_ change: PasteboardChange, wanted: [[Bool]]) -> ClipboardSnapshot? {
+        let items = Self.entries(of: change, wanted: Self.addingThumbnailSource(to: wanted, types: change.types))
         guard pasteboard.changeCount == change.changeCount else { return nil }
         return Self.snapshot(of: items, frontApp: change.frontApp, at: change.capturedAtMs)
+    }
+
+    /// Every type of the change, with its data read where `wanted` says so.
+    private static func entries(of change: PasteboardChange, wanted: [[Bool]]) -> [[PasteboardEntry]] {
+        zip(change.items, change.types).enumerated().map { index, itemAndTypes in
+            let (item, types) = itemAndTypes
+            let wantedTypes = index < wanted.count ? wanted[index] : []
+            return types.enumerated().map { position, type in
+                let isWanted = position < wantedTypes.count && wantedTypes[position]
+                return PasteboardEntry(type: type, data: isWanted ? item.data(forType: type) : nil)
+            }
+        }
+    }
+
+    /// `wanted` plus the image types of the first item carrying one of `imageTypes`: the
+    /// thumbnail is the shell's own (made here, from the first such entry), so the core's plan
+    /// does not cover it. That item is usually the one whose image the core keeps.
+    static func addingThumbnailSource(to wanted: [[Bool]], types: [[String]]) -> [[Bool]] {
+        guard let thumbnailItem = types.firstIndex(where: { $0.contains(where: imageTypes.contains) }) else {
+            return wanted
+        }
+        return wanted.enumerated().map { index, wantedTypes in
+            guard index == thumbnailItem, index < types.count else { return wantedTypes }
+            return zip(wantedTypes, types[index]).map { isWanted, type in isWanted || imageTypes.contains(type) }
+        }
     }
 
     static func snapshot(of items: [[PasteboardEntry]], frontApp: SourceApp?, at nowMs: UInt64) -> ClipboardSnapshot {

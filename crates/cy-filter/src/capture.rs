@@ -15,7 +15,7 @@ pub(crate) struct Built {
 
 /// Where a clipboard type goes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Slot {
+pub(crate) enum Slot {
     Text,
     Html,
     Rtf,
@@ -57,7 +57,7 @@ const TYPES: &[(&str, Slot)] = &[
     ("image/gif", Slot::Image(ImageFormat::Gif)),
 ];
 
-fn slot_of(type_id: &str) -> Option<Slot> {
+pub(crate) fn slot_of(type_id: &str) -> Option<Slot> {
     TYPES
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(type_id))
@@ -75,17 +75,41 @@ struct Slots<'a> {
     files: Vec<String>,
 }
 
+/// For each type name in clipboard order, the slot ingest reads that entry into, or `None` when
+/// ingest never reads it: the first text, HTML, RTF, link and image entry, and every file
+/// reference. The one place this is decided, for building and for [`crate::capture_plan`].
+pub(crate) fn used_slots<'a>(type_ids: impl IntoIterator<Item = &'a str>) -> Vec<Option<Slot>> {
+    let mut taken: Vec<Slot> = Vec::new();
+    type_ids
+        .into_iter()
+        .map(|type_id| {
+            let slot = slot_of(type_id)?;
+            let kind = match slot {
+                Slot::FileUrl | Slot::UriList => return Some(slot),
+                Slot::Image(_) => Slot::Image(ImageFormat::Png),
+                other => other,
+            };
+            if taken.contains(&kind) {
+                return None;
+            }
+            taken.push(kind);
+            Some(slot)
+        })
+        .collect()
+}
+
 fn sort_into_slots(entries: &[ClipEntry]) -> Slots<'_> {
+    let used = used_slots(entries.iter().map(|entry| entry.type_id.as_str()));
     let mut slots = Slots::default();
-    for entry in entries {
-        match slot_of(&entry.type_id) {
-            Some(Slot::Text) => slots.text = slots.text.or(Some(entry)),
-            Some(Slot::Html) => slots.html = slots.html.or(Some(entry)),
-            Some(Slot::Rtf) => slots.rtf = slots.rtf.or(Some(entry)),
-            Some(Slot::Url) => slots.url = slots.url.or(Some(entry)),
+    for (entry, slot) in entries.iter().zip(used) {
+        match slot {
+            Some(Slot::Text) => slots.text = Some(entry),
+            Some(Slot::Html) => slots.html = Some(entry),
+            Some(Slot::Rtf) => slots.rtf = Some(entry),
+            Some(Slot::Url) => slots.url = Some(entry),
             Some(Slot::FileUrl) => slots.files.extend(file_urls(entry, false)),
             Some(Slot::UriList) => slots.files.extend(file_urls(entry, true)),
-            Some(Slot::Image(format)) => slots.image = slots.image.or(Some((entry, format))),
+            Some(Slot::Image(format)) => slots.image = Some((entry, format)),
             None => {}
         }
     }

@@ -28,7 +28,7 @@ pub use cy_search::MatchMode;
 pub use cy_search::{PinPosition, SortOrder};
 pub use engine::Engine;
 pub use error::EngineError;
-pub use ingest::{IngestOutcome, IngestReport};
+pub use ingest::{CapturePlan, IngestOutcome, IngestReport};
 pub use pause::PauseState;
 pub use saved_annotation::SavedAnnotation;
 pub use screen_pins::MAX_SAVED_PINS_BYTES;

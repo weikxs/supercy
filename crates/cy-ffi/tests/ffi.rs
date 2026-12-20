@@ -319,6 +319,40 @@ fn pause_skip_and_resume_through_the_interface() {
 }
 
 #[test]
+fn capture_plan_through_the_interface() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(&dir, &Arc::new(DemoKeychain::default())).unwrap();
+    let items = vec![
+        vec![
+            "public.utf8-plain-text".to_owned(),
+            "com.adobe.pdf".to_owned(),
+        ],
+        vec!["public.png".to_owned()],
+    ];
+    let concealed = vec![vec![
+        "public.utf8-plain-text".to_owned(),
+        "org.nspasteboard.ConcealedType".to_owned(),
+    ]];
+
+    let recorded = engine.capture_plan(items.clone(), None, T0).unwrap();
+    let dropped = engine.capture_plan(concealed, None, T0).unwrap();
+    engine.skip_next().unwrap();
+    let skipped = engine.capture_plan(items, None, T0).unwrap();
+
+    assert_eq!(recorded.drop_without_data, None);
+    assert_eq!(recorded.wanted, vec![vec![true, false], vec![true]]);
+    assert_eq!(
+        dropped.drop_without_data,
+        Some(IngestOutcome::Dropped {
+            reason: DropReason::Concealed
+        })
+    );
+    assert_eq!(dropped.wanted, vec![vec![false, false]]);
+    assert_eq!(skipped.drop_without_data, Some(IngestOutcome::Skipped));
+    assert_eq!(engine.pause_status(T0).unwrap().skip_next, 1);
+}
+
+#[test]
 fn pin_keys_through_the_interface() {
     let dir = tempfile::tempdir().unwrap();
     let engine = open(&dir, &Arc::new(DemoKeychain::default())).unwrap();

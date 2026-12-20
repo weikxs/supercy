@@ -65,6 +65,7 @@ pub use sync_types::{
     SyncStatus,
 };
 pub use types::{
-    ClipEntry, ClipboardSnapshot, DropReason, ImageFormat, IngestOutcome, IngestResult, ItemKind,
-    ItemSummary, PasteRepresentation, PinsImport, SearchMode, SourceApp, TextRange,
+    CapturePlan, ClipEntry, ClipboardSnapshot, DropReason, ImageFormat, IngestOutcome,
+    IngestResult, ItemKind, ItemSummary, PasteRepresentation, PinsImport, SearchMode, SourceApp,
+    TextRange,
 };

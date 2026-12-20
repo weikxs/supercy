@@ -243,9 +243,11 @@ final class CaptureReadTests: XCTestCase {
                         PasteboardEntry(type: PasteboardType.tiff, data: try Self.tiff())]]),
         ]
         for (name, items) in fixtures {
-            let everything = try stored(items, reading: { $0.snapshot(at: demoNow) })
-            let wanted = try stored(items, reading: { reader in
-                try XCTUnwrap(reader.read(reader.change(at: demoNow)))
+            let everything = try stored(items, reading: { reader, _ in reader.snapshot(at: demoNow) })
+            let wanted = try stored(items, reading: { reader, engine in
+                let change = reader.change(at: demoNow)
+                let plan = try engine.capturePlan(items: change.types, frontApp: change.frontApp, nowMs: demoNow)
+                return try XCTUnwrap(reader.read(change, wanted: plan.wanted))
             })
             XCTAssertNotNil(everything.payload, name)
             XCTAssertEqual(wanted.payload, everything.payload, name)
@@ -261,12 +263,13 @@ final class CaptureReadTests: XCTestCase {
     }
 
     /// What a fresh engine stores for `items` read with `reading`.
-    private func stored(_ items: [[PasteboardEntry]], reading: (SnapshotReader) throws -> ClipboardSnapshot) throws
+    private func stored(_ items: [[PasteboardEntry]],
+                        reading: (SnapshotReader, SupercyEngine) throws -> ClipboardSnapshot) throws
         -> (payload: [PasteRepresentation]?, thumbnail: Data?, preview: String?) {
         let pasteboard = InMemoryPasteboard()
         pasteboard.write(items: items)
         let engine = try makeEngine(self)
-        let snapshot = try reading(SnapshotReader(pasteboard: pasteboard, frontApp: FakeFrontApp()))
+        let snapshot = try reading(SnapshotReader(pasteboard: pasteboard, frontApp: FakeFrontApp()), engine)
         guard case let .stored(id, _) = try engine.ingest(snapshot: snapshot).outcome else { return (nil, nil, nil) }
         let summary = try engine.list(kind: nil, offset: 0, limit: 1).first
         return (try engine.payload(id: id), try engine.thumbnail(id: id), summary?.preview)
