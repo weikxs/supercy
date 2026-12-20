@@ -9,6 +9,8 @@ pub struct Strings {
     pub app_name: &'static str,
     /// Tray menu: open the history.
     pub open_history: &'static str,
+    /// Tray menu: take a screenshot.
+    pub take_screenshot: &'static str,
     /// Tray menu: pause for 15 minutes.
     pub pause_15: &'static str,
     /// Tray menu: pause for an hour.
@@ -60,6 +62,7 @@ pub struct Strings {
 const ENGLISH: Strings = Strings {
     app_name: "Supercy",
     open_history: "Open History",
+    take_screenshot: "Take Screenshot",
     pause_15: "Pause for 15 Minutes",
     pause_60: "Pause for 1 Hour",
     pause_open: "Pause Until Resumed",
@@ -88,6 +91,7 @@ const ENGLISH: Strings = Strings {
 const CHINESE: Strings = Strings {
     app_name: "Supercy",
     open_history: "打开历史",
+    take_screenshot: "截图",
     pause_15: "暂停 15 分钟",
     pause_60: "暂停 1 小时",
     pause_open: "暂停直到恢复",
