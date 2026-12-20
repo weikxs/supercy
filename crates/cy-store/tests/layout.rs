@@ -303,8 +303,8 @@ fn a_row_whose_body_cannot_be_read_stays_unreadable_after_the_rebuild() {
 
     let listed = entries(&store);
     assert_eq!(listed.len(), 2);
-    assert_eq!(listed[0].as_ref().map(|e| e.id), Ok(good.id));
-    assert_eq!(listed[1], Err(bad.id));
+    assert_eq!(listed[0], Err(bad.id));
+    assert_eq!(listed[1].as_ref().map(|e| e.id), Ok(good.id));
     assert_eq!(store.load().unwrap().unreadable, vec![bad.id]);
 }
 
