@@ -24,8 +24,8 @@ recognition. Private by default: encrypted on disk, no account, no cloud, no tel
 > [!NOTE]
 > Supercy is in **early development**. There is no release to download yet. The macOS app (clipboard history,
 > screenshots, annotation, pins and text recognition) and a Windows tray app with most of those features build
-> from source and pass their automated tests in CI; both still have to be tried by hand before a first release. Sync
-> between devices is not built yet.
+> from source and pass their automated tests in CI; both still have to be tried by hand before a first release. LAN
+> sync between the two is built and tested in CI, but has not been tried between real devices yet.
 
 ## Features
 
@@ -41,7 +41,7 @@ recognition. Private by default: encrypted on disk, no account, no cloud, no tel
 | 🔤 **Text recognition** | Copy the text in a screenshot, a pin or any image in the history. Chinese and English, recognised on the device by the system. |
 | 🔒 **Private by default** | Content that password managers mark as concealed or transient is never stored; apps can be ignored; sensitive items expire; the history is encrypted on disk with its key in the system keystore. |
 | 🪶 **Light** | Native apps (SwiftUI/AppKit on macOS, Win32 on Windows), no web view. Target: at most 30 MB of memory and no CPU use while idle (not measured on a release yet). |
-| 🔄 **Sync (planned)** | Between your own devices on the local network, end-to-end encrypted, after pairing with a QR code or a one-time code. No server by default. |
+| 🔄 **Sync** | Between your own Macs and PCs on the local network, end-to-end encrypted, after pairing with a QR code or a one-time code and comparing a check code. Only on networks you approve; deletes can be restored for 7 days; sensitive items never leave the device. No server. |
 
 The only request Supercy makes to the internet is **Check for Updates**, when you choose it.
 
@@ -174,8 +174,8 @@ The main keys in the history; every key is listed in the app's settings and menu
 
 | Platform | State |
 |---|---|
-| macOS 14 or newer, Apple silicon and Intel | Menu-bar app: everything above except sync |
-| Windows 10 and 11, 64-bit | Tray app: history, search and paste, snippets, region screenshots, the annotation editor, pins and text recognition; no sync |
+| macOS 14 or newer, Apple silicon and Intel | Menu-bar app: everything above |
+| Windows 10 and 11, 64-bit | Tray app: history, search and paste, snippets, region screenshots, the annotation editor, pins, text recognition and sync |
 | Linux | Planned |
 | iOS and Android | Last; send and receive by hand only, because they do not let apps read the clipboard in the background |
 
@@ -186,7 +186,7 @@ The main keys in the history; every key is listed in the app's settings and menu
 | 0.1 | Clipboard history with the full core feature set | Built, being tried by hand |
 | 0.2 | Screenshots, annotation and pins | Built, being tried by hand |
 | 0.3 | Snippets, edit before paste, merge, text recognition, file references | Built, being tried by hand |
-| 0.4 | Sync between your own devices on the local network | Not started |
+| 0.4 | Sync between your own devices on the local network | Built, being tried by hand |
 | 1.0 | Release: measured resource use, privacy audit | Not started |
 
 ## Install
@@ -263,8 +263,8 @@ The core is written in Rust (`crates/`); each platform has a thin native shell (
 | `cy-platform` | Keystore and clock traits, with in-memory versions for tests |
 | `cy-engine` | The core service: capture, deduplicate, store, search, pin, expire; no threads or timers |
 | `cy-annotate` | The annotation editor's core: shapes, undo and redo, rendering and export |
-| `cy-link` | Pairing devices on the local network: device identities, signed group membership, the pairing window and code, the encrypted Noise channel and mDNS discovery; and the always-on sync session between paired devices, on approved networks only (not used by the apps yet) |
-| `cy-sync` | History sync rules, pure and without I/O: signed operations and their strict CBOR format, checks on everything received, safe rich text, merging, budgets and catch-up (not used by the apps yet) |
+| `cy-link` | Pairing devices on the local network: device identities, signed group membership, the pairing window and code, the encrypted Noise channel and mDNS discovery; and the always-on sync session between paired devices, on approved networks only |
+| `cy-sync` | History sync rules, pure and without I/O: signed operations and their strict CBOR format, checks on everything received, safe rich text, merging, budgets and catch-up |
 | `cy-ffi` | The engine and the editor for the apps (UniFFI); Swift bindings are committed in `bindings/swift` |
 | `cy-bindgen` | Generates the Swift bindings (run in Docker) |
 
