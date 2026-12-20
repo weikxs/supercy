@@ -101,7 +101,7 @@ fn keystrokes(index: &SearchIndex) -> Vec<(Duration, &'static str)> {
                 (start.elapsed(), typed)
             })
             .collect();
-    times.sort_by(|a, b| b.0.cmp(&a.0));
+    times.sort_by_key(|t| std::cmp::Reverse(t.0));
     times
 }
 
