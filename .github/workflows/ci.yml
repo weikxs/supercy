@@ -80,3 +80,10 @@ jobs:
         run: cargo test -p supercy-windows --locked
       - name: Release build
         run: cargo build -p supercy-windows --release --locked
+      # The unsigned build of this pull request, for trying it on Windows (kept two weeks).
+      - name: Keep supercy.exe
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: supercy-windows-x64
+          path: target/release/supercy.exe
+          retention-days: 14

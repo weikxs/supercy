@@ -6,20 +6,24 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use cy_ffi::SourceApp;
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, POINT, RECT};
+use windows_sys::Win32::Foundation::{GetLastError, HANDLE};
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO, MonitorFromPoint};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW};
+use windows_sys::Win32::System::Threading::{
+    CreateMutexW, OpenProcess, QueryFullProcessImageNameW,
+};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, INPUT, INPUT_0, KEYBDINPUT, SendInput,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetForegroundWindow, GetWindowThreadProcessId, MessageBoxW, SetForegroundWindow,
+    AllowSetForegroundWindow, FindWindowW, GetCursorPos, GetForegroundWindow,
+    GetWindowThreadProcessId, MessageBoxW, PostMessageW, SetForegroundWindow,
 };
 
 use super::consts::{
-    INPUT_KEYBOARD, KEYEVENTF_KEYUP, MONITOR_DEFAULTTONEAREST, PROCESS_QUERY_LIMITED_INFORMATION,
-    VK_CONTROL, VK_MENU, VK_SHIFT,
+    ERROR_ALREADY_EXISTS, INPUT_KEYBOARD, KEYEVENTF_KEYUP, MONITOR_DEFAULTTONEAREST,
+    PROCESS_QUERY_LIMITED_INFORMATION, VK_CONTROL, VK_MENU, VK_SHIFT, WM_OPEN_HISTORY,
 };
 use crate::input::Held;
 use crate::text::{from_wide, wide};
@@ -175,5 +179,44 @@ fn rect() -> RECT {
         top: 0,
         right: 0,
         bottom: 0,
+    }
+}
+
+/// The name of the lock only one running Supercy holds (per Windows session).
+const INSTANCE_LOCK: &str = r"Local\Supercy.SingleInstance";
+/// `ASFW_ANY`: any process may bring its window to the front next.
+const ASFW_ANY: u32 = u32::MAX;
+
+/// Takes the single-instance lock, held until the process ends; `None` when another Supercy
+/// already runs.
+pub fn claim_single_instance() -> Option<HANDLE> {
+    let name = wide(INSTANCE_LOCK);
+    // SAFETY: `name` is NUL-terminated; the last error is read right after the call.
+    let (lock, existed) = unsafe {
+        let lock = CreateMutexW(null(), 0, name.as_ptr());
+        (lock, GetLastError() == ERROR_ALREADY_EXISTS)
+    };
+    if lock.is_null() {
+        return None;
+    }
+    if existed {
+        // SAFETY: our handle to the other instance's lock, closed once.
+        unsafe { CloseHandle(lock) };
+        return None;
+    }
+    Some(lock)
+}
+
+/// Asks the Supercy already running (its window of `class` titled `title`) to open its history,
+/// letting it come to the front.
+pub fn wake_running(class: &[u16], title: &str) {
+    let title = wide(title);
+    // SAFETY: both strings are NUL-terminated; a missing window gives null and nothing is sent.
+    unsafe {
+        let window = FindWindowW(class.as_ptr(), title.as_ptr());
+        if !window.is_null() {
+            AllowSetForegroundWindow(ASFW_ANY);
+            PostMessageW(window, WM_OPEN_HISTORY, 0, 0);
+        }
     }
 }

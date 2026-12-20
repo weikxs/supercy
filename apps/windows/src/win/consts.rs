@@ -79,3 +79,18 @@ pub const VK_CONTROL: u16 = 0x11;
 pub const VK_MENU: u16 = 0x12;
 pub const MB_ICONINFORMATION: u32 = 0x40;
 pub const MB_ICONERROR: u32 = 0x10;
+
+// Registry, single instance, icons.
+pub const ERROR_SUCCESS: u32 = 0;
+pub const ERROR_FILE_NOT_FOUND: u32 = 2;
+pub const ERROR_ALREADY_EXISTS: u32 = 183;
+pub const KEY_READ: u32 = 0x0002_0019;
+pub const KEY_SET_VALUE: u32 = 0x0002;
+pub const REG_SZ: u32 = 1;
+pub const MF_CHECKED: u32 = 0x8;
+/// `SM_CXSMICON`: the width of a small icon (the tray's).
+pub const SM_CXSMICON: i32 = 49;
+/// The icon format version `CreateIconFromResourceEx` expects.
+pub const ICON_VERSION: u32 = 0x0003_0000;
+/// `WM_APP + 2`: another start of Supercy asks this one to open the history.
+pub const WM_OPEN_HISTORY: u32 = WM_APP + 2;

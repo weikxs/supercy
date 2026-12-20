@@ -16,6 +16,7 @@ mod clipboard;
 mod consts;
 mod keystore;
 mod popup;
+mod startup;
 mod system;
 mod tray;
 
