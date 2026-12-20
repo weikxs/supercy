@@ -30,23 +30,18 @@ pub(crate) fn pinyin_forms(folded: &str, limit: usize) -> Option<PinyinForms> {
     let mut alternate = String::new();
     let mut has_alternate = false;
     for c in folded.chars() {
-        let Some(multi) = c.to_pinyin_multi() else {
-            // Not Chinese: the character itself in both forms, without allocating.
-            let len = c.len_utf8();
-            if primary.len() + len > limit || alternate.len() + len > limit {
-                break;
-            }
-            primary.push(c);
-            alternate.push(c);
-            continue;
-        };
-        let (first, second) = readings(c, multi);
+        // Not Chinese: the character itself in both forms.
+        let (first, second) = c
+            .to_pinyin_multi()
+            .map_or((Reading::raw(c), Reading::raw(c)), |multi| {
+                readings(c, multi)
+            });
         if primary.len() + first.len() > limit || alternate.len() + second.len() > limit {
             break;
         }
         has_alternate |= first != second;
-        primary.push_str(&first);
-        alternate.push_str(&second);
+        first.push_to(&mut primary);
+        second.push_to(&mut alternate);
     }
     Some(PinyinForms {
         primary: primary.into_boxed_str(),
@@ -54,20 +49,46 @@ pub(crate) fn pinyin_forms(folded: &str, limit: usize) -> Option<PinyinForms> {
     })
 }
 
-/// The first and second readings of the Chinese character `c` as capitalized syllables.
-fn readings(c: char, multi: PinyinMulti) -> (String, String) {
-    let mut plain = multi.into_iter().map(|p| capitalize(p.plain()));
-    let first = plain.next().unwrap_or_else(|| c.to_string());
-    let second = plain.next().unwrap_or_else(|| first.clone());
-    (first, second)
+/// A capitalized syllable, or a character kept as it is, without allocating: its first
+/// character and the rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Reading {
+    head: Option<char>,
+    tail: &'static str,
 }
 
-fn capitalize(syllable: &str) -> String {
-    let mut chars = syllable.chars();
-    chars
-        .next()
-        .map(|first| first.to_ascii_uppercase().to_string() + chars.as_str())
-        .unwrap_or_default()
+impl Reading {
+    const fn raw(c: char) -> Self {
+        Self {
+            head: Some(c),
+            tail: "",
+        }
+    }
+
+    fn capitalized(syllable: &'static str) -> Self {
+        let mut chars = syllable.chars();
+        Self {
+            head: chars.next().map(|first| first.to_ascii_uppercase()),
+            tail: chars.as_str(),
+        }
+    }
+
+    fn len(self) -> usize {
+        self.head.map_or(0, char::len_utf8) + self.tail.len()
+    }
+
+    fn push_to(self, out: &mut String) {
+        out.extend(self.head);
+        out.push_str(self.tail);
+    }
+}
+
+/// The first and second readings of the Chinese character `c` as capitalized syllables.
+fn readings(c: char, multi: PinyinMulti) -> (Reading, Reading) {
+    let mut plain = multi.into_iter().map(|p| Reading::capitalized(p.plain()));
+    let first = plain.next().unwrap_or(Reading::raw(c));
+    let second = plain.next().unwrap_or(first);
+    (first, second)
 }
 
 #[cfg(test)]

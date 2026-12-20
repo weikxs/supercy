@@ -789,6 +789,7 @@ name = "cy-search"
 version = "0.0.0"
 dependencies = [
  "cy-model",
+ "memchr",
  "pinyin",
  "proptest",
  "regex",
