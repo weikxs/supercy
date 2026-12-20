@@ -231,7 +231,7 @@ fn chunks_out_of_order_or_inconsistent_are_refused() {
     let hello = Message::Hello(Hello::new(3)).encode();
     let (first, second) = hello.split_at(hello.len() / 2);
     let nested = Message::Chunk(chunk(0, 2, &[1])).encode();
-    let (nested_a, nested_b) = nested.split_at(nested.len() / 2);
+    let (nested_head, nested_tail) = nested.split_at(nested.len() / 2);
 
     let mut reassembler = Reassembler::default();
     assert_eq!(
@@ -257,9 +257,9 @@ fn chunks_out_of_order_or_inconsistent_are_refused() {
         reassembler.push(chunk(1, 2, second)),
         Ok(Some(Message::Hello(Hello::new(3))))
     );
-    assert_eq!(reassembler.push(chunk(0, 2, nested_a)), Ok(None));
+    assert_eq!(reassembler.push(chunk(0, 2, nested_head)), Ok(None));
     assert_eq!(
-        reassembler.push(chunk(1, 2, nested_b)),
+        reassembler.push(chunk(1, 2, nested_tail)),
         Err(DecodeError::Malformed)
     );
     let half = vec![0; MAX_MESSAGE_BYTES / 2 + 1];

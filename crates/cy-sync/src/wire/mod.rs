@@ -263,9 +263,9 @@ fn map(pairs: Vec<(u64, Value)>) -> Value {
     )
 }
 
-fn decode_bytes(bytes: &[u8]) -> Result<Message, DecodeError> {
-    scan::scan(bytes)?;
-    let value: Value = ciborium::de::from_reader_with_recursion_limit(bytes, 2 * MAX_DEPTH)
+fn decode_bytes(encoded: &[u8]) -> Result<Message, DecodeError> {
+    scan::scan(encoded)?;
+    let value: Value = ciborium::de::from_reader_with_recursion_limit(encoded, 2 * MAX_DEPTH)
         .map_err(|_| DecodeError::Malformed)?;
     let mut fields = Fields::read(value, &[KEY_VERSION, KEY_KIND, KEY_BODY], &[])?;
     let version = uint(&fields.take(KEY_VERSION)?)?;

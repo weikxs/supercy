@@ -141,9 +141,9 @@ fn control(text: &[u8]) -> Option<Control<'_>> {
     })
 }
 
-/// How many bytes at the start of `text` satisfy `test`.
-fn run(text: &[u8], test: fn(&u8) -> bool) -> usize {
-    text.iter().take_while(|byte| test(byte)).count()
+/// How many bytes at the start of `text` satisfy `accept`.
+fn run(text: &[u8], accept: fn(&u8) -> bool) -> usize {
+    text.iter().take_while(|byte| accept(byte)).count()
 }
 
 /// Whether a group whose content starts with `text` is dropped: an ignorable destination or one
