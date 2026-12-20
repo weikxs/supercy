@@ -20,7 +20,8 @@ Nothing has been released yet. This section records what exists on `main` so far
   arrows, pen, highlighter, text, numbered steps, mosaic and blur; select to move or delete, eraser, crop, undo;
   Ctrl+E in the history), copies the text in
   an image with Windows' own recognition (Ctrl+Shift+C in the history, or Copy Text on a pin), pins images from the history with Alt+T
-  (drag to move, wheel to zoom, double-click or Esc to close, right-click to copy, copy its text or save it), keeps snippets (Alt+D adds the selected text to a group, Ctrl+[ and Ctrl+] switch between the history
+  (drag to move, wheel to zoom, double-click or Esc to close, right-click to copy, copy its text or save it), ignores the app an item came from with Alt+I (Settings → Ignored Apps records it again; 1Password, Bitwarden,
+  KeePassXC and KeePass are ignored from the start), keeps snippets (Alt+D adds the selected text to a group, Ctrl+[ and Ctrl+] switch between the history
   and the groups), exports and imports the pinned items, starts Supercy with Windows, and has a Settings submenu (language, pasting, search mode, shortcut);
   the history window shows the selected item in full beside the list. Starting Supercy again opens the running
   one's history.
