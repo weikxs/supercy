@@ -237,6 +237,8 @@ impl App {
     /// Acts on what sync and the pairing reported since the last time.
     fn take_sync_notes(&mut self) {
         let mut devices_changed = false;
+        // The history is read again once for the whole batch, not once per received note.
+        let mut history_changed = false;
         for note in self.sync.inbox.take() {
             match note {
                 Note::Received {
@@ -244,10 +246,7 @@ impl App {
                     write_to_clipboard,
                     ..
                 } => {
-                    if let Some(history) = self.history.as_mut() {
-                        history.refresh();
-                    }
-                    self.refill();
+                    history_changed = true;
                     if write_to_clipboard {
                         self.write_received(&added);
                     }
@@ -282,6 +281,12 @@ impl App {
                     }
                 }
             }
+        }
+        if history_changed {
+            if let Some(history) = self.history.as_mut() {
+                history.refresh();
+            }
+            self.refill();
         }
         if devices_changed {
             self.refresh_devices(false);
