@@ -12,6 +12,58 @@ const BLUR_PASSES: usize = 3;
 /// A premultiplied RGBA pixel.
 type Pixel = [u8; 4];
 
+/// Numerators [`Divider`] divides exactly: below 2^24, which covers every box-blur sum (at most
+/// 255 times the window, plus half the window) for windows up to [`MAX_FAST_WINDOW`].
+const NUMERATOR_BITS: u32 = 24;
+/// The widest window divided by multiplication; wider ones (never reached with the radius limits)
+/// use ordinary division.
+const MAX_FAST_WINDOW: u32 = 65_535;
+
+/// Rounded division of box-blur sums by a fixed window. A blur divides every channel of every
+/// pixel by the same number; one multiplication and a shift replace that division and give the
+/// same quotient (Granlund and Montgomery: with `shift = 24 + ceil(log2 d)` and
+/// `multiplier = ceil(2^shift / d)`, `n * multiplier >> shift` is `n / d` for every `n < 2^24`).
+#[derive(Clone, Copy, Debug)]
+struct Divider {
+    window: u32,
+    multiplier: u64,
+    shift: u32,
+}
+
+impl Divider {
+    fn new(window: u32) -> Self {
+        let window = window.max(1);
+        let log = u32::BITS - (window - 1).leading_zeros();
+        let shift = NUMERATOR_BITS + log;
+        let multiplier = if window <= MAX_FAST_WINDOW {
+            (1u64 << shift).div_ceil(u64::from(window))
+        } else {
+            0
+        };
+        Self {
+            window,
+            multiplier,
+            shift,
+        }
+    }
+
+    /// `sum / window`, rounded to the nearest, as one channel.
+    fn channel(self, sum: u32) -> u8 {
+        let numerator = sum + self.window / 2;
+        let quotient = if self.multiplier == 0 {
+            numerator / self.window
+        } else {
+            u32::try_from((u64::from(numerator) * self.multiplier) >> self.shift)
+                .unwrap_or(u32::MAX)
+        };
+        u8::try_from(quotient).unwrap_or(u8::MAX)
+    }
+
+    fn pixel(self, sum: [u32; 4]) -> Pixel {
+        sum.map(|total| self.channel(total))
+    }
+}
+
 /// The part of `canvas` covered by `rect` (in image pixels), as canvas columns and rows.
 struct Area {
     left: usize,
@@ -159,15 +211,13 @@ fn box_blur_columns(pixels: &[Pixel], width: usize, radius: usize, out: &mut Vec
         &pixels[y * width..(y + 1) * width]
     };
     let r = isize::try_from(radius).unwrap_or(isize::MAX);
-    let window = u32::try_from(2 * radius + 1).unwrap_or(u32::MAX);
+    let divider = Divider::new(u32::try_from(2 * radius + 1).unwrap_or(u32::MAX));
     let mut sums = vec![[0u32; 4]; width];
     for i in -r..=r {
         add_row(&mut sums, row(i), true);
     }
     for i in 0..isize::try_from(height).unwrap_or(isize::MAX) {
-        out.extend(sums.iter().map(|sum| {
-            sum.map(|total| u8::try_from((total + window / 2) / window).unwrap_or(u8::MAX))
-        }));
+        out.extend(sums.iter().map(|sum| divider.pixel(*sum)));
         add_row(&mut sums, row(i + r + 1), true);
         add_row(&mut sums, row(i - r), false);
     }
@@ -185,13 +235,13 @@ fn box_blur(line: &[Pixel], radius: usize, out: &mut Vec<Pixel>) {
     let len = line.len();
     let at = |i: isize| line[usize::try_from(i).unwrap_or(0).min(len - 1)];
     let r = isize::try_from(radius).unwrap_or(isize::MAX);
-    let window = u32::try_from(2 * radius + 1).unwrap_or(u32::MAX);
+    let divider = Divider::new(u32::try_from(2 * radius + 1).unwrap_or(u32::MAX));
     let mut sum = [0u32; 4];
     for i in -r..=r {
         add(&mut sum, at(i), true);
     }
     for i in 0..isize::try_from(len).unwrap_or(isize::MAX) {
-        out.push(sum.map(|total| u8::try_from((total + window / 2) / window).unwrap_or(u8::MAX)));
+        out.push(divider.pixel(sum));
         add(&mut sum, at(i + r + 1), true);
         add(&mut sum, at(i - r), false);
     }
@@ -276,6 +326,47 @@ mod tests {
         let middle = at(&edge, 4, 0)[0];
         assert!(middle > 100 && middle < 255, "{middle}");
         assert_eq!(at(&edge, 0, 0), [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn the_divider_matches_rounded_division_for_every_blur_sum() {
+        let windows = (1..=301).chain([511, 1023, 4095, 32_767, MAX_FAST_WINDOW]);
+        for window in windows {
+            let divider = Divider::new(window);
+            let largest = 255 * window;
+            let step = (largest / 20_000).max(1);
+            let sums = (0..=largest)
+                .step_by(usize::try_from(step).unwrap())
+                .chain([largest]);
+            for sum in sums {
+                let expected = u8::try_from((sum + window / 2) / window).unwrap_or(u8::MAX);
+                assert_eq!(divider.channel(sum), expected, "window {window}, sum {sum}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_divider_is_exact_for_every_sum_of_small_windows() {
+        for window in 1..=65 {
+            let divider = Divider::new(window);
+            for sum in 0..=255 * window {
+                assert_eq!(
+                    u32::from(divider.channel(sum)),
+                    (sum + window / 2) / window,
+                    "window {window}, sum {sum}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn very_wide_windows_fall_back_to_division() {
+        let window = MAX_FAST_WINDOW + 2;
+        let divider = Divider::new(window);
+        assert_eq!(divider.multiplier, 0);
+        assert_eq!(divider.channel(255 * window), 255);
+        assert_eq!(divider.channel(window / 2 - 1), 0);
+        assert_eq!(Divider::new(0).channel(7), 7, "a zero window counts as one");
     }
 
     #[test]
