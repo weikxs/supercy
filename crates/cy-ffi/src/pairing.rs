@@ -31,6 +31,9 @@ const EVENT_QUEUE: usize = 8;
 /// How long the last opener events may take to reach the shell after the window closed.
 const FORWARD_LINGER: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// The identity and group a window offers, and the founding pair when this device founds a group.
+type Opening = (Identity, Group, Option<(Identity, Group)>);
+
 fn invalid_name() -> SupercyError {
     SupercyError::InvalidDevice {
         message: "a device name has 1 to 32 characters and no control characters".into(),
@@ -134,11 +137,7 @@ impl SyncCore {
 
     /// The identity and group the window offers, and the founding pair when this device founds a
     /// group now.
-    fn opening_group(
-        &self,
-        name: &str,
-        now: u64,
-    ) -> Result<(Identity, Group, Option<(Identity, Group)>), SupercyError> {
+    fn opening_group(&self, name: &str, now: u64) -> Result<Opening, SupercyError> {
         let engine = self.engine()?;
         if let (Some(identity), Some(group), Some(ring)) = (
             engine.sync_identity(),

@@ -106,22 +106,19 @@ impl OpenerEnd {
     async fn store(&self, group: Group, peer: DeviceId) -> Result<SyncDevice, SupercyError> {
         let core = &self.core;
         let networks = lock(&core.hub.networks).clone();
-        match &self.founding {
-            Some((identity, founded)) => {
-                let identity = crate::sync::copy_identity(identity, founded)?;
-                let mut engine = core.engine()?;
-                engine.set_up_sync(
-                    &core.keystore(),
-                    identity,
-                    group.clone(),
-                    SystemClock.now_ms(),
-                )?;
-                approve_current(&mut engine, &networks)?;
-            }
-            None => {
-                core.hub.store_group(&core.engine, &group);
-                approve_current(&mut *core.engine()?, &networks)?;
-            }
+        if let Some((identity, founded)) = &self.founding {
+            let identity = crate::sync::copy_identity(identity, founded)?;
+            let mut engine = core.engine()?;
+            engine.set_up_sync(
+                &core.keystore(),
+                identity,
+                group.clone(),
+                SystemClock.now_ms(),
+            )?;
+            approve_current(&mut engine, &networks)?;
+        } else {
+            core.hub.store_group(&core.engine, &group);
+            approve_current(&mut *core.engine()?, &networks)?;
         }
         if let Some(node) = core.hub.node() {
             node.update_group(&group).await;

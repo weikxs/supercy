@@ -131,7 +131,7 @@ impl SyncCore {
             transport.sync,
         );
         config.approved = approved.clone();
-        config.networks = lock(&self.hub.networks).clone();
+        config.networks.clone_from(&lock(&self.hub.networks));
         if let Some(timers) = transport.session_timers {
             config.timers = timers;
         }
