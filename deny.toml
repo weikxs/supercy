@@ -9,6 +9,10 @@ ignore = [
   # Unmaintained (not a vulnerability): askama's template configuration parser, used at build time by
   # UniFFI's binding generator. Every UniFFI release up to 0.32 depends on it. Tracked in the plan.
   { id = "RUSTSEC-2026-0374", reason = "build-time only, via uniffi -> askama; no maintained alternative upstream yet" },
+  # curve25519-dalek 4.1.3 (via spake2 0.4, the latest stable release): the AVX-512 backend bug only applies
+  # when 4.x is compiled with a nightly compiler; the workspace builds with stable only. Remove this once
+  # spake2 depends on curve25519-dalek 5.1 or newer.
+  { id = "RUSTSEC-2026-0620", reason = "nightly-only AVX-512 backend in curve25519-dalek 4.x; we build on stable" },
 ]
 
 [licenses]
