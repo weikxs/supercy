@@ -1,0 +1,293 @@
+//! Membership events and the member table.
+//!
+//! Events merge as a set, and every device computes the member table from the set with the same rules. The
+//! rules are fixed points over the set, not a replay in stamp order, because stamps are chosen by each
+//! event's author and a stolen device could backdate them. Given the group's pinned founder:
+//!
+//! 1. **Joined.** The founder's self-join admits it. A `Join` admits a device when its author was admitted
+//!    and the join is not stamped before the author's own admission. Any event stamped before its author's
+//!    admission counts for nothing.
+//! 2. **Removed (remove-wins).** A `Remove` signed by any device that was ever admitted removes its target
+//!    for good, whatever the stamps say. Two devices that remove each other are both removed. A removed
+//!    device never becomes a member again.
+//! 3. **Trusted.** Current members are reached from the founder through joins and confirmations whose
+//!    authors are current members themselves. A device admitted only by a device that was later removed is
+//!    **quarantined**: it is listed, with who added it, but is not a member until a current member signs a
+//!    `Confirm` for it.
+//! 4. **Names.** A device may only rename itself; its latest rename wins. Names are not security relevant, so
+//!    the stamp order decides.
+//!
+//! Received events stamped more than [`MAX_CLOCK_AHEAD_MS`] ahead of the receiver's clock are refused when
+//! they are merged.
+//!
+//! Known limit: a removed device keeps the power to remove: a `Remove` it signs later still counts (the
+//! rules cannot tell it from a backdated one). Removal of every device that could vouch for the others —
+//! for example the founder, when it added everyone — leaves the rest quarantined.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use cy_model::Hlc;
+
+use crate::group::GroupId;
+use crate::identity::{DeviceId, Identity, verify, verify_dx_cert};
+
+pub(crate) mod codec;
+mod table;
+
+pub use codec::DecodeError;
+pub use table::membership;
+
+/// The most devices a group may have, quarantined ones included.
+pub const MAX_GROUP_MEMBERS: usize = 16;
+/// Received events stamped further ahead of this device's clock are refused.
+pub const MAX_CLOCK_AHEAD_MS: u64 = 10 * 60 * 1000;
+
+/// Domain separation for event signatures.
+const EVENT_CONTEXT: &[u8] = b"supercy member v1";
+
+/// The platform a device said it runs on when it joined; shown on the devices page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Platform {
+    /// macOS.
+    MacOs,
+    /// Windows.
+    Windows,
+    /// Linux.
+    Linux,
+    /// iOS or iPadOS.
+    Ios,
+    /// Android.
+    Android,
+    /// A platform a newer version knows.
+    Other(u64),
+}
+
+impl Platform {
+    /// The platform this build runs on.
+    #[must_use]
+    pub const fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(target_os = "windows") {
+            Self::Windows
+        } else if cfg!(target_os = "ios") {
+            Self::Ios
+        } else if cfg!(target_os = "android") {
+            Self::Android
+        } else {
+            Self::Linux
+        }
+    }
+}
+
+/// What a membership event says.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MemberKind {
+    /// `device` joins, with the X25519 key it uses in handshakes and the certificate binding that key to it.
+    Join {
+        /// The new member.
+        device: DeviceId,
+        /// Its X25519 static public key.
+        dx_public: [u8; 32],
+        /// Its signature over the group id and `dx_public`.
+        dx_cert: [u8; 64],
+        /// Its platform.
+        platform: Platform,
+    },
+    /// `device` is removed for good.
+    Remove {
+        /// The removed member.
+        device: DeviceId,
+    },
+    /// `device` takes a new name.
+    Rename {
+        /// The renamed member, which must be the author.
+        device: DeviceId,
+        /// The new name.
+        name: String,
+    },
+    /// A current member vouches for a quarantined `device`.
+    Confirm {
+        /// The confirmed device.
+        device: DeviceId,
+    },
+    /// A kind from a newer version: kept, passed on, and ignored when computing members.
+    Other {
+        /// Its kind number.
+        kind: u64,
+        /// Its contents, exactly as received.
+        body: ciborium::Value,
+    },
+}
+
+/// A signed change to the group's membership.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemberEvent {
+    /// What changes.
+    pub kind: MemberKind,
+    /// Who signed it.
+    pub author: DeviceId,
+    /// When, by the author's clock.
+    pub stamp: Hlc,
+    /// The author's Ed25519 signature over the group, the author, the stamp and the kind.
+    pub signature: [u8; 64],
+}
+
+/// A device in the group, current or quarantined.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    /// Its identity.
+    pub device: DeviceId,
+    /// Its X25519 key for handshakes.
+    pub dx_public: [u8; 32],
+    /// Its platform.
+    pub platform: Platform,
+    /// Its latest name, if it has set one.
+    pub name: Option<String>,
+    /// The device that signed its join; the founder added itself.
+    pub added_by: DeviceId,
+    /// The current member whose join or confirmation makes it a member; `None` for the founder and for
+    /// quarantined devices.
+    pub vouched_by: Option<DeviceId>,
+    /// The stamp of its join.
+    pub joined_at: Hlc,
+}
+
+/// Who is in the group, as computed from its events.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Membership {
+    /// The device that created the group.
+    pub founder: DeviceId,
+    /// Current members.
+    pub members: BTreeMap<DeviceId, Member>,
+    /// Devices added only by devices that were later removed, waiting for a member's confirmation.
+    pub quarantined: BTreeMap<DeviceId, Member>,
+    /// Devices removed for good, each with the devices that removed it.
+    pub removed: BTreeMap<DeviceId, BTreeSet<DeviceId>>,
+}
+
+impl Membership {
+    /// Whether `device` is a current member.
+    #[must_use]
+    pub fn is_member(&self, device: DeviceId) -> bool {
+        self.members.contains_key(&device)
+    }
+
+    /// Whether `device` waits for a confirmation.
+    #[must_use]
+    pub fn is_quarantined(&self, device: DeviceId) -> bool {
+        self.quarantined.contains_key(&device)
+    }
+
+    /// Whether `device` was removed; it is refused forever.
+    #[must_use]
+    pub fn is_removed(&self, device: DeviceId) -> bool {
+        self.removed.contains_key(&device)
+    }
+
+    /// The devices that removed `device`; empty when it was not removed.
+    #[must_use]
+    pub fn removed_by(&self, device: DeviceId) -> BTreeSet<DeviceId> {
+        self.removed.get(&device).cloned().unwrap_or_default()
+    }
+
+    /// Whether no more devices may be paired: members and quarantined devices together reach
+    /// [`MAX_GROUP_MEMBERS`].
+    #[must_use]
+    pub fn is_full(&self) -> bool {
+        self.members.len() + self.quarantined.len() >= MAX_GROUP_MEMBERS
+    }
+}
+
+/// Signs a new event as `author`.
+#[must_use]
+pub fn sign_event(
+    author: &Identity,
+    group_id: &GroupId,
+    kind: MemberKind,
+    stamp: Hlc,
+) -> MemberEvent {
+    let signature = author.sign(&event_message(group_id, author.device_id(), &kind, stamp));
+    MemberEvent {
+        kind,
+        author: author.device_id(),
+        stamp,
+        signature,
+    }
+}
+
+/// Whether the event is signed by its author for this group, and a join's certificate is valid.
+#[must_use]
+pub fn verify_event(group_id: &GroupId, event: &MemberEvent) -> bool {
+    let message = event_message(group_id, event.author, &event.kind, event.stamp);
+    if !verify(event.author, &message, &event.signature) {
+        return false;
+    }
+    match &event.kind {
+        MemberKind::Join {
+            device,
+            dx_public,
+            dx_cert,
+            ..
+        } => verify_dx_cert(*device, group_id, dx_public, dx_cert),
+        _ => true,
+    }
+}
+
+/// What a signature covers: context, group, author, stamp and the canonical CBOR of the kind.
+fn event_message(group_id: &GroupId, author: DeviceId, kind: &MemberKind, stamp: Hlc) -> Vec<u8> {
+    [
+        EVENT_CONTEXT,
+        group_id,
+        &author.0,
+        &stamp.to_bytes(),
+        &codec::encode_kind(kind),
+    ]
+    .concat()
+}
+
+/// The union of our events and theirs, in canonical order. Ours were checked when they were stored; each of
+/// theirs that is new here is checked now, and dropped when its signature or certificate is invalid or it is
+/// stamped more than [`MAX_CLOCK_AHEAD_MS`] after `now_ms` (this device's wall clock).
+#[must_use]
+pub fn merge_events(
+    group_id: &GroupId,
+    ours: &[MemberEvent],
+    theirs: &[MemberEvent],
+    now_ms: u64,
+) -> Vec<MemberEvent> {
+    let mut merged: BTreeMap<SortKey, MemberEvent> =
+        ours.iter().map(|e| (sort_key(e), e.clone())).collect();
+    let limit = now_ms.saturating_add(MAX_CLOCK_AHEAD_MS);
+    for event in theirs {
+        let key = sort_key(event);
+        if merged.contains_key(&key) {
+            continue;
+        }
+        if event.stamp.wall_ms() > limit {
+            tracing::warn!("dropped a membership event stamped too far in the future");
+            continue;
+        }
+        if !verify_event(group_id, event) {
+            tracing::warn!("dropped a membership event with an invalid signature");
+            continue;
+        }
+        merged.insert(key, event.clone());
+    }
+    merged.into_values().collect()
+}
+
+/// Orders events totally: stamp, author, content, signature.
+pub(crate) type SortKey = (Hlc, DeviceId, Vec<u8>, [u8; 64]);
+
+pub(crate) fn sort_key(event: &MemberEvent) -> SortKey {
+    (
+        event.stamp,
+        event.author,
+        codec::encode_kind(&event.kind),
+        event.signature,
+    )
+}
+
+#[cfg(test)]
+mod tests;

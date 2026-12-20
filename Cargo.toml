@@ -23,8 +23,21 @@ base64 = "0.22"
 blake3 = "1.8"
 chacha20poly1305 = "0.10"
 ciborium = "0.2"
+ed25519-dalek = "3.0"
 getrandom = "0.3"
+hkdf = "0.12"
+hmac = "0.12"
+mdns-sd = { version = "0.21", default-features = false, features = ["async"] }
+netdev = "0.46"
 png = "0.17"
+sha2 = "0.10"
+snow = "0.10"
+# 0.4.0 exactly: the pairing code check goes through our own interface, so an upgrade is a
+# deliberate change with its own review.
+spake2 = "=0.4.0"
+tokio = "1"
+tracing = "0.1"
+x25519-dalek = { version = "3.0", features = ["static_secrets"] }
 regex = "1"
 pinyin = { version = "0.10", default-features = false, features = ["plain", "heteronym"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
