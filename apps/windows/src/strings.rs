@@ -57,6 +57,12 @@ pub struct Strings {
     pub empty: &'static str,
     /// The window's key hints.
     pub hints: &'static str,
+    /// The key hints while a snippet group is listed (after its name).
+    pub snippet_hints: &'static str,
+    /// The group made when text is first added to the snippets.
+    pub default_group: &'static str,
+    /// Text was added to a snippet group; `{}` is its name.
+    pub added_to_group: &'static str,
     /// The shortcut in the settings is taken; `{}` is the shortcut used instead.
     pub shortcut_taken: &'static str,
     /// Opening the history failed; the reason follows.
@@ -89,7 +95,10 @@ const ENGLISH: Strings = Strings {
     search: "Type to search",
     image: "Image",
     empty: "Nothing copied yet",
-    hints: "Enter paste · Shift+Enter plain · Ctrl+Enter copy · Alt+P pin · Alt+T on screen · Alt+Backspace delete · Esc close",
+    hints: "Enter paste · Shift+Enter plain · Ctrl+Enter copy · Alt+P pin · Alt+T on screen · Alt+D to snippets · Ctrl+] snippets · Esc close",
+    snippet_hints: "Enter paste · Ctrl+Enter copy · Alt+Backspace delete · Ctrl+[ Ctrl+] switch · Esc close",
+    default_group: "Snippets",
+    added_to_group: "Added to “{}” · Ctrl+] to see it",
     shortcut_taken: "The history shortcut is used by another app; Supercy uses {} instead.",
     open_failed: "Supercy could not open its history.",
 };
@@ -120,7 +129,10 @@ const CHINESE: Strings = Strings {
     search: "输入以搜索",
     image: "图片",
     empty: "还没有复制过内容",
-    hints: "Enter 粘贴 · Shift+Enter 纯文本 · Ctrl+Enter 仅复制 · Alt+P 置顶 · Alt+T 贴到屏幕 · Alt+Backspace 删除 · Esc 关闭",
+    hints: "Enter 粘贴 · Shift+Enter 纯文本 · Ctrl+Enter 仅复制 · Alt+P 置顶 · Alt+T 贴到屏幕 · Alt+D 加入片段 · Ctrl+] 片段 · Esc 关闭",
+    snippet_hints: "Enter 粘贴 · Ctrl+Enter 仅复制 · Alt+Backspace 删除 · Ctrl+[ Ctrl+] 切换 · Esc 关闭",
+    default_group: "常用片段",
+    added_to_group: "已加入“{}” · Ctrl+] 查看",
     shortcut_taken: "历史快捷键已被其他应用占用，Supercy 改用 {}。",
     open_failed: "Supercy 无法打开历史记录。",
 };
@@ -173,6 +185,7 @@ mod tests {
     fn both_languages_mark_where_the_shortcut_goes() {
         for strings in [&ENGLISH, &CHINESE] {
             assert_eq!(strings.shortcut_taken.matches("{}").count(), 1);
+            assert_eq!(strings.added_to_group.matches("{}").count(), 1);
         }
     }
 }

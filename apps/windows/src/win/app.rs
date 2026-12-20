@@ -39,7 +39,7 @@ use super::system::{
     now_ms, press_paste, system_is_chinese, wake_running,
 };
 use super::tray::{self, Chosen, MenuItem, MenuState};
-use crate::history::{Action, History, row_title};
+use crate::history::{Action, History};
 use crate::input::{self, Command, FALLBACK_CAPTURE_SHORTCUT, FALLBACK_SHORTCUT, HotKey, modifier};
 use crate::paste;
 use crate::preferences::Preference;
@@ -62,8 +62,6 @@ const PREVIEW_CHARS: usize = 4_000;
 /// Characters of a row title.
 const TITLE_CHARS: usize = 120;
 const MINUTE_MS: u64 = 60_000;
-/// A pinned row starts with this mark.
-const PIN_MARK: &str = "★ ";
 
 struct App {
     engine: Arc<SupercyEngine>,
@@ -486,7 +484,10 @@ impl App {
         }
         self.tick();
         self.previous = foreground();
-        self.history = Some(History::new(Arc::clone(&self.engine)));
+        self.history = Some(History::new(
+            Arc::clone(&self.engine),
+            self.strings.default_group,
+        ));
         self.popup.show_at(cursor());
         self.refill();
     }
@@ -508,20 +509,16 @@ impl App {
 
     fn refill(&self) {
         let Some(history) = &self.history else { return };
-        let rows: Vec<String> = history
-            .items()
-            .iter()
-            .map(|item| {
-                let title = row_title(item, TITLE_CHARS, self.strings.image);
-                if item.pinned {
-                    format!("{PIN_MARK}{title}")
-                } else {
-                    title
-                }
-            })
-            .collect();
+        let rows = history.titles(TITLE_CHARS, self.strings.image);
         self.popup
             .fill(&rows, history.selected(), self.strings.empty);
+        // The hints line says which snippet group is listed.
+        match history.source_name() {
+            Some(group) => self
+                .popup
+                .set_hints(&format!("{group} · {}", self.strings.snippet_hints)),
+            None => self.popup.set_hints(self.strings.hints),
+        }
         self.show_preview();
     }
 
@@ -574,6 +571,10 @@ impl App {
                     // SAFETY: our own timer on our window.
                     unsafe { SetTimer(self.window, PASTE_TIMER, PASTE_DELAY_MS, None) };
                 }
+            }
+            Action::Added(group) => {
+                let note = self.strings.added_to_group.replace("{}", &group);
+                self.popup.set_hints(&note);
             }
             Action::PinImage(png) => {
                 self.hide_history();
