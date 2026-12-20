@@ -264,6 +264,7 @@ The core is written in Rust (`crates/`); each platform has a thin native shell (
 | `cy-engine` | The core service: capture, deduplicate, store, search, pin, expire; no threads or timers |
 | `cy-annotate` | The annotation editor's core: shapes, undo and redo, rendering and export |
 | `cy-link` | Pairing devices on the local network: device identities, signed group membership, the pairing window and code, the encrypted Noise channel and mDNS discovery; and the always-on sync session between paired devices, on approved networks only (not used by the apps yet) |
+| `cy-sync` | History sync rules, pure and without I/O: signed operations and their strict CBOR format, checks on everything received, safe rich text, merging, budgets and catch-up (not used by the apps yet) |
 | `cy-ffi` | The engine and the editor for the apps (UniFFI); Swift bindings are committed in `bindings/swift` |
 | `cy-bindgen` | Generates the Swift bindings (run in Docker) |
 

@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 /// Length of the [`Hlc::to_bytes`] encoding.
 pub const HLC_ENCODED_LEN: usize = 20;
 
+/// The largest counter a stamp carries (counters stay below 2^16). A clock that would pass it moves
+/// to the next millisecond instead, so stamps keep increasing and a peer cannot exhaust the counter.
+pub const MAX_HLC_COUNTER: u32 = 0xFFFF;
+
 /// Identifies a device inside clocks and items (8 bytes derived from its identity).
 #[derive(
     Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default, Serialize, Deserialize,
@@ -103,20 +107,39 @@ impl HlcClock {
     }
 
     /// The next stamp for a local event at physical time `now_ms`. Stamps always increase, even
-    /// when the wall clock goes backwards.
+    /// when the wall clock goes backwards; when the counter would pass [`MAX_HLC_COUNTER`] the stamp
+    /// moves to the next millisecond instead.
     #[must_use]
     pub fn tick(self, now_ms: u64) -> (Self, Hlc) {
-        let device = self.last.device;
-        let stamp = if now_ms > self.last.wall_ms {
-            Hlc::new(now_ms, 0, device)
-        } else {
-            Hlc::new(
-                self.last.wall_ms,
-                self.last.counter.saturating_add(1),
-                device,
-            )
-        };
+        let stamp = after(self.last, now_ms);
         (Self { last: stamp }, stamp)
+    }
+
+    /// The clock after receiving `remote` at physical time `now_ms`, and the stamp of that receive
+    /// event: later than every stamp issued here, later than `remote`, and at least `now_ms`.
+    /// Callers check `remote` against their own wall clock first (sync refuses stamps far ahead).
+    #[must_use]
+    pub fn observe(self, remote: Hlc, now_ms: u64) -> (Self, Hlc) {
+        let device = self.last.device;
+        let latest = if (remote.wall_ms, remote.counter) > (self.last.wall_ms, self.last.counter) {
+            Hlc::new(remote.wall_ms, remote.counter, device)
+        } else {
+            self.last
+        };
+        let stamp = after(latest, now_ms);
+        (Self { last: stamp }, stamp)
+    }
+}
+
+/// The first stamp of `last`'s device after `last`, at physical time `now_ms`.
+fn after(last: Hlc, now_ms: u64) -> Hlc {
+    let device = last.device;
+    if now_ms > last.wall_ms {
+        Hlc::new(now_ms, 0, device)
+    } else if last.counter < MAX_HLC_COUNTER {
+        Hlc::new(last.wall_ms, last.counter + 1, device)
+    } else {
+        Hlc::new(last.wall_ms.saturating_add(1), 0, device)
     }
 }
 
@@ -158,6 +181,53 @@ mod tests {
 
         assert!(next > stored);
         assert_eq!(HlcClock::resume(stored).last(), stored);
+    }
+
+    #[test]
+    fn counter_overflow_moves_to_the_next_millisecond() {
+        let full = Hlc::new(7_000, MAX_HLC_COUNTER, DEMO_DEVICE);
+        let beyond = Hlc::new(7_000, u32::MAX, DEMO_DEVICE);
+
+        let (_, next) = HlcClock::resume(full).tick(7_000);
+        let (_, after_beyond) = HlcClock::resume(beyond).tick(1_000);
+
+        assert_eq!(next, Hlc::new(7_001, 0, DEMO_DEVICE));
+        assert_eq!(after_beyond, Hlc::new(7_001, 0, DEMO_DEVICE));
+    }
+
+    #[test]
+    fn observe_moves_past_the_remote_stamp() {
+        let other = DeviceTag([9; 8]);
+        let (clock, local) = HlcClock::new(DEMO_DEVICE).tick(1_000);
+
+        let (clock, seen) = clock.observe(Hlc::new(5_000, 3, other), 2_000);
+        let (_, next) = clock.tick(2_000);
+
+        assert!(seen > local);
+        assert_eq!(seen, Hlc::new(5_000, 4, DEMO_DEVICE));
+        assert!(next > seen);
+    }
+
+    #[test]
+    fn observe_follows_the_wall_clock_when_it_is_ahead() {
+        let other = DeviceTag([9; 8]);
+
+        let (_, seen) = HlcClock::new(DEMO_DEVICE).observe(Hlc::new(5_000, 3, other), 9_000);
+        let (_, older) =
+            HlcClock::resume(Hlc::new(8_000, 2, DEMO_DEVICE)).observe(Hlc::new(5_000, 3, other), 1);
+
+        assert_eq!(seen, Hlc::new(9_000, 0, DEMO_DEVICE));
+        assert_eq!(older, Hlc::new(8_000, 3, DEMO_DEVICE));
+    }
+
+    #[test]
+    fn observe_at_a_full_counter_moves_to_the_next_millisecond() {
+        let other = DeviceTag([9; 8]);
+
+        let (_, seen) =
+            HlcClock::new(DEMO_DEVICE).observe(Hlc::new(5_000, MAX_HLC_COUNTER, other), 10);
+
+        assert_eq!(seen, Hlc::new(5_001, 0, DEMO_DEVICE));
     }
 
     #[test]
