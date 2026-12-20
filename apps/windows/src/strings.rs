@@ -19,6 +19,28 @@ pub struct Strings {
     pub copy_text: &'static str,
     /// Text recognition found nothing.
     pub no_text_found: &'static str,
+    /// A pin's menu and the save dialog: save the image to a file.
+    pub save_as: &'static str,
+    /// The save dialog's type for PNG.
+    pub png_image: &'static str,
+    /// Saving a file failed; the reason follows.
+    pub save_failed: &'static str,
+    /// Tray menu: export the pinned items to a file.
+    pub export_pins: &'static str,
+    /// Tray menu: import pinned items from a file.
+    pub import_pins: &'static str,
+    /// The pinned items file type, in the dialogs.
+    pub pins_file: &'static str,
+    /// The export finished; `{}` is how many.
+    pub pins_exported: &'static str,
+    /// Import results.
+    pub pins_added: &'static str,
+    /// Import results.
+    pub pins_pinned_existing: &'static str,
+    /// Import results.
+    pub pins_already_pinned: &'static str,
+    /// Import results.
+    pub pins_skipped: &'static str,
     /// Tray menu: pause for 15 minutes.
     pub pause_15: &'static str,
     /// Tray menu: pause for an hour.
@@ -80,6 +102,17 @@ const ENGLISH: Strings = Strings {
     copy: "Copy",
     close: "Close",
     copy_text: "Copy Text",
+    save_as: "Save As…",
+    png_image: "PNG image",
+    save_failed: "The file could not be saved.",
+    export_pins: "Export Pinned Items…",
+    import_pins: "Import Pinned Items…",
+    pins_file: "Supercy pinned items",
+    pins_exported: "Exported {} pinned items. The file is not encrypted: keep it somewhere safe.",
+    pins_added: "Added",
+    pins_pinned_existing: "Pinned from history",
+    pins_already_pinned: "Already pinned",
+    pins_skipped: "Empty, skipped",
     no_text_found: "No text was found in the image. Windows reads the languages installed under Settings → Time & language → Language.",
     pause_15: "Pause for 15 Minutes",
     pause_60: "Pause for 1 Hour",
@@ -116,6 +149,17 @@ const CHINESE: Strings = Strings {
     copy: "复制",
     close: "关闭",
     copy_text: "复制文字",
+    save_as: "另存为…",
+    png_image: "PNG 图片",
+    save_failed: "文件没能保存。",
+    export_pins: "导出置顶条目…",
+    import_pins: "导入置顶条目…",
+    pins_file: "Supercy 置顶条目",
+    pins_exported: "已导出 {} 个置顶条目。这个文件没有加密，请妥善保管。",
+    pins_added: "新增",
+    pins_pinned_existing: "从历史中置顶",
+    pins_already_pinned: "原本已置顶",
+    pins_skipped: "内容为空，已跳过",
     no_text_found: "图片中没有找到文字。Windows 只识别“设置 → 时间和语言 → 语言”里已安装的语言。",
     pause_15: "暂停 15 分钟",
     pause_60: "暂停 1 小时",
@@ -194,6 +238,7 @@ mod tests {
         for strings in [&ENGLISH, &CHINESE] {
             assert_eq!(strings.shortcut_taken.matches("{}").count(), 1);
             assert_eq!(strings.added_to_group.matches("{}").count(), 1);
+            assert_eq!(strings.pins_exported.matches("{}").count(), 1);
         }
     }
 }

@@ -15,6 +15,7 @@ mod app;
 mod capture;
 mod clipboard;
 mod consts;
+mod dialogs;
 mod keystore;
 mod ocr;
 mod pins;

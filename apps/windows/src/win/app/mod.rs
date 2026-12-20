@@ -33,6 +33,7 @@ use super::consts::{
     WM_CONTEXTMENU, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_TIMER,
     WS_EX_TOOLWINDOW, WS_POPUP,
 };
+use super::dialogs::{local_time, open_path, save_path};
 use super::keystore::CredentialKeystore;
 use super::ocr::{self, WM_TEXT_FOUND};
 use super::popup::Popup;
@@ -40,9 +41,10 @@ use super::startup;
 use super::system::{
     claim_single_instance, held_keys, instance, message, now_ms, system_is_chinese, wake_running,
 };
-use super::tray::{self, Chosen, MenuState};
+use super::tray::{self, Chosen, MenuItem, MenuState};
 use crate::history::History;
 use crate::input;
+use crate::saving::{pins_name, screenshot_name};
 use crate::strings::Strings;
 use crate::text::wide;
 
@@ -358,12 +360,27 @@ fn tray_event(cell: &RefCell<Option<App>>, event: u32) {
     let Some(chosen) = tray::choose(window, strings, &state) else {
         return;
     };
+    // The file dialogs run their own message loop: they are shown before the app is borrowed.
+    let file = match chosen {
+        Chosen::Item(MenuItem::ExportPins) => save_path(
+            window,
+            &pins_name(local_time()),
+            strings.pins_file,
+            "*.json",
+            "json",
+        ),
+        Chosen::Item(MenuItem::ImportPins) => open_path(window, strings.pins_file, "*.json"),
+        _ => None,
+    };
     if let Ok(mut guard) = cell.try_borrow_mut()
         && let Some(app) = guard.as_mut()
     {
-        match chosen {
-            Chosen::Item(item) => app.menu(item),
-            Chosen::Preference(preference) => app.prefer(preference),
+        match (chosen, file) {
+            (Chosen::Item(MenuItem::ExportPins), Some(path)) => app.export_pins(path),
+            (Chosen::Item(MenuItem::ImportPins), Some(path)) => app.import_pins(path),
+            (Chosen::Item(MenuItem::ExportPins | MenuItem::ImportPins), None) => {}
+            (Chosen::Item(item), _) => app.menu(item),
+            (Chosen::Preference(preference), _) => app.prefer(preference),
         }
     }
 }
@@ -386,10 +403,30 @@ fn capture_flow(cell: &RefCell<Option<App>>) {
     let Some(selected) = capture::select(&frozen) else {
         return;
     };
-    if let Ok(mut guard) = cell.try_borrow_mut()
+    let save = {
+        let Ok(mut guard) = cell.try_borrow_mut() else {
+            return;
+        };
+        let Some(app) = guard.as_mut() else { return };
+        app.finish_capture(&frozen, &selected)
+            .map(|png| (png, app.strings))
+    };
+    if let Some((png, strings)) = save {
+        save_png(cell, &png, strings);
+    }
+}
+
+/// Asks where to save a PNG and writes it there; a failure is told once the app is free.
+fn save_png(cell: &RefCell<Option<App>>, png: &[u8], strings: &'static Strings) {
+    let name = screenshot_name(local_time());
+    let Some(path) = save_path(null_mut(), &name, strings.png_image, "*.png", "png") else {
+        return;
+    };
+    if let Err(error) = std::fs::write(&path, png)
+        && let Ok(mut guard) = cell.try_borrow_mut()
         && let Some(app) = guard.as_mut()
     {
-        app.finish_capture(&frozen, &selected);
+        app.notify(format!("{}\n\n{error}", strings.save_failed), true);
     }
 }
 

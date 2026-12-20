@@ -19,15 +19,17 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use super::capture::bitmap_info;
 use super::clipboard;
 use super::consts::{
-    GWLP_USERDATA, IDC_ARROW, MB_ICONINFORMATION, MF_STRING, SW_SHOW, TPM_NONOTIFY, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, WM_KEYDOWN, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    GWLP_USERDATA, IDC_ARROW, MB_ICONERROR, MB_ICONINFORMATION, MF_STRING, SW_SHOW, TPM_NONOTIFY,
+    TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_KEYDOWN, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
+use super::dialogs::{local_time, save_path};
 use super::ocr::{self, Recognized, WM_TEXT_FOUND};
 use super::system::{cursor, instance, message as message_box, work_area};
 use crate::image::Rgba;
 use crate::input::vk;
 use crate::paste;
 use crate::pin::{anchored, size, zoomed};
+use crate::saving::screenshot_name;
 use crate::strings::Strings;
 use crate::text::wide;
 
@@ -48,6 +50,7 @@ const DIB_RGB_COLORS: u32 = 0;
 const COPY_ID: usize = 1;
 const CLOSE_ID: usize = 2;
 const COPY_TEXT_ID: usize = 3;
+const SAVE_ID: usize = 4;
 
 /// What one pin keeps.
 struct Pin {
@@ -292,6 +295,7 @@ fn menu(cell: &RefCell<Pin>, window: HWND) {
         wide(strings.copy_text),
         wide(strings.close),
     );
+    let save_label = wide(strings.save_as);
     let point = cursor();
     // SAFETY: the menu is created, shown modally and destroyed here; labels live for the call.
     let chosen = unsafe {
@@ -301,6 +305,7 @@ fn menu(cell: &RefCell<Pin>, window: HWND) {
         }
         AppendMenuW(menu, MF_STRING, COPY_ID, copy.as_ptr());
         AppendMenuW(menu, MF_STRING, COPY_TEXT_ID, copy_text.as_ptr());
+        AppendMenuW(menu, MF_STRING, SAVE_ID, save_label.as_ptr());
         AppendMenuW(menu, MF_STRING, CLOSE_ID, close_label.as_ptr());
         SetForegroundWindow(window);
         let chosen = TrackPopupMenu(
@@ -341,10 +346,31 @@ fn menu(cell: &RefCell<Pin>, window: HWND) {
             };
             pin.jobs.start(image, window);
         }
+        Ok(SAVE_ID) => {
+            let png = pin.png.clone();
+            // The dialog runs its own message loop: the pin is not held meanwhile.
+            drop(pin);
+            save(window, &png, strings);
+        }
         Ok(CLOSE_ID) => {
             drop(pin);
             close(window);
         }
         _ => {}
+    }
+}
+
+/// Asks where to save the pin's image and writes it there.
+fn save(window: HWND, png: &[u8], strings: &Strings) {
+    let name = screenshot_name(local_time());
+    let Some(path) = save_path(window, &name, strings.png_image, "*.png", "png") else {
+        return;
+    };
+    if let Err(error) = std::fs::write(&path, png) {
+        message_box(
+            strings.app_name,
+            &format!("{}\n\n{error}", strings.save_failed),
+            MB_ICONERROR,
+        );
     }
 }

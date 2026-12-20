@@ -18,6 +18,7 @@ use crate::history::{Action, History};
 use crate::input::{Command, FALLBACK_CAPTURE_SHORTCUT, FALLBACK_SHORTCUT, HotKey, modifier};
 use crate::paste;
 use crate::preferences::Preference;
+use crate::saving::import_summary;
 use crate::snapshot;
 use crate::strings::Strings;
 use crate::win::capture::{Intent, Selected};
@@ -140,30 +141,38 @@ impl App {
     /// Copies, pins or reads the area chosen on the frozen screen. A copied or pinned screenshot
     /// is kept in the history (even while recording is paused, as on macOS); for its text only
     /// the text is.
-    pub(super) fn finish_capture(&mut self, frozen: &Frozen, selected: &Selected) {
-        let Some(pixels) = frozen.crop(selected.area) else {
-            return;
-        };
+    /// Returns the PNG to save when the area is to be saved (the dialog runs once the app is
+    /// no longer borrowed).
+    pub(super) fn finish_capture(
+        &mut self,
+        frozen: &Frozen,
+        selected: &Selected,
+    ) -> Option<Vec<u8>> {
+        let pixels = frozen.crop(selected.area)?;
         if selected.intent == Intent::Read {
             self.ocr.start(pixels, self.window);
-            return;
+            return None;
         }
-        let Some(shot) = crate::capture::shot(&pixels) else {
-            return;
-        };
-        if selected.intent == Intent::Pin {
-            let at = (selected.area.x, selected.area.y);
-            pins::open(&pixels, shot.png.clone(), Some(at), self.strings);
-        } else {
-            let picture = PasteRepresentation::Image {
-                format: ImageFormat::Png,
-                width: shot.width,
-                height: shot.height,
-                bytes: shot.png.clone(),
-            };
-            // Recorded below as a screenshot, not again as a copy.
-            self.record_own = false;
-            clipboard::write(self.window, &paste::outputs(&[picture], false));
+        let shot = crate::capture::shot(&pixels)?;
+        let to_save = (selected.intent == Intent::Save).then(|| shot.png.clone());
+        match selected.intent {
+            Intent::Pin => {
+                let at = (selected.area.x, selected.area.y);
+                pins::open(&pixels, shot.png.clone(), Some(at), self.strings);
+            }
+            Intent::Copy => {
+                let picture = PasteRepresentation::Image {
+                    format: ImageFormat::Png,
+                    width: shot.width,
+                    height: shot.height,
+                    bytes: shot.png.clone(),
+                };
+                // Recorded below as a screenshot, not again as a copy.
+                self.record_own = false;
+                clipboard::write(self.window, &paste::outputs(&[picture], false));
+            }
+            // Saved by the caller, and kept in the history; not copied.
+            Intent::Save | Intent::Read => {}
         }
         let image = CapturedImage {
             format: ImageFormat::Png,
@@ -175,6 +184,29 @@ impl App {
         };
         if let Err(error) = self.engine.ingest_image(image, now_ms()) {
             self.notify(error.to_string(), true);
+        }
+        to_save
+    }
+
+    /// Exports the pinned items to `path`, saying how many.
+    pub(super) fn export_pins(&mut self, path: String) {
+        match self.engine.export_pins(path) {
+            Ok(count) => {
+                let text = self.strings.pins_exported.replace("{}", &count.to_string());
+                self.notify(text, false);
+            }
+            Err(error) => self.notify(error.to_string(), true),
+        }
+    }
+
+    /// Imports pinned items from `path`, saying what happened.
+    pub(super) fn import_pins(&mut self, path: String) {
+        match self.engine.import_pins(path, now_ms()) {
+            Ok(result) => {
+                let text = import_summary(&result, self.strings);
+                self.notify(text, false);
+            }
+            Err(error) => self.notify(error.to_string(), true),
         }
     }
 
@@ -401,6 +433,8 @@ impl App {
                 startup::set(!startup::is_enabled());
                 Ok(())
             }
+            // Handled with their file dialogs before the app is borrowed.
+            MenuItem::ExportPins | MenuItem::ImportPins => Ok(()),
             MenuItem::Quit => {
                 // SAFETY: ends the message loop; `finish` then cleans up.
                 unsafe { PostQuitMessage(0) };
