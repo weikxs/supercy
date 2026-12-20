@@ -187,7 +187,7 @@ fn a_ring_survives_storage_and_damaged_bytes_are_refused() {
     assert_eq!(ring.accepted_keys(NOW_MS).len(), MAX_EPOCHS);
     assert_eq!(TagKeyRing::from_bytes(b"\xff"), Err(SyncError::Damaged));
     assert_eq!(
-        TagKeyRing::from_bytes(&[0u8; 20_000]),
+        TagKeyRing::from_bytes(&vec![0u8; 20_000].into_boxed_slice()),
         Err(SyncError::Damaged)
     );
     let empty = {
