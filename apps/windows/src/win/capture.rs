@@ -4,11 +4,13 @@
 use std::cell::RefCell;
 use std::ptr::{null, null_mut};
 
+use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     BITMAPINFO, BITMAPINFOHEADER, BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
-    CreatePen, DeleteDC, DeleteObject, EndPaint, GetDC, GetDIBits, GetStockObject, InvalidateRect,
-    PAINTSTRUCT, Rectangle, ReleaseDC, SelectObject, SetDIBitsToDevice,
+    CreatePen, DeleteDC, DeleteObject, EndPaint, GetDC, GetDIBits, GetStockObject, HBITMAP, HDC,
+    HGDIOBJ, HPEN, InvalidateRect, PAINTSTRUCT, Rectangle, ReleaseDC, SelectObject,
+    SetDIBitsToDevice,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -24,6 +26,7 @@ use super::consts::{
 use super::system::{held_keys, instance};
 use crate::capture::{Area, Frozen, Point};
 use crate::input::vk;
+use crate::repaint::{Bounds, changed};
 use crate::text::wide;
 
 const CLASS: &str = "SupercyCapture";
@@ -33,6 +36,7 @@ const SM_CXVIRTUALSCREEN: i32 = 78;
 const SM_CYVIRTUALSCREEN: i32 = 79;
 /// `SRCCOPY | CAPTUREBLT`: copy the screen, layered windows included.
 const COPY_SCREEN: u32 = 0x00CC_0020 | 0x4000_0000;
+const SRCCOPY: u32 = 0x00CC_0020;
 const DIB_RGB_COLORS: u32 = 0;
 const PS_SOLID: i32 = 0;
 const NULL_BRUSH: i32 = 5;
@@ -157,6 +161,11 @@ enum Outcome {
 /// The selection under way, reached by the window procedure.
 struct Selecting<'a> {
     frozen: &'a Frozen,
+    /// The frozen screen in the display's own format, copied from on every paint; `None` when
+    /// Windows had no memory for it (the pixels are then sent on every paint, as before).
+    screen: Option<ScreenBitmap>,
+    /// The selection's outline, made once.
+    pen: OutlinePen,
     start: Option<Point>,
     current: Point,
     outcome: Outcome,
@@ -167,6 +176,8 @@ pub fn select(frozen: &Frozen) -> Option<Selected> {
     let class = register();
     let state = RefCell::new(Selecting {
         frozen,
+        screen: ScreenBitmap::new(frozen),
+        pen: OutlinePen::new(),
         start: None,
         current: Point::default(),
         outcome: Outcome::Selecting,
@@ -292,9 +303,12 @@ fn handle(
             unsafe { SetCapture(window) };
         }
         WM_MOUSEMOVE if selecting.start.is_some() => {
+            let before = outline_bounds(selecting);
             selecting.current = point_of(lparam, bounds);
-            // SAFETY: plain call on our window.
-            unsafe { InvalidateRect(window, null(), 0) };
+            // Only where the outline was and where it is now is drawn again.
+            if let Some(area) = changed(before, outline_bounds(selecting)) {
+                invalidate_area(window, area);
+            }
         }
         WM_LBUTTONUP => {
             // SAFETY: plain call.
@@ -330,40 +344,159 @@ fn handle(
     Some(0)
 }
 
-/// Draws the frozen screen and the area being dragged out.
+/// Draws the frozen screen (the part Windows asks for) and the area being dragged out.
 fn paint(selecting: &Selecting, window: HWND) {
     let bounds = selecting.frozen.bounds;
-    let info = bitmap_info(bounds.width, bounds.height);
     let mut paint = PAINTSTRUCT::default();
     // SAFETY: painting our own window between BeginPaint and EndPaint; the pixels match `info`;
-    // the pen is selected out and deleted before returning.
+    // the cached pen is selected out again before returning.
     unsafe {
         let dc = BeginPaint(window, &raw mut paint);
-        SetDIBitsToDevice(
-            dc,
-            0,
-            0,
-            bounds.width as u32,
-            bounds.height as u32,
-            0,
-            0,
-            0,
-            bounds.height as u32,
-            selecting.frozen.bgra.as_ptr().cast(),
-            &raw const info,
-            DIB_RGB_COLORS,
-        );
+        if let Some(screen) = &selecting.screen {
+            let area = paint.rcPaint;
+            BitBlt(
+                dc,
+                area.left,
+                area.top,
+                area.right - area.left,
+                area.bottom - area.top,
+                screen.memory,
+                area.left,
+                area.top,
+                SRCCOPY,
+            );
+        } else {
+            let info = bitmap_info(bounds.width, bounds.height);
+            SetDIBitsToDevice(
+                dc,
+                0,
+                0,
+                bounds.width as u32,
+                bounds.height as u32,
+                0,
+                0,
+                0,
+                bounds.height as u32,
+                selecting.frozen.bgra.as_ptr().cast(),
+                &raw const info,
+                DIB_RGB_COLORS,
+            );
+        }
         if let Some(start) = selecting.start {
             let area = Area::between(start, selecting.current, bounds);
-            let pen = CreatePen(PS_SOLID, OUTLINE_WIDTH, OUTLINE_COLOR);
-            let old_pen = SelectObject(dc, pen);
+            let old_pen = SelectObject(dc, selecting.pen.0);
             let old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
             let (left, top) = (area.x - bounds.x, area.y - bounds.y);
             Rectangle(dc, left, top, left + area.width, top + area.height);
             SelectObject(dc, old_brush);
             SelectObject(dc, old_pen);
-            DeleteObject(pen);
         }
         EndPaint(window, &raw const paint);
+    }
+}
+
+/// The part of the window the outline covers, its pen included; `None` before a drag.
+fn outline_bounds(selecting: &Selecting) -> Option<Bounds> {
+    let start = selecting.start?;
+    let bounds = selecting.frozen.bounds;
+    let area = Area::between(start, selecting.current, bounds);
+    let (left, top) = (area.x - bounds.x, area.y - bounds.y);
+    Some(
+        Bounds::between((left, top), (left + area.width, top + area.height)).inflate(OUTLINE_WIDTH),
+    )
+}
+
+/// Marks `area` of the window to be painted again, without erasing.
+fn invalidate_area(window: HWND, area: Bounds) {
+    let rect = RECT {
+        left: area.left,
+        top: area.top,
+        right: area.right,
+        bottom: area.bottom,
+    };
+    // SAFETY: plain call on our window; `rect` outlives it.
+    unsafe { InvalidateRect(window, &raw const rect, 0) };
+}
+
+/// The frozen screen uploaded once into a bitmap compatible with the display, selected into its
+/// own memory DC; both are deleted on drop.
+struct ScreenBitmap {
+    memory: HDC,
+    bitmap: HBITMAP,
+    previous: HGDIOBJ,
+}
+
+impl ScreenBitmap {
+    /// `None` when Windows has no memory for it (nothing is kept then).
+    fn new(frozen: &Frozen) -> Option<Self> {
+        let bounds = frozen.bounds;
+        let info = bitmap_info(bounds.width, bounds.height);
+        // SAFETY: the screen DC is released before returning; a DC or bitmap made here is either
+        // owned by the result or deleted; the pixels match `info`.
+        unsafe {
+            let screen = GetDC(null_mut());
+            let memory = CreateCompatibleDC(screen);
+            let bitmap = CreateCompatibleBitmap(screen, bounds.width, bounds.height);
+            ReleaseDC(null_mut(), screen);
+            if memory.is_null() || bitmap.is_null() {
+                if !bitmap.is_null() {
+                    DeleteObject(bitmap);
+                }
+                if !memory.is_null() {
+                    DeleteDC(memory);
+                }
+                return None;
+            }
+            let previous = SelectObject(memory, bitmap);
+            SetDIBitsToDevice(
+                memory,
+                0,
+                0,
+                bounds.width as u32,
+                bounds.height as u32,
+                0,
+                0,
+                0,
+                bounds.height as u32,
+                frozen.bgra.as_ptr().cast(),
+                &raw const info,
+                DIB_RGB_COLORS,
+            );
+            Some(Self {
+                memory,
+                bitmap,
+                previous,
+            })
+        }
+    }
+}
+
+impl Drop for ScreenBitmap {
+    fn drop(&mut self) {
+        // SAFETY: ours; the bitmap is selected out before both are deleted, once.
+        unsafe {
+            SelectObject(self.memory, self.previous);
+            DeleteObject(self.bitmap);
+            DeleteDC(self.memory);
+        }
+    }
+}
+
+/// The outline's pen, deleted on drop (paints select it out again).
+struct OutlinePen(HPEN);
+
+impl OutlinePen {
+    fn new() -> Self {
+        // SAFETY: plain call; a null pen leaves the DC's own pen in place when selected.
+        Self(unsafe { CreatePen(PS_SOLID, OUTLINE_WIDTH, OUTLINE_COLOR) })
+    }
+}
+
+impl Drop for OutlinePen {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: ours, selected into no DC, deleted once.
+            unsafe { DeleteObject(self.0) };
+        }
     }
 }

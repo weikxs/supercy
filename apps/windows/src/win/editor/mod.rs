@@ -6,10 +6,12 @@
 //! tool keeps the part dragged out. Keys: the tool letters, Ctrl+Z / Ctrl+Y, Ctrl+C copy, Ctrl+S
 //! save, Alt+T pin, Esc.
 //!
-//! `draw` paints the window, `text` runs the text box, `actions` handles the buttons and keys.
+//! `draw` paints the window over the bitmaps `frame` keeps, `text` runs the text box, `actions`
+//! handles the buttons and keys.
 
 mod actions;
 mod draw;
+mod frame;
 mod text;
 
 use super::consts::GWLP_USERDATA;
@@ -39,6 +41,7 @@ use crate::annotate::drag_shape;
 use crate::annotate::stroke_shape;
 use crate::image;
 use crate::image::Rgba;
+use crate::repaint::{Bounds, changed, rgba_to_bgra};
 use crate::strings::Strings;
 use crate::text::wide;
 use actions::{close, command, key};
@@ -52,7 +55,8 @@ use cy_ffi::ImageFormat;
 use cy_ffi::ImageOrigin;
 use cy_ffi::SavedAnnotation;
 use cy_ffi::SupercyEngine;
-use draw::paint;
+use draw::{gesture_bounds, paint};
+use frame::Frame;
 use std::cell::RefCell;
 use std::ptr::null;
 use std::ptr::null_mut;
@@ -161,6 +165,10 @@ struct Editor {
     scale: f32,
     /// The rendered document, top-down BGRA.
     composite: Vec<u8>,
+    /// Counts the renders, so the cached frame knows when `composite` changed.
+    generation: u64,
+    /// The background and the scaled image, kept between paints.
+    frame: RefCell<Option<Frame>>,
     width: u32,
     height: u32,
     tool: Tool,
@@ -217,6 +225,8 @@ fn show(
         base_png,
         scale,
         composite: Vec::new(),
+        generation: 0,
+        frame: RefCell::new(None),
         width,
         height,
         tool: Tool::Rect,
@@ -442,11 +452,11 @@ impl Editor {
             height: self.height as f32,
         };
         if let Ok(region) = self.document.render_region(whole) {
-            self.composite = region
-                .rgba
-                .chunks_exact(4)
-                .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], pixel[3]])
-                .collect();
+            // The core's pixels are reordered where they are, not copied.
+            let mut pixels = region.rgba;
+            rgba_to_bgra(&mut pixels);
+            self.composite = pixels;
+            self.generation = self.generation.wrapping_add(1);
         }
     }
 
@@ -615,11 +625,16 @@ fn handle(
         }
         WM_MOUSEMOVE => {
             let mut editor = cell.try_borrow_mut().ok()?;
-            let point = view(&editor, window).to_image(low(lparam), high(lparam));
+            let view = view(&editor, window);
+            let point = view.to_image(low(lparam), high(lparam));
+            let before = gesture_bounds(&editor, view);
             let drag = editor.drag.as_mut()?;
             drag.current = point;
             drag.points.push(point);
-            invalidate(window);
+            // Only where the outline was and where it is now is drawn again.
+            if let Some(area) = changed(before, gesture_bounds(&editor, view)) {
+                invalidate_area(window, area);
+            }
             Some(0)
         }
         WM_LBUTTONUP => {
@@ -665,4 +680,16 @@ fn high(lparam: LPARAM) -> i32 {
 fn invalidate(window: HWND) {
     // SAFETY: plain call on our window.
     unsafe { InvalidateRect(window, null(), 0) };
+}
+
+/// Marks `area` of the window to be painted again, without erasing.
+fn invalidate_area(window: HWND, area: Bounds) {
+    let rect = RECT {
+        left: area.left,
+        top: area.top,
+        right: area.right,
+        bottom: area.bottom,
+    };
+    // SAFETY: plain call on our window; `rect` outlives it.
+    unsafe { InvalidateRect(window, &raw const rect, 0) };
 }
