@@ -19,6 +19,10 @@
 //!   cards only), listening, announcing the pairing window with mDNS (`_supercy-pair._tcp`, without device
 //!   names) and finding it.
 //! - [`flow`]: whole pairing sessions, the opening side and the joining side.
+//! - [`session`]: the always-on sync session between members after pairing: a Noise KK handshake
+//!   (`Noise_KK_25519_ChaChaPoly_BLAKE2s`) that only current members complete, announcements that only
+//!   members can attribute (`_supercy._tcp`, rotating names and hints, a rotating tag key), approved networks
+//!   only, padded records, and a [`SyncNode`] that hands opaque frames to the layer above.
 //!
 //! Nothing here stores anything: the layer above keeps the [`Identity`] secrets in the system keystore and the
 //! [`Group`] wherever it keeps its data, and hears about changes through a [`MembershipListener`].
@@ -37,6 +41,7 @@ pub mod identity;
 pub mod invite;
 pub mod lan;
 pub mod membership;
+pub mod session;
 pub mod transport;
 pub mod window;
 
@@ -50,4 +55,5 @@ pub use group::{Group, GroupError, GroupId};
 pub use identity::{DeviceId, Identity, IdentityError, NewDevice};
 pub use invite::PairInvite;
 pub use membership::{Member, MemberEvent, MemberKind, Membership, Platform};
+pub use session::{SessionHost, SyncConfig, SyncNode, TagKeyRing};
 pub use window::{CloseReason, PairingWindow, Timers};
