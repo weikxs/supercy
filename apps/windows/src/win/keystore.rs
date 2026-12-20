@@ -8,6 +8,7 @@ use windows_sys::Win32::Foundation::{FILETIME, GetLastError};
 use windows_sys::Win32::Security::Credentials::{
     CREDENTIALW, CredDeleteW, CredFree, CredReadW, CredWriteW,
 };
+use zeroize::{Zeroize, Zeroizing};
 
 use super::consts::{CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, ERROR_NOT_FOUND};
 use crate::keystore::target_name;
@@ -44,8 +45,11 @@ impl Keystore for CredentialKeystore {
             let secret = if found.CredentialBlob.is_null() {
                 Vec::new()
             } else {
-                std::slice::from_raw_parts(found.CredentialBlob, found.CredentialBlobSize as usize)
-                    .to_vec()
+                let size = found.CredentialBlobSize as usize;
+                let copy = std::slice::from_raw_parts(found.CredentialBlob, size).to_vec();
+                // Windows' copy is wiped before it is handed back.
+                std::slice::from_raw_parts_mut(found.CredentialBlob, size).zeroize();
+                copy
             };
             CredFree(credential.cast());
             secret
@@ -56,7 +60,7 @@ impl Keystore for CredentialKeystore {
     fn write(&self, account: String, secret: Vec<u8>) -> Result<(), KeystoreError> {
         let mut target = wide(&target_name(&account));
         let mut user = wide("Supercy");
-        let mut blob = secret;
+        let mut blob = Zeroizing::new(secret);
         let credential = CREDENTIALW {
             Flags: 0,
             Type: CRED_TYPE_GENERIC,
@@ -76,8 +80,6 @@ impl Keystore for CredentialKeystore {
         };
         // SAFETY: every pointer in `credential` points into buffers alive for the call.
         let written = unsafe { CredWriteW(&raw const credential, 0) } != 0;
-        // The secret's copy is wiped before it is dropped.
-        blob.fill(0);
         if written {
             Ok(())
         } else {

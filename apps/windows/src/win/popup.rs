@@ -1,23 +1,26 @@
 //! The history window: a search field, the list and a line of key hints, in plain Win32
 //! controls. It only shows things; `app` decides what.
 
+use std::cell::Cell;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{HWND, POINT};
-use windows_sys::Win32::Graphics::Gdi::{CreateFontIndirectW, DeleteObject, GetStockObject, HFONT};
-use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::Graphics::Gdi::{
+    CreateFontIndirectW, DeleteObject, GetStockObject, HFONT, MonitorFromPoint,
+};
+use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, SystemParametersInfoForDpi};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, GetWindowTextLengthW, GetWindowTextW, IsChild, IsWindowVisible,
     MoveWindow, NONCLIENTMETRICSW, SendMessageW, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowTextW, ShowWindow, SystemParametersInfoW,
+    SetWindowTextW, ShowWindow,
 };
 
 use super::consts::{
     DEFAULT_GUI_FONT, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, GWLP_USERDATA,
     LB_ADDSTRING, LB_GETCURSEL, LB_RESETCONTENT, LB_SETCURSEL, LBS_NOINTEGRALHEIGHT, LBS_NOTIFY,
-    SW_HIDE, SW_SHOW, WM_SETFONT, WS_BORDER, WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    MONITOR_DEFAULTTONEAREST, SW_HIDE, SW_SHOW, WM_SETFONT, WS_BORDER, WS_CHILD, WS_EX_CLIENTEDGE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use super::system::{instance, work_area};
 use crate::text::{crlf, from_wide, wide};
@@ -37,6 +40,8 @@ const HINTS_HEIGHT: i32 = 20;
 const BASE_DPI: i32 = 96;
 /// `SPI_GETNONCLIENTMETRICS`: the fonts Windows uses for messages.
 const SPI_GETNONCLIENTMETRICS: u32 = 0x0029;
+/// `MDT_EFFECTIVE_DPI`: the DPI the user's scaling setting gives the monitor.
+const MDT_EFFECTIVE_DPI: i32 = 0;
 
 /// The window and its controls.
 pub struct Popup {
@@ -46,7 +51,9 @@ pub struct Popup {
     /// The selected item's full text, read only.
     preview: HWND,
     hints: HWND,
-    font: HFONT,
+    /// The controls' font, made for the DPI of the monitor the window was last shown on.
+    font: Cell<HFONT>,
+    font_dpi: Cell<u32>,
 }
 
 impl Popup {
@@ -94,7 +101,7 @@ impl Popup {
         );
         let label = wide("STATIC");
         let hints = create(0, &label, hints, WS_CHILD | WS_VISIBLE, window, 0);
-        let font = message_font();
+        let font = message_font(BASE_DPI as u32);
         for control in [search, list, preview, hints] {
             // SAFETY: the controls are children of `window`; the font outlives them (deleted on drop).
             unsafe { SendMessageW(control, WM_SETFONT, font as usize, 1) };
@@ -105,7 +112,8 @@ impl Popup {
             list,
             preview,
             hints,
-            font,
+            font: Cell::new(font),
+            font_dpi: Cell::new(BASE_DPI as u32),
         })
     }
 
@@ -130,9 +138,10 @@ impl Popup {
     pub fn show_at(&self, point: POINT) {
         self.set_search("");
         let area = work_area(point);
-        // SAFETY: plain call; it gives 0 when it cannot tell, and 96 dpi is assumed then.
-        let reported = unsafe { GetDpiForWindow(self.window) } as i32;
-        let dpi = if reported > 0 { reported } else { BASE_DPI };
+        // The monitor the window opens on decides its size and font, not the one it was on.
+        let dpi = monitor_dpi(point);
+        self.use_font_for(dpi);
+        let dpi = dpi as i32;
         let scale = |size: i32| size * dpi / BASE_DPI;
         let (width, height) = (
             scale(WIDTH).min(area.right - area.left),
@@ -182,6 +191,22 @@ impl Popup {
             let written = GetWindowTextW(self.search, buffer.as_mut_ptr(), length + 1).max(0);
             from_wide(&buffer[..written as usize])
         }
+    }
+
+    /// Makes the controls' font for `dpi` when it changed since the last time.
+    fn use_font_for(&self, dpi: u32) {
+        if self.font_dpi.get() == dpi {
+            return;
+        }
+        let font = message_font(dpi);
+        // SAFETY: the controls are ours; the old font is deleted after none uses it any more.
+        unsafe {
+            for control in [self.search, self.list, self.preview, self.hints] {
+                SendMessageW(control, WM_SETFONT, font as usize, 1);
+            }
+            DeleteObject(self.font.replace(font));
+        }
+        self.font_dpi.set(dpi);
     }
 
     /// Shows `text` in the preview.
@@ -243,7 +268,7 @@ impl Drop for Popup {
         // SAFETY: the window and the font are ours and destroyed once.
         unsafe {
             DestroyWindow(self.window);
-            DeleteObject(self.font);
+            DeleteObject(self.font.get());
         }
     }
 }
@@ -269,17 +294,30 @@ fn create(ex_style: u32, class: &[u16], title: &str, style: u32, parent: HWND, i
     }
 }
 
-/// The font Windows uses in message boxes (Segoe UI at the user's size), or the stock GUI font.
-fn message_font() -> HFONT {
+/// The effective DPI of the monitor at `point`; 96 when Windows cannot tell.
+fn monitor_dpi(point: POINT) -> u32 {
+    let (mut x, mut y) = (0u32, 0u32);
+    // SAFETY: the nearest monitor always exists; valid out pointers.
+    let read = unsafe {
+        let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
+        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut x, &raw mut y)
+    } == 0;
+    if read && x > 0 { x } else { BASE_DPI as u32 }
+}
+
+/// The font Windows uses in message boxes (Segoe UI at the user's size) at `dpi`, or the stock
+/// GUI font.
+fn message_font(dpi: u32) -> HFONT {
     // SAFETY: the metrics struct is plain data, zero is a valid start, and its size is set.
     unsafe {
         let mut metrics: NONCLIENTMETRICSW = std::mem::zeroed();
         metrics.cbSize = size_of::<NONCLIENTMETRICSW>() as u32;
-        let read = SystemParametersInfoW(
+        let read = SystemParametersInfoForDpi(
             SPI_GETNONCLIENTMETRICS,
             metrics.cbSize,
             (&raw mut metrics).cast(),
             0,
+            dpi,
         ) != 0;
         let font = if read {
             CreateFontIndirectW(&raw const metrics.lfMessageFont)

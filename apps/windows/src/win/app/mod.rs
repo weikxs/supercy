@@ -1,0 +1,435 @@
+//! The tray app: one hidden window gets the clipboard changes, the shortcuts, the timers and the
+//! tray menu; the history window shows the list. Their window procedure reaches the app through
+//! a pointer stored with each window.
+//!
+//! The app sits in a `RefCell`. Anything that runs its own message loop — a message box, a menu,
+//! the screenshot overlay — runs while the app is not borrowed, so clipboard changes, shortcuts
+//! and tray clicks arriving meanwhile are handled, not lost: the app queues notices and they are
+//! shown once its handler returned.
+
+mod actions;
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::ptr::{null, null_mut};
+use std::sync::Arc;
+use std::time::Instant;
+
+use cy_ffi::{Language, SupercyEngine};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::System::DataExchange::AddClipboardFormatListener;
+use windows_sys::Win32::UI::HiDpi::SetProcessDpiAwarenessContext;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
+    GetWindowLongPtrW, HICON, KillTimer, LoadCursorW, MSG, PostMessageW, RegisterClassExW,
+    RegisterWindowMessageW, SetTimer, SetWindowLongPtrW, TranslateMessage, WNDCLASSEXW,
+};
+
+use super::capture;
+use super::consts::{
+    COLOR_WINDOW, GWLP_USERDATA, IDC_ARROW, MB_ICONERROR, MB_ICONINFORMATION, PER_MONITOR_AWARE_V2,
+    WM_CONTEXTMENU, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_TIMER,
+    WS_EX_TOOLWINDOW, WS_POPUP,
+};
+use super::keystore::CredentialKeystore;
+use super::ocr::{self, WM_TEXT_FOUND};
+use super::popup::Popup;
+use super::startup;
+use super::system::{
+    claim_single_instance, held_keys, instance, message, now_ms, system_is_chinese, wake_running,
+};
+use super::tray::{self, Chosen, MenuState};
+use crate::history::History;
+use crate::input;
+use crate::strings::Strings;
+use crate::text::wide;
+
+const CLASS: &str = "SupercyWindow";
+const HOTKEY_ID: i32 = 1;
+const CAPTURE_HOTKEY_ID: i32 = 2;
+/// The hidden window's title, by which another start of Supercy finds it.
+const TRAY_TITLE: &str = "Supercy Tray";
+const TICK_TIMER: usize = 1;
+const PASTE_TIMER: usize = 2;
+const CAPTURE_TIMER: usize = 3;
+const TRAY_TIMER: usize = 4;
+/// Time for a chosen tray menu item to fade out before the screen is frozen.
+const CAPTURE_DELAY_MS: u32 = 250;
+/// How often the tray icon is tried again while the taskbar is not ready (at sign-in).
+const TRAY_RETRY_MS: u32 = 2_000;
+
+/// A message to show once the handler that queued it has returned.
+struct Notice {
+    text: String,
+    error: bool,
+}
+
+struct App {
+    engine: Arc<SupercyEngine>,
+    strings: &'static Strings,
+    window: HWND,
+    popup: Popup,
+    /// The open history; `None` while the window is hidden.
+    history: Option<History>,
+    /// The window a paste goes back to; null when it was the taskbar or Supercy itself.
+    previous: HWND,
+    /// When the history last hid, so a click on the tray icon that hid it does not reopen it.
+    hidden_at: Option<Instant>,
+    /// The next clipboard change made by Supercy itself is recorded (recognised text); its
+    /// other writes (pasting, screenshots) are not recorded again.
+    record_own: bool,
+    /// The tray icon's image, destroyed after the icon is removed.
+    icon: HICON,
+    /// `TaskbarCreated`: Explorer restarted, so the tray icon is added again.
+    taskbar_created: u32,
+    ocr: ocr::Jobs,
+    notices: Vec<Notice>,
+}
+
+/// Starts the tray app and runs until Quit.
+#[must_use]
+pub fn run() -> ExitCode {
+    // SAFETY: called once, before any window exists.
+    unsafe { SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2 as *mut core::ffi::c_void) };
+    let class = wide_class();
+    // One Supercy per Windows session: starting it again opens the running one's history.
+    let Some(_lock) = claim_single_instance() else {
+        wake_running(&class, TRAY_TITLE);
+        return ExitCode::SUCCESS;
+    };
+    let fallback = Strings::for_language(Language::System, system_is_chinese());
+    let engine = match open_engine() {
+        Ok(engine) => engine,
+        Err(reason) => {
+            message(
+                fallback.app_name,
+                &format!("{}\n\n{reason}", fallback.open_failed),
+                MB_ICONERROR,
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    let language = engine
+        .settings()
+        .map_or(Language::System, |settings| settings.language);
+    let strings = Strings::for_language(language, system_is_chinese());
+    let Some(window) = create_window(&class) else {
+        return ExitCode::FAILURE;
+    };
+    let app = Box::into_raw(Box::new(RefCell::new(None::<App>)));
+    let Some(popup) = Popup::create(&class, app as isize, strings.app_name, strings.hints) else {
+        return ExitCode::FAILURE;
+    };
+    // SAFETY: `window` is ours; the pointer is cleared before the app is freed below.
+    unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, app as isize) };
+    // SAFETY: `app` was just allocated and is only shared through the windows' pointers.
+    let cell = unsafe { &*app };
+    let taskbar = wide("TaskbarCreated");
+    *cell.borrow_mut() = Some(App {
+        engine,
+        strings,
+        window,
+        popup,
+        history: None,
+        previous: null_mut(),
+        hidden_at: None,
+        record_own: false,
+        icon: tray::app_icon(),
+        // SAFETY: `taskbar` is NUL-terminated.
+        taskbar_created: unsafe { RegisterWindowMessageW(taskbar.as_ptr()) },
+        ocr: ocr::Jobs::default(),
+        notices: Vec::new(),
+    });
+    start(cell);
+    let code = message_loop(cell);
+    finish(cell);
+    // SAFETY: both windows are gone (the history window with the app), so nothing reaches the
+    // pointer any more; it is freed once.
+    drop(unsafe { Box::from_raw(app) });
+    code
+}
+
+fn open_engine() -> Result<Arc<SupercyEngine>, String> {
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .ok_or("APPDATA is not set")?;
+    let directory = base.join("Supercy");
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let path = directory.to_string_lossy().into_owned();
+    SupercyEngine::open(path, Arc::new(CredentialKeystore), now_ms())
+        .map_err(|error| error.to_string())
+}
+
+fn wide_class() -> Vec<u16> {
+    let class = wide(CLASS);
+    let description = WNDCLASSEXW {
+        cbSize: size_of::<WNDCLASSEXW>() as u32,
+        lpfnWndProc: Some(window_proc),
+        hInstance: instance(),
+        // SAFETY: a null instance with a predefined id loads a system cursor.
+        hCursor: unsafe { LoadCursorW(null_mut(), IDC_ARROW as *const u16) },
+        hbrBackground: (COLOR_WINDOW + 1) as *mut core::ffi::c_void,
+        lpszClassName: class.as_ptr(),
+        ..WNDCLASSEXW::default()
+    };
+    // SAFETY: the description and the class name are valid for the call.
+    unsafe { RegisterClassExW(&raw const description) };
+    class
+}
+
+/// The hidden window that receives the app's messages (never shown).
+fn create_window(class: &[u16]) -> Option<HWND> {
+    let title = wide(TRAY_TITLE);
+    // SAFETY: `class` is registered and both strings are NUL-terminated.
+    let window = unsafe {
+        CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            class.as_ptr(),
+            title.as_ptr(),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            instance(),
+            null(),
+        )
+    };
+    (!window.is_null()).then_some(window)
+}
+
+/// Listens to the clipboard, shows the tray icon and registers the shortcuts.
+fn start(cell: &RefCell<Option<App>>) {
+    if let Some(app) = cell.borrow_mut().as_mut() {
+        // SAFETY: plain call on our window.
+        unsafe { AddClipboardFormatListener(app.window) };
+        app.show_tray();
+        app.register_shortcut();
+        app.register_capture_shortcut();
+        app.tick();
+    }
+    show_notices(cell);
+}
+
+fn finish(cell: &RefCell<Option<App>>) {
+    if let Some(app) = cell.borrow_mut().take() {
+        // SAFETY: plain calls on our window; the history window goes with `app.popup`.
+        unsafe {
+            UnregisterHotKey(app.window, HOTKEY_ID);
+            UnregisterHotKey(app.window, CAPTURE_HOTKEY_ID);
+            SetWindowLongPtrW(app.window, GWLP_USERDATA, 0);
+        }
+        tray::remove(app.window);
+        tray::destroy_icon(app.icon);
+        // SAFETY: our window, destroyed once; its pointer was cleared above.
+        unsafe { DestroyWindow(app.window) };
+        drop(app);
+    }
+}
+
+fn message_loop(cell: &RefCell<Option<App>>) -> ExitCode {
+    let mut msg = MSG::default();
+    loop {
+        // SAFETY: `msg` is a valid out pointer; 0 means WM_QUIT, -1 an error.
+        let result = unsafe { GetMessageW(&raw mut msg, null_mut(), 0, 0) };
+        if result <= 0 {
+            return if result == 0 {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            };
+        }
+        if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && window_key(cell, &msg) {
+            show_notices(cell);
+            continue;
+        }
+        // SAFETY: `msg` came from GetMessageW.
+        unsafe {
+            TranslateMessage(&raw const msg);
+            DispatchMessageW(&raw const msg);
+        }
+    }
+}
+
+/// A key in the history window: a command, or typing for the search field.
+fn window_key(cell: &RefCell<Option<App>>, msg: &MSG) -> bool {
+    let Ok(mut guard) = cell.try_borrow_mut() else {
+        return false;
+    };
+    let Some(app) = guard.as_mut() else {
+        return false;
+    };
+    if !app.popup.owns(msg.hwnd) {
+        return false;
+    }
+    match input::command(msg.wParam as u32, held_keys()) {
+        Some(command) => {
+            app.command(command);
+            true
+        }
+        None => false,
+    }
+}
+
+unsafe extern "system" fn window_proc(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    // SAFETY: the pointer is either 0 or the app's cell, alive until it is cleared in `finish`.
+    let cell = unsafe {
+        (GetWindowLongPtrW(window, GWLP_USERDATA) as *const RefCell<Option<App>>).as_ref()
+    };
+    if let Some(cell) = cell
+        && let Some(result) = handle(cell, window, message, wparam, lparam)
+    {
+        return result;
+    }
+    // SAFETY: the default handling of a message for our window.
+    unsafe { DefWindowProcW(window, message, wparam, lparam) }
+}
+
+fn handle(
+    cell: &RefCell<Option<App>>,
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> Option<LRESULT> {
+    if message == tray::CALLBACK {
+        tray_event(cell, lparam as u32 & 0xFFFF);
+        show_notices(cell);
+        return Some(0);
+    }
+    let capture = (message == WM_HOTKEY && wparam == CAPTURE_HOTKEY_ID as usize)
+        || (message == WM_TIMER && wparam == CAPTURE_TIMER);
+    if capture {
+        capture_flow(cell);
+        show_notices(cell);
+        return Some(0);
+    }
+    let result = match cell.try_borrow_mut() {
+        Ok(mut guard) => guard
+            .as_mut()
+            .and_then(|app| app.on_message(window, message, wparam)),
+        Err(_) if message == WM_TEXT_FOUND => {
+            // Busy: the result waits in its slot, so ask again later rather than lose it.
+            // SAFETY: re-posting the same plain message to our own window.
+            unsafe { PostMessageW(window, message, wparam, lparam) };
+            Some(0)
+        }
+        Err(_) => None,
+    };
+    show_notices(cell);
+    result
+}
+
+/// Left click opens or closes the history; right click shows the menu (outside the app's
+/// borrow, since the menu runs its own message loop and copies may arrive meanwhile).
+fn tray_event(cell: &RefCell<Option<App>>, event: u32) {
+    let (window, strings, state) = {
+        let Ok(mut guard) = cell.try_borrow_mut() else {
+            return;
+        };
+        let Some(app) = guard.as_mut() else { return };
+        if event == WM_LBUTTONUP {
+            app.tray_click();
+            return;
+        }
+        if event != WM_RBUTTONUP && event != WM_CONTEXTMENU {
+            return;
+        }
+        let paused = app
+            .engine
+            .pause_status(now_ms())
+            .is_ok_and(|status| status.paused);
+        let state = MenuState {
+            paused,
+            starts_with_windows: startup::is_enabled(),
+            settings: app.engine.settings().ok(),
+        };
+        (app.window, app.strings, state)
+    };
+    let Some(chosen) = tray::choose(window, strings, &state) else {
+        return;
+    };
+    if let Ok(mut guard) = cell.try_borrow_mut()
+        && let Some(app) = guard.as_mut()
+    {
+        match chosen {
+            Chosen::Item(item) => app.menu(item),
+            Chosen::Preference(preference) => app.prefer(preference),
+        }
+    }
+}
+
+/// Freezes the screen and lets the user drag out an area, without the app borrowed (the overlay
+/// runs its own message loop), then hands the result to the app.
+fn capture_flow(cell: &RefCell<Option<App>>) {
+    {
+        let Ok(mut guard) = cell.try_borrow_mut() else {
+            return;
+        };
+        let Some(app) = guard.as_mut() else { return };
+        // SAFETY: our own timer; killing one that is not running does nothing.
+        unsafe { KillTimer(app.window, CAPTURE_TIMER) };
+        app.hide_history();
+    }
+    let Some(frozen) = capture::grab() else {
+        return;
+    };
+    let Some(selected) = capture::select(&frozen) else {
+        return;
+    };
+    if let Ok(mut guard) = cell.try_borrow_mut()
+        && let Some(app) = guard.as_mut()
+    {
+        app.finish_capture(&frozen, &selected);
+    }
+}
+
+/// Shows the notices the app queued, while it is not borrowed.
+fn show_notices(cell: &RefCell<Option<App>>) {
+    let (notices, title) = {
+        let Ok(mut guard) = cell.try_borrow_mut() else {
+            return;
+        };
+        let Some(app) = guard.as_mut() else { return };
+        if app.notices.is_empty() {
+            return;
+        }
+        (std::mem::take(&mut app.notices), app.strings.app_name)
+    };
+    for notice in notices {
+        let icon = if notice.error {
+            MB_ICONERROR
+        } else {
+            MB_ICONINFORMATION
+        };
+        message(title, &notice.text, icon);
+    }
+}
+
+impl App {
+    /// Queues a message for the user, shown once the current handler returned.
+    fn notify(&mut self, text: String, error: bool) {
+        self.notices.push(Notice { text, error });
+    }
+
+    /// Adds the tray icon; while the taskbar is not ready, tries again every few seconds.
+    fn show_tray(&mut self) {
+        // SAFETY: our own timers on our window.
+        unsafe {
+            if tray::add(self.window, self.strings.app_name, self.icon) {
+                KillTimer(self.window, TRAY_TIMER);
+            } else {
+                SetTimer(self.window, TRAY_TIMER, TRAY_RETRY_MS, None);
+            }
+        }
+    }
+}

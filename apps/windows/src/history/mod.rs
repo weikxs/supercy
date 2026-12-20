@@ -216,7 +216,8 @@ impl History {
         };
         let id = item.id.clone();
         let settings = self.engine.settings().ok();
-        let plain = plain || settings.as_ref().is_some_and(|s| s.paste_plain_by_default);
+        // Shift asks for the other of the two: plain when formatting is the default, and back.
+        let plain = plain != settings.as_ref().is_some_and(|s| s.paste_plain_by_default);
         let paste = !copy_only && settings.as_ref().is_none_or(|s| s.paste_automatically);
         let representations = match self.engine.payload(id.clone()) {
             Ok(representations) => representations,

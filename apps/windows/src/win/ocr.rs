@@ -1,42 +1,53 @@
 //! Text recognition with Windows' own engine (Windows.Media.Ocr), in the languages of the user's
 //! profile. It runs on a worker thread; the result is posted back to the app window.
 
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::OcrEngine;
 use windows::Security::Cryptography::CryptographicBuffer;
-use windows_sys::Win32::Foundation::{HWND, LPARAM};
+
+use windows_sys::Win32::Foundation::{HWND, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 use super::consts::WM_APP;
 use crate::image::Rgba;
 use crate::ocr::{fit, join_lines};
 
-/// Posted to the app window with the result: `lparam` owns a `Box<Option<String>>`.
+/// Posted to the window that asked once its result is ready; `wparam` is the job's number.
 pub const WM_TEXT_FOUND: u32 = WM_APP + 3;
 
-/// Recognises the text in `image` on another thread and posts [`WM_TEXT_FOUND`] to `window`.
-pub fn recognize_later(image: Rgba, window: HWND) {
-    // A window handle is an address the other thread only hands back to PostMessage.
-    let target = window as isize;
-    std::thread::spawn(move || {
-        let found = Box::into_raw(Box::new(recognize(&image)));
-        // SAFETY: on success the app window takes ownership of the box (see `take`); otherwise
-        // it is freed here.
-        unsafe {
-            if PostMessageW(target as HWND, WM_TEXT_FOUND, 0, found as LPARAM) == 0 {
-                drop(Box::from_raw(found));
-            }
-        }
-    });
+/// Recognitions under way for one window. Results wait here in shared slots and the message
+/// carries only a number, so a message from another process can never make this one touch
+/// memory it does not own.
+#[derive(Default)]
+pub struct Jobs {
+    next: usize,
+    waiting: HashMap<usize, Arc<OnceLock<Option<String>>>>,
 }
 
-/// The result carried by a [`WM_TEXT_FOUND`] message.
-pub fn take(lparam: LPARAM) -> Option<String> {
-    if lparam == 0 {
-        return None;
+impl Jobs {
+    /// Recognises the text in `image` on another thread, then posts [`WM_TEXT_FOUND`] to `window`.
+    pub fn start(&mut self, image: Rgba, window: HWND) {
+        self.next = self.next.wrapping_add(1);
+        let token = self.next;
+        let slot = Arc::new(OnceLock::new());
+        self.waiting.insert(token, Arc::clone(&slot));
+        // A window handle is an address the other thread only hands back to PostMessage.
+        let target = window as isize;
+        std::thread::spawn(move || {
+            let _ = slot.set(recognize(&image));
+            // SAFETY: plain call; a window that is gone makes it fail harmlessly.
+            unsafe { PostMessageW(target as HWND, WM_TEXT_FOUND, token, 0) };
+        });
     }
-    // SAFETY: the box made in `recognize_later`, posted once and taken once.
-    *unsafe { Box::from_raw(lparam as *mut Option<String>) }
+
+    /// The result for a [`WM_TEXT_FOUND`] message's `wparam`: `None` for a number this window
+    /// did not hand out, else the text found, if any.
+    pub fn finish(&mut self, token: WPARAM) -> Option<Option<String>> {
+        let slot = self.waiting.remove(&token)?;
+        Some(slot.get().cloned().flatten())
+    }
 }
 
 /// The text in `image`, line by line; `None` when there is none or recognition is unavailable

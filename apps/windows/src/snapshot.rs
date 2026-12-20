@@ -46,6 +46,52 @@ pub mod name {
 
 /// The largest entry read, as on macOS; larger ones are passed by size only.
 pub const MAX_ENTRY_BYTES: usize = 16 * 1024 * 1024;
+/// The largest bitmap read: it is converted to a much smaller PNG, so a 4K screen (33 MB) or a
+/// large photo is still kept. About 40 million pixels.
+pub const MAX_BITMAP_BYTES: usize = 160 * 1024 * 1024;
+
+impl Format {
+    /// Whether this is a bitmap (`CF_DIB` or `CF_DIBV5`); Windows offers each as the other, so
+    /// only the first one listed is read.
+    #[must_use]
+    pub fn is_bitmap(&self) -> bool {
+        self.name.is_none() && matches!(self.id, cf::DIB | cf::DIBV5)
+    }
+
+    /// The most data read for this format.
+    #[must_use]
+    pub fn read_limit(&self) -> usize {
+        if self.is_bitmap() {
+            MAX_BITMAP_BYTES
+        } else {
+            MAX_ENTRY_BYTES
+        }
+    }
+
+    /// Whether this is one of the "do not record" markers, which are read before anything else.
+    #[must_use]
+    pub fn is_marker(&self) -> bool {
+        self.name.as_deref().is_some_and(|label| {
+            label.eq_ignore_ascii_case(name::EXCLUDE) || label.eq_ignore_ascii_case(name::HISTORY)
+        })
+    }
+}
+
+/// Whether the markers forbid recording: content hidden from clipboard monitors, or kept out of
+/// clipboard history (a DWORD of 0). Then nothing else is read, so secrets never reach memory.
+#[must_use]
+pub fn recording_forbidden(markers: &[(Format, Content)]) -> bool {
+    markers
+        .iter()
+        .any(|(format, content)| match format.name.as_deref() {
+            Some(label) if label.eq_ignore_ascii_case(name::EXCLUDE) => true,
+            Some(label) if label.eq_ignore_ascii_case(name::HISTORY) => match content {
+                Content::Data(bytes) => bytes.get(..4).is_some_and(|dword| dword == [0, 0, 0, 0]),
+                _ => false,
+            },
+            _ => false,
+        })
+}
 
 /// The registered formats whose data is read; standard ones are chosen by number.
 const READ: &[&str] = &[
@@ -326,6 +372,29 @@ mod tests {
             "the app's own PNG is kept, the bitmap is not converted"
         );
         assert_eq!(pngs[0].data.as_deref(), Some(png.as_slice()));
+    }
+
+    #[test]
+    fn markers_say_when_nothing_may_be_read() {
+        let exclude = (named(0xC100, name::EXCLUDE), Content::Unread);
+        let keep_out = (
+            named(0xC101, name::HISTORY),
+            Content::Data(vec![0, 0, 0, 0]),
+        );
+        let allowed = (
+            named(0xC101, name::HISTORY),
+            Content::Data(vec![1, 0, 0, 0]),
+        );
+        assert!(recording_forbidden(&[exclude]));
+        assert!(recording_forbidden(&[keep_out]));
+        assert!(!recording_forbidden(&[allowed]));
+        assert!(!recording_forbidden(&[]));
+        assert!(named(0, "canincludeinclipboardhistory").is_marker());
+        assert!(!standard(cf::UNICODE_TEXT).is_marker());
+        assert!(
+            standard(cf::DIBV5).is_bitmap() && standard(cf::DIBV5).read_limit() > MAX_ENTRY_BYTES
+        );
+        assert_eq!(standard(cf::UNICODE_TEXT).read_limit(), MAX_ENTRY_BYTES);
     }
 
     #[test]

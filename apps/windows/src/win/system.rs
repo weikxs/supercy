@@ -11,13 +11,13 @@ use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO, MonitorFromPoint};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::{
-    CreateMutexW, OpenProcess, QueryFullProcessImageNameW,
+    CreateMutexW, GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, INPUT, INPUT_0, KEYBDINPUT, SendInput,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, FindWindowW, GetCursorPos, GetForegroundWindow,
+    AllowSetForegroundWindow, FindWindowW, GetClassNameW, GetCursorPos, GetForegroundWindow,
     GetWindowThreadProcessId, MessageBoxW, PostMessageW, SetForegroundWindow,
 };
 
@@ -218,5 +218,31 @@ pub fn wake_running(class: &[u16], title: &str) {
             AllowSetForegroundWindow(ASFW_ANY);
             PostMessageW(window, WM_OPEN_HISTORY, 0, 0);
         }
+    }
+}
+
+/// The window a paste should go back to: `window`, unless it is Supercy's own or part of the
+/// taskbar (the history opened from the tray icon); null then, and nothing is pasted.
+pub fn paste_target(window: HWND) -> HWND {
+    if window.is_null() {
+        return window;
+    }
+    let mut process_id = 0u32;
+    let mut class = [0u16; 128];
+    // SAFETY: valid out pointers and buffer sizes.
+    let (owner, length) = unsafe {
+        GetWindowThreadProcessId(window, &raw mut process_id);
+        (
+            process_id,
+            GetClassNameW(window, class.as_mut_ptr(), class.len() as i32),
+        )
+    };
+    // SAFETY: no arguments.
+    let own = owner == unsafe { GetCurrentProcessId() };
+    let class = from_wide(&class[..length.max(0) as usize]);
+    if own || crate::focus::is_shell_surface(&class) {
+        null_mut()
+    } else {
+        window
     }
 }

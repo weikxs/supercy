@@ -2,6 +2,7 @@
 //! the wheel to zoom, double-click or press Esc to close it; a right click offers Copy and Close.
 //! Each window owns its image and frees it when it closes.
 
+use std::cell::RefCell;
 use std::ptr::{null, null_mut};
 
 use cy_ffi::{ImageFormat, PasteRepresentation};
@@ -18,11 +19,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use super::capture::bitmap_info;
 use super::clipboard;
 use super::consts::{
-    GWLP_USERDATA, IDC_ARROW, MF_STRING, SW_SHOW, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    WM_KEYDOWN, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    GWLP_USERDATA, IDC_ARROW, MB_ICONINFORMATION, MF_STRING, SW_SHOW, TPM_NONOTIFY, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, WM_KEYDOWN, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
-use super::ocr;
-use super::system::{cursor, instance, work_area};
+use super::ocr::{self, WM_TEXT_FOUND};
+use super::system::{cursor, instance, message as message_box, work_area};
 use crate::image::Rgba;
 use crate::input::vk;
 use crate::paste;
@@ -58,19 +59,13 @@ struct Pin {
     png: Vec<u8>,
     zoom: f32,
     strings: &'static Strings,
-    /// The app window, which receives recognised text.
-    app: HWND,
+    /// Text recognition under way for Copy Text.
+    jobs: ocr::Jobs,
 }
 
 /// Pins `image` (encoded as `png`) with its left-top corner at `at`, or in the middle of the
 /// screen with the pointer; false when the window could not be made.
-pub fn open(
-    image: &Rgba,
-    png: Vec<u8>,
-    at: Option<(i32, i32)>,
-    strings: &'static Strings,
-    app: HWND,
-) -> bool {
+pub fn open(image: &Rgba, png: Vec<u8>, at: Option<(i32, i32)>, strings: &'static Strings) -> bool {
     let (Ok(width), Ok(height)) = (i32::try_from(image.width), i32::try_from(image.height)) else {
         return false;
     };
@@ -86,15 +81,15 @@ pub fn open(
         .chunks_exact(4)
         .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], pixel[3]])
         .collect();
-    let pin = Box::new(Pin {
+    let pin = Box::new(RefCell::new(Pin {
         bgra,
         width: image.width,
         height: image.height,
         png,
         zoom: 1.0,
         strings,
-        app,
-    });
+        jobs: ocr::Jobs::default(),
+    }));
     let class = register();
     let title = wide("Supercy");
     // SAFETY: the class is registered; the pin's box is handed to the window, which frees it
@@ -146,44 +141,81 @@ unsafe extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    // SAFETY: the pointer is 0 or this window's own `Pin`, freed only on WM_NCDESTROY below.
-    let pin = unsafe { (GetWindowLongPtrW(window, GWLP_USERDATA) as *mut Pin).as_mut() };
-    if let Some(pin) = pin {
-        match message {
-            WM_NCDESTROY => {
-                // SAFETY: the box made in `open`, freed once; the pointer is cleared first.
-                unsafe {
-                    SetWindowLongPtrW(window, GWLP_USERDATA, 0);
-                    drop(Box::from_raw(std::ptr::from_mut(pin)));
-                }
-            }
-            WM_NCHITTEST => return HTCAPTION,
-            WM_ERASEBKGND => return 1,
-            WM_PAINT => {
-                paint(pin, window);
-                return 0;
-            }
-            WM_MOUSEWHEEL => {
-                zoom(pin, window, (wparam >> 16) as u16 as i16, lparam);
-                return 0;
-            }
-            WM_NCLBUTTONDBLCLK => {
-                close(window);
-                return 0;
-            }
-            WM_KEYDOWN if wparam as u32 == vk::ESCAPE => {
-                close(window);
-                return 0;
-            }
-            WM_NCRBUTTONUP => {
-                menu(pin, window);
-                return 0;
-            }
-            _ => {}
-        }
+    // SAFETY: the pointer is 0 or this window's own pin, freed only on WM_NCDESTROY below.
+    let cell =
+        unsafe { (GetWindowLongPtrW(window, GWLP_USERDATA) as *const RefCell<Pin>).as_ref() };
+    if let Some(cell) = cell
+        && let Some(result) = handle(cell, window, message, wparam, lparam)
+    {
+        return result;
     }
     // SAFETY: the default handling of a message for our window.
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
+}
+
+/// One message for a pin. Menus and message boxes run their own message loops, so they are shown
+/// without holding the pin borrowed; a message arriving meanwhile gets the default handling.
+fn handle(
+    cell: &RefCell<Pin>,
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> Option<LRESULT> {
+    match message {
+        WM_NCDESTROY => {
+            // SAFETY: the box made in `open`, freed once; the pointer is cleared first and the
+            // window gets no message after this one.
+            unsafe {
+                let raw = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut RefCell<Pin>;
+                SetWindowLongPtrW(window, GWLP_USERDATA, 0);
+                drop(Box::from_raw(raw));
+            }
+            None
+        }
+        WM_NCHITTEST => Some(HTCAPTION),
+        WM_ERASEBKGND => Some(1),
+        WM_PAINT => {
+            paint(&*cell.try_borrow().ok()?, window);
+            Some(0)
+        }
+        WM_MOUSEWHEEL => {
+            zoom(
+                &mut cell.try_borrow_mut().ok()?,
+                window,
+                (wparam >> 16) as u16 as i16,
+                lparam,
+            );
+            Some(0)
+        }
+        WM_NCLBUTTONDBLCLK => {
+            close(window);
+            Some(0)
+        }
+        WM_KEYDOWN if wparam as u32 == vk::ESCAPE => {
+            close(window);
+            Some(0)
+        }
+        WM_NCRBUTTONUP => {
+            menu(cell, window);
+            Some(0)
+        }
+        WM_TEXT_FOUND => {
+            let (found, strings) = {
+                let mut pin = cell.try_borrow_mut().ok()?;
+                (pin.jobs.finish(wparam)?, pin.strings)
+            };
+            match found {
+                Some(text) => {
+                    let outputs = paste::outputs(&[PasteRepresentation::PlainText { text }], true);
+                    clipboard::write(window, &outputs);
+                }
+                None => message_box(strings.app_name, strings.no_text_found, MB_ICONINFORMATION),
+            }
+            Some(0)
+        }
+        _ => None,
+    }
 }
 
 fn close(window: HWND) {
@@ -250,10 +282,17 @@ fn zoom(pin: &mut Pin, window: HWND, delta: i16, lparam: LPARAM) {
     }
 }
 
-/// The right-click menu: Copy puts the image on the clipboard (the history records it as a copy).
-fn menu(pin: &Pin, window: HWND) {
-    let (copy, close_label) = (wide(pin.strings.copy), wide(pin.strings.close));
-    let copy_text = wide(pin.strings.copy_text);
+/// The right-click menu: Copy puts the image on the clipboard (the history records it as a copy),
+/// Copy Text reads the text in it, Close closes the pin.
+fn menu(cell: &RefCell<Pin>, window: HWND) {
+    let Ok(strings) = cell.try_borrow().map(|pin| pin.strings) else {
+        return;
+    };
+    let (copy, copy_text, close_label) = (
+        wide(strings.copy),
+        wide(strings.copy_text),
+        wide(strings.close),
+    );
     let point = cursor();
     // SAFETY: the menu is created, shown modally and destroyed here; labels live for the call.
     let chosen = unsafe {
@@ -277,6 +316,9 @@ fn menu(pin: &Pin, window: HWND) {
         DestroyMenu(menu);
         chosen
     };
+    let Ok(mut pin) = cell.try_borrow_mut() else {
+        return;
+    };
     match usize::try_from(chosen) {
         Ok(COPY_ID) => {
             let picture = PasteRepresentation::Image {
@@ -298,9 +340,12 @@ fn menu(pin: &Pin, window: HWND) {
                 height: pin.height,
                 pixels,
             };
-            ocr::recognize_later(image, pin.app);
+            pin.jobs.start(image, window);
         }
-        Ok(CLOSE_ID) => close(window),
+        Ok(CLOSE_ID) => {
+            drop(pin);
+            close(window);
+        }
         _ => {}
     }
 }
