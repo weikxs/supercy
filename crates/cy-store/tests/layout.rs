@@ -111,6 +111,9 @@ fn files_contain(dir: &Path, needle: &[u8]) -> bool {
     })
 }
 
+/// An item with its thumbnail and annotation source, opened.
+type SideValues = (ItemId, Option<Vec<u8>>, Option<Vec<u8>>);
+
 /// Everything readable about the history, through the public interface.
 #[derive(Debug, PartialEq)]
 struct Snapshot {
@@ -119,7 +122,7 @@ struct Snapshot {
     entries: Vec<Result<ListEntry, ItemId>>,
     sync_rows: Vec<SyncRow>,
     hidden: Vec<HiddenRow>,
-    side: Vec<(ItemId, Option<Vec<u8>>, Option<Vec<u8>>)>,
+    side: Vec<SideValues>,
     next_expiry: Option<u64>,
 }
 
@@ -439,7 +442,7 @@ fn thumbnails_and_annotations_leave_no_ciphertext_when_their_item_goes() {
             assert_eq!(store.expire(10_000).unwrap(), vec![id]);
         }),
         ("clear", |store, _| {
-            assert_eq!(store.clear(false).unwrap(), 1)
+            assert_eq!(store.clear(false).unwrap(), 1);
         }),
     ];
     for (way, remove) in ways {
