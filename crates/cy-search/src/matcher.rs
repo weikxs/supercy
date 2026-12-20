@@ -45,6 +45,8 @@ pub enum MatchMode {
 #[derive(Clone, Debug)]
 pub struct Query {
     terms: Vec<Vec<char>>,
+    /// The same terms as text, for byte searches in folded haystacks.
+    term_texts: Vec<String>,
     mode: MatchMode,
     regex: Option<Regex>,
     regex_error: Option<String>,
@@ -56,11 +58,12 @@ impl Query {
     #[must_use]
     pub fn parse(input: &str, mode: MatchMode) -> Self {
         let folded = fold(input, MAX_QUERY_BYTES);
-        let terms = folded
+        let term_texts: Vec<String> = folded
             .split(' ')
             .filter(|t| !t.is_empty())
-            .map(|t| t.chars().collect())
+            .map(str::to_owned)
             .collect();
+        let terms = term_texts.iter().map(|t| t.chars().collect()).collect();
         let (regex, regex_error) = match mode {
             MatchMode::Regex | MatchMode::Mixed if !input.trim().is_empty() => {
                 match compile(input.trim()) {
@@ -72,6 +75,7 @@ impl Query {
         };
         Self {
             terms,
+            term_texts,
             mode,
             regex,
             regex_error,
@@ -98,6 +102,14 @@ impl Query {
 
     pub(crate) fn terms(&self) -> &[Vec<char>] {
         &self.terms
+    }
+
+    /// Each term with its text.
+    pub(crate) fn terms_with_text(&self) -> impl Iterator<Item = (&[char], &str)> {
+        self.terms
+            .iter()
+            .map(Vec::as_slice)
+            .zip(self.term_texts.iter().map(String::as_str))
     }
 
     pub(crate) fn regex(&self) -> Option<&Regex> {
@@ -133,6 +145,39 @@ pub(crate) fn score(hay: &str, term: &[char], subsequence: bool) -> Option<u32> 
     if let Some(start) = find_contiguous(hay, term) {
         let at_boundary = is_boundary(hay, start);
         let penalty = u32::try_from(start)
+            .unwrap_or(u32::MAX)
+            .min(MAX_START_PENALTY);
+        return Some(CONTIGUOUS_BASE + if at_boundary { BOUNDARY_BONUS * 2 } else { 0 } - penalty);
+    }
+    if subsequence {
+        subsequence_score(hay, term)
+    } else {
+        None
+    }
+}
+
+/// [`score`] for a haystack that is already folded (lowercase, as the index keeps item text) and a
+/// `term` whose text is `term_text`: the same score, but the substring is found with a byte
+/// search instead of comparing character by character. This runs for every item on every
+/// keystroke.
+pub(crate) fn score_folded(
+    hay: &str,
+    term: &[char],
+    term_text: &str,
+    subsequence: bool,
+) -> Option<u32> {
+    if term_text.is_empty() {
+        return score(hay, term, subsequence);
+    }
+    if let Some(byte) = hay.find(term_text) {
+        let before = &hay[..byte];
+        // Folded text has no uppercase letters, so only what precedes the match marks a word
+        // start (as in `is_boundary`).
+        let at_boundary = before
+            .chars()
+            .next_back()
+            .is_none_or(|p| !p.is_alphanumeric());
+        let penalty = u32::try_from(before.chars().count())
             .unwrap_or(u32::MAX)
             .min(MAX_START_PENALTY);
         return Some(CONTIGUOUS_BASE + if at_boundary { BOUNDARY_BONUS * 2 } else { 0 } - penalty);
@@ -370,5 +415,24 @@ mod tests {
         assert!(exact.is_empty());
         assert_eq!(regex, vec![(3, 7), (11, 13)]);
         assert_eq!(chinese, vec![(2, 4)]);
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn folded_scores_equal_the_general_score(
+            text in "[a-zA-Z0-9 .,_\\-éÉßİ会议纪要项目]{0,40}",
+            input in "[a-zA-Z0-9 éß会议纪]{1,8}",
+            subsequence in proptest::bool::ANY,
+        ) {
+            let hay = fold(&text, 1_000);
+            let query = Query::parse(&input, MatchMode::Fuzzy);
+            for (term, term_text) in query.terms_with_text() {
+                proptest::prop_assert_eq!(
+                    score_folded(&hay, term, term_text, subsequence),
+                    score(&hay, term, subsequence),
+                    "hay {:?}, term {:?}", hay, term_text
+                );
+            }
+        }
     }
 }
