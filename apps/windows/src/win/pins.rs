@@ -176,16 +176,13 @@ fn handle(
         WM_NCHITTEST => Some(HTCAPTION),
         WM_ERASEBKGND => Some(1),
         WM_PAINT => {
-            paint(&*cell.try_borrow().ok()?, window);
+            let pin = cell.try_borrow().ok()?;
+            paint(&pin, window);
             Some(0)
         }
         WM_MOUSEWHEEL => {
-            zoom(
-                &mut cell.try_borrow_mut().ok()?,
-                window,
-                (wparam >> 16) as u16 as i16,
-                lparam,
-            );
+            let mut pin = cell.try_borrow_mut().ok()?;
+            zoom(&mut pin, window, (wparam >> 16) as u16 as i16, lparam);
             Some(0)
         }
         WM_NCLBUTTONDBLCLK => {
