@@ -183,19 +183,44 @@ pub(super) fn blur(canvas: &mut Pixmap, origin: (f32, f32), rect: &Rect, radius:
     let Some(area) = area(canvas, origin, rect) else {
         return;
     };
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
     let radius = usize::try_from(radius).unwrap_or(usize::MAX);
     let mut pixels = read(canvas, &area);
-    let mut out = Vec::new();
-    let mut columns = Vec::new();
+    let mut scratch = Vec::new();
     for _ in 0..BLUR_PASSES {
-        for row in pixels.chunks_exact_mut(area.width) {
-            box_blur(row, radius, &mut out);
-            row.copy_from_slice(&out);
-        }
-        box_blur_columns(&pixels, area.width, radius, &mut columns);
-        std::mem::swap(&mut pixels, &mut columns);
+        // Across the rows: the rows of the transposed area are the columns here, and blurring
+        // whole rows at a time is the fast, vectorizable direction.
+        transpose(&pixels, area.width, &mut scratch);
+        box_blur_columns(&scratch, area.height, radius, &mut pixels);
+        transpose(&pixels, area.height, &mut scratch);
+        // Down the columns.
+        box_blur_columns(&scratch, area.width, radius, &mut pixels);
     }
     write(canvas, &area, &pixels);
+}
+
+/// Side of the square tiles [`transpose`] copies, so both sides stay in the cache.
+const TRANSPOSE_TILE: usize = 32;
+
+/// `pixels` (rows `width` long) with rows and columns swapped, into `out`.
+fn transpose(pixels: &[Pixel], width: usize, out: &mut Vec<Pixel>) {
+    out.clear();
+    out.resize(pixels.len(), [0; 4]);
+    if width == 0 {
+        return;
+    }
+    let height = pixels.len() / width;
+    for top in (0..height).step_by(TRANSPOSE_TILE) {
+        for left in (0..width).step_by(TRANSPOSE_TILE) {
+            for y in top..(top + TRANSPOSE_TILE).min(height) {
+                for x in left..(left + TRANSPOSE_TILE).min(width) {
+                    out[x * height + y] = pixels[y * width + x];
+                }
+            }
+        }
+    }
 }
 
 /// One box-blur pass down every column of the `width`-wide `pixels` into `out`, row by row (all
@@ -229,7 +254,9 @@ fn add_row(sums: &mut [[u32; 4]], row: &[Pixel], plus: bool) {
     }
 }
 
-/// One box-blur pass over `line` into `out`, repeating the edge pixels beyond the ends.
+/// One box-blur pass over `line` into `out`, repeating the edge pixels beyond the ends: the
+/// reference the faster whole-row passes are tested against.
+#[cfg(test)]
 fn box_blur(line: &[Pixel], radius: usize, out: &mut Vec<Pixel>) {
     out.clear();
     let len = line.len();
@@ -367,6 +394,79 @@ mod tests {
         assert_eq!(divider.channel(255 * window), 255);
         assert_eq!(divider.channel(window / 2 - 1), 0);
         assert_eq!(Divider::new(0).channel(7), 7, "a zero window counts as one");
+    }
+
+    /// The blur as first written: every row on its own, then every column, three times.
+    fn reference_blur(pixels: &[Pixel], width: usize, radius: usize) -> Vec<Pixel> {
+        let mut pixels = pixels.to_vec();
+        let mut out = Vec::new();
+        let mut columns = Vec::new();
+        for _ in 0..BLUR_PASSES {
+            for row in pixels.chunks_exact_mut(width) {
+                box_blur(row, radius, &mut out);
+                row.copy_from_slice(&out);
+            }
+            box_blur_columns(&pixels, width, radius, &mut columns);
+            std::mem::swap(&mut pixels, &mut columns);
+        }
+        pixels
+    }
+
+    #[test]
+    fn the_blur_gives_the_same_pixels_as_row_by_row() {
+        for (width, height) in [(1, 1), (1, 9), (9, 1), (33, 7), (70, 45)] {
+            let image = canvas(width, height, |x, y| {
+                let v = u8::try_from((x * 31 + y * 17 + x * y) % 256).unwrap();
+                [v / 2, v, 255 - v, 255]
+            });
+            let w = usize::try_from(width).unwrap();
+            let before: Vec<Pixel> = image
+                .data()
+                .chunks_exact(4)
+                .map(|p| [p[0], p[1], p[2], p[3]])
+                .collect();
+            for radius in [1, 3, 16] {
+                let mut blurred = image.clone();
+                #[allow(clippy::cast_precision_loss, reason = "small test sizes")]
+                let rect = Rect::new(0.0, 0.0, width as f32, height as f32);
+                blur(
+                    &mut blurred,
+                    (0.0, 0.0),
+                    &rect,
+                    u32::try_from(radius).unwrap(),
+                );
+                let got: Vec<Pixel> = blurred
+                    .data()
+                    .chunks_exact(4)
+                    .map(|p| [p[0], p[1], p[2], p[3]])
+                    .collect();
+                assert_eq!(
+                    got,
+                    reference_blur(&before, w, radius),
+                    "{width}x{height}, radius {radius}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn transposing_twice_gives_the_pixels_back() {
+        let (width, height) = (45, 70);
+        let pixels: Vec<Pixel> = (0..width * height)
+            .map(|i| {
+                let v = u8::try_from(i % 251).unwrap();
+                [v, v, v, 255]
+            })
+            .collect();
+        let mut once = Vec::new();
+        transpose(&pixels, width, &mut once);
+        assert_eq!(
+            once[height], pixels[1],
+            "the second column starts at the second pixel"
+        );
+        let mut twice = Vec::new();
+        transpose(&once, height, &mut twice);
+        assert_eq!(twice, pixels);
     }
 
     #[test]
