@@ -17,6 +17,14 @@ use crate::ocr::{fit, join_lines};
 /// Posted to the window that asked once its result is ready; `wparam` is the job's number.
 pub const WM_TEXT_FOUND: u32 = WM_APP + 3;
 
+/// What a recognition found.
+pub enum Recognized {
+    /// This text.
+    Text(String),
+    /// No text, or recognition is not available.
+    Nothing,
+}
+
 /// Recognitions under way for one window. Results wait here in shared slots and the message
 /// carries only a number, so a message from another process can never make this one touch
 /// memory it does not own.
@@ -42,11 +50,14 @@ impl Jobs {
         });
     }
 
-    /// The result for a [`WM_TEXT_FOUND`] message's `wparam`: `None` for a number this window
-    /// did not hand out, else the text found, if any.
-    pub fn finish(&mut self, token: WPARAM) -> Option<Option<String>> {
+    /// The result for a [`WM_TEXT_FOUND`] message's `wparam`; `None` for a number this window
+    /// did not hand out.
+    pub fn finish(&mut self, token: WPARAM) -> Option<Recognized> {
         let slot = self.waiting.remove(&token)?;
-        Some(slot.get().cloned().flatten())
+        Some(match slot.get().cloned().flatten() {
+            Some(text) => Recognized::Text(text),
+            None => Recognized::Nothing,
+        })
     }
 }
 

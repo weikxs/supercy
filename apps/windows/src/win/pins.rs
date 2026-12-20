@@ -22,7 +22,7 @@ use super::consts::{
     GWLP_USERDATA, IDC_ARROW, MB_ICONINFORMATION, MF_STRING, SW_SHOW, TPM_NONOTIFY, TPM_RETURNCMD,
     TPM_RIGHTBUTTON, WM_KEYDOWN, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
-use super::ocr::{self, WM_TEXT_FOUND};
+use super::ocr::{self, Recognized, WM_TEXT_FOUND};
 use super::system::{cursor, instance, message as message_box, work_area};
 use crate::image::Rgba;
 use crate::input::vk;
@@ -203,11 +203,13 @@ fn handle(
                 (pin.jobs.finish(wparam)?, pin.strings)
             };
             match found {
-                Some(text) => {
+                Recognized::Text(text) => {
                     let outputs = paste::outputs(&[PasteRepresentation::PlainText { text }], true);
                     clipboard::write(window, &outputs);
                 }
-                None => message_box(strings.app_name, strings.no_text_found, MB_ICONINFORMATION),
+                Recognized::Nothing => {
+                    message_box(strings.app_name, strings.no_text_found, MB_ICONINFORMATION)
+                }
             }
             Some(0)
         }

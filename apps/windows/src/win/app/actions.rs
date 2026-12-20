@@ -26,7 +26,7 @@ use crate::win::consts::{
     EN_CHANGE, LBN_DBLCLK, LBN_SELCHANGE, WA_INACTIVE, WM_ACTIVATE, WM_CLIPBOARDUPDATE, WM_CLOSE,
     WM_COMMAND, WM_DESTROY, WM_HOTKEY, WM_OPEN_HISTORY, WM_TIMER,
 };
-use crate::win::ocr::WM_TEXT_FOUND;
+use crate::win::ocr::{Recognized, WM_TEXT_FOUND};
 use crate::win::pins;
 use crate::win::popup::{LIST_ID, SEARCH_ID};
 use crate::win::startup;
@@ -346,16 +346,16 @@ impl App {
     }
 
     /// Copies recognised text, which the history records like a copy, or says there was none.
-    fn text_found(&mut self, text: Option<String>) {
+    fn text_found(&mut self, text: Recognized) {
         match text {
-            Some(text) => {
+            Recognized::Text(text) => {
                 let outputs = paste::outputs(&[PasteRepresentation::PlainText { text }], true);
                 self.record_own = true;
                 if !clipboard::write(self.window, &outputs) {
                     self.record_own = false;
                 }
             }
-            None => self.notify(self.strings.no_text_found.to_owned(), false),
+            Recognized::Nothing => self.notify(self.strings.no_text_found.to_owned(), false),
         }
     }
 
