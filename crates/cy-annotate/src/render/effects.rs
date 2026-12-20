@@ -26,7 +26,8 @@ const MAX_FAST_WINDOW: u32 = 65_535;
 #[derive(Clone, Copy, Debug)]
 struct Divider {
     window: u32,
-    multiplier: u64,
+    /// Below 2^25, so it fits 32 bits; 0 for windows divided the ordinary way.
+    multiplier: u32,
     shift: u32,
 }
 
@@ -36,7 +37,7 @@ impl Divider {
         let log = u32::BITS - (window - 1).leading_zeros();
         let shift = NUMERATOR_BITS + log;
         let multiplier = if window <= MAX_FAST_WINDOW {
-            (1u64 << shift).div_ceil(u64::from(window))
+            u32::try_from((1u64 << shift).div_ceil(u64::from(window))).unwrap_or(0)
         } else {
             0
         };
@@ -53,14 +54,34 @@ impl Divider {
         let quotient = if self.multiplier == 0 {
             numerator / self.window
         } else {
-            u32::try_from((u64::from(numerator) * self.multiplier) >> self.shift)
+            u32::try_from((u64::from(numerator) * u64::from(self.multiplier)) >> self.shift)
                 .unwrap_or(u32::MAX)
         };
         u8::try_from(quotient).unwrap_or(u8::MAX)
     }
 
+    #[cfg(test)]
     fn pixel(self, sum: [u32; 4]) -> Pixel {
         sum.map(|total| self.channel(total))
+    }
+
+    /// Every sum of `sums`, divided, into the bytes of `output`. The common case has no branch
+    /// in the loop, so it vectorizes.
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "the quotient is the average of bytes over the window, so at most 255"
+    )]
+    fn divide_into(self, sums: &[u32], output: &mut [u8]) {
+        if self.multiplier == 0 {
+            for (byte, &sum) in output.iter_mut().zip(sums) {
+                *byte = self.channel(sum);
+            }
+            return;
+        }
+        let (half, multiplier, shift) = (self.window / 2, u64::from(self.multiplier), self.shift);
+        for (byte, &sum) in output.iter_mut().zip(sums) {
+            *byte = ((u64::from(sum + half) * multiplier) >> shift) as u8;
+        }
     }
 }
 
@@ -225,32 +246,36 @@ fn transpose(pixels: &[Pixel], width: usize, out: &mut Vec<Pixel>) {
 
 /// One box-blur pass down every column of the `width`-wide `pixels` into `out`, row by row (all
 /// columns at once, so memory is read in order). The same sums as [`box_blur`] on each column.
+/// Works on the channels as one flat run of bytes, adding the row entering the window and taking
+/// away the row leaving it in one loop, so the compiler can use vector instructions.
 fn box_blur_columns(pixels: &[Pixel], width: usize, radius: usize, out: &mut Vec<Pixel>) {
     out.clear();
     if width == 0 || pixels.len() < width {
         return;
     }
     let height = pixels.len() / width;
+    let line = width * 4;
+    let flat = pixels.as_flattened();
     let row = |i: isize| {
         let y = usize::try_from(i).unwrap_or(0).min(height - 1);
-        &pixels[y * width..(y + 1) * width]
+        &flat[y * line..(y + 1) * line]
     };
     let r = isize::try_from(radius).unwrap_or(isize::MAX);
     let divider = Divider::new(u32::try_from(2 * radius + 1).unwrap_or(u32::MAX));
-    let mut sums = vec![[0u32; 4]; width];
+    let mut sums = vec![0u32; line];
     for i in -r..=r {
-        add_row(&mut sums, row(i), true);
+        for (sum, &channel) in sums.iter_mut().zip(row(i)) {
+            *sum += u32::from(channel);
+        }
     }
-    for i in 0..isize::try_from(height).unwrap_or(isize::MAX) {
-        out.extend(sums.iter().map(|sum| divider.pixel(*sum)));
-        add_row(&mut sums, row(i + r + 1), true);
-        add_row(&mut sums, row(i - r), false);
-    }
-}
-
-fn add_row(sums: &mut [[u32; 4]], row: &[Pixel], plus: bool) {
-    for (sum, pixel) in sums.iter_mut().zip(row) {
-        add(sum, *pixel, plus);
+    out.resize(height * width, [0; 4]);
+    let target = out.as_flattened_mut();
+    for (i, output) in (0..).zip(target.chunks_exact_mut(line)) {
+        divider.divide_into(&sums, output);
+        let (entering, leaving) = (row(i + r + 1), row(i - r));
+        for ((sum, &plus), &minus) in sums.iter_mut().zip(entering).zip(leaving) {
+            *sum = *sum + u32::from(plus) - u32::from(minus);
+        }
     }
 }
 
@@ -274,6 +299,7 @@ fn box_blur(line: &[Pixel], radius: usize, out: &mut Vec<Pixel>) {
     }
 }
 
+#[cfg(test)]
 fn add(sum: &mut [u32; 4], pixel: Pixel, plus: bool) {
     for (total, channel) in sum.iter_mut().zip(pixel) {
         if plus {
