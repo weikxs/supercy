@@ -15,7 +15,7 @@ recognition. Private by default: encrypted on disk, no account, no cloud, no tel
 ![Swift](https://img.shields.io/badge/macOS%20app-Swift-F05138?logo=swift&logoColor=white)
 ![License](https://img.shields.io/badge/license-not%20chosen%20yet-lightgrey)
 
-[Features](#features) · [How it works](#how-it-works) · [Keyboard](#keyboard) · [Install](#install) ·
+[Features](#features) · [Screenshots](#screenshots) · [How it works](#how-it-works) · [Keyboard](#keyboard) · [Install](#install) ·
 [Development](#development) · [Contributing](#contributing) · [Reporting issues](#reporting-issues) ·
 [简体中文](README.zh-CN.md)
 
@@ -25,8 +25,7 @@ recognition. Private by default: encrypted on disk, no account, no cloud, no tel
 > Supercy is in **early development**. There is no release to download yet. The macOS app (clipboard history,
 > screenshots, annotation, pins and text recognition) and a Windows tray app with most of those features build
 > from source and pass their automated tests in CI; both still have to be tried by hand before a first release. Sync
-> between devices is not built yet. Screenshots of the apps will be added here once they are taken from a real
-> build.
+> between devices is not built yet.
 
 ## Features
 
@@ -45,6 +44,71 @@ recognition. Private by default: encrypted on disk, no account, no cloud, no tel
 | 🔄 **Sync (planned)** | Between your own devices on the local network, end-to-end encrypted, after pairing with a QR code or a one-time code. No server by default. |
 
 The only request Supercy makes to the internet is **Check for Updates**, when you choose it.
+
+## Screenshots
+
+Rendered by CI from the apps' real windows, with demo data only (the manual **Screenshots** workflow); the macOS
+images follow your light or dark appearance.
+
+### macOS
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-history-dark.png">
+  <img src="docs/images/macos-history-light.png" alt="The macOS history panel with demo items">
+</picture>
+
+The history panel: a pinned item with its letter key, a link, an image with its thumbnail, and the details of the
+selected item.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-search-dark.png">
+  <img src="docs/images/macos-search-light.png" alt="Searching the macOS history by pinyin initials">
+</picture>
+
+Fuzzy search understands pinyin: `hyjy` finds 会议纪要.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-editor-dark.png">
+  <img src="docs/images/macos-editor-light.png" alt="The macOS annotation editor with demo shapes">
+</picture>
+
+The annotation editor: a rectangle, an arrow, numbered steps, text, a highlighter, an ellipse and a mosaic, all
+still editable.
+
+<table>
+  <tr>
+    <td width="50%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-settings-dark.png">
+  <img src="docs/images/macos-settings-light.png" alt="The General tab of the macOS settings">
+</picture></td>
+    <td width="50%"><img src="docs/images/macos-pin.png" alt="A text pinned to the screen as a card"></td>
+  </tr>
+  <tr>
+    <td>Settings, General tab.</td>
+    <td>A text pinned to the screen as a card.</td>
+  </tr>
+</table>
+
+### Windows
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/windows-history.png" alt="The Windows history window with demo items"></td>
+    <td width="50%"><img src="docs/images/windows-search.png" alt="Searching the Windows history by pinyin initials"></td>
+  </tr>
+  <tr>
+    <td>The Windows history window, with the selected item's text beside the list.</td>
+    <td>The same pinyin search on Windows.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/windows-editor.png" alt="The Windows annotation editor with demo shapes"></td>
+    <td><img src="docs/images/windows-pin.png" alt="An annotated image pinned to the screen on Windows"></td>
+  </tr>
+  <tr>
+    <td>The Windows annotation editor.</td>
+    <td>The annotated image pinned to the screen.</td>
+  </tr>
+</table>
 
 ## How it works
 
@@ -220,6 +284,7 @@ isolated under `/tmp/supercy`:
 
 ```sh
 make macos-test      # build the Rust library and the app, run the unit tests
+make macos-screenshots   # the README's screenshots: real windows, demo data, into OUT (/tmp/supercy-screenshots)
 make macos-measure   # idle memory and CPU, with an in-memory clipboard (yours is never read)
 make macos-app       # build Supercy.app into /tmp/supercy-build
 ```
@@ -236,6 +301,8 @@ make macos-trial-clean   # quit it and delete /tmp/supercy
 
 The Windows app (`apps/windows`, Rust and Win32) uses the core directly. Its platform-independent parts are
 tested with `make test`; its Windows build, Clippy run and tests run in CI's `windows` job on Windows.
+`supercy.exe --screenshots <folder>` draws its windows over a temporary demo history into PNG files and quits,
+without touching your data, clipboard or Credential Manager.
 
 Icons are drawn as SVG in `design/icons` and rendered in a container (`scripts/docker-test.sh icons`); see
 [docs/design/icons.md](docs/design/icons.md).
@@ -250,6 +317,9 @@ Icons are drawn as SVG in `design/icons` and rendered in a container (`scripts/d
 - **Full run** (Actions → Full → Run workflow, by hand before a release): everything CI runs, the performance
   budgets, fuzzing, the macOS app build with its unit tests, and the universal release build installed and
   started.
+- **Screenshots** (Actions → Screenshots → Run workflow): renders both apps' windows with demo data and keeps
+  the PNG files as the `readme-screenshots` artifact, for `docs/images`. A pull request that changes the
+  screenshot code runs it too; nothing requires it.
 - **Release:** pushing a tag `vX.Y.Z` checks the version and the release notes
   (`.github/release-notes/vX.Y.Z.md`), runs every check, builds the universal disk image, installs and starts it
   on fresh Apple silicon and Intel Macs, builds the Windows zip and starts it on Windows, and only then publishes
