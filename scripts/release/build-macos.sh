@@ -30,6 +30,9 @@ root=$(pwd)
 readonly ARCHS="arm64 x86_64"
 readonly RUST_TARGETS="aarch64-apple-darwin x86_64-apple-darwin"
 readonly UNIVERSAL_LIB="$root/target/universal-apple-darwin/release/libcy_ffi.a"
+# System frameworks the Rust core needs; keep in step with RUST_FRAMEWORKS in
+# apps/macos/tools/generate_project.py.
+readonly RUST_FRAMEWORKS="-framework SystemConfiguration"
 
 app_version=$(scripts/release/app-version.sh)
 [ "$app_version" = "${version%%-*}" ] || fail "the app's version is $app_version, not ${version%%-*}"
@@ -55,7 +58,7 @@ say "core: $(lipo -archs "$UNIVERSAL_LIB")"
 say "building Supercy.app"
 (cd apps/macos && xcodebuild build -project Supercy.xcodeproj -scheme Supercy -configuration Release \
 	-destination 'generic/platform=macOS' -derivedDataPath "$work/DerivedData" \
-	ARCHS="$ARCHS" ONLY_ACTIVE_ARCH=NO OTHER_LDFLAGS="$UNIVERSAL_LIB" -quiet)
+	ARCHS="$ARCHS" ONLY_ACTIVE_ARCH=NO OTHER_LDFLAGS="$UNIVERSAL_LIB $RUST_FRAMEWORKS" -quiet)
 app="$work/DerivedData/Build/Products/Release/Supercy.app"
 [ -x "$app/Contents/MacOS/Supercy" ] || fail "$app was not built"
 archs=$(lipo -archs "$app/Contents/MacOS/Supercy")

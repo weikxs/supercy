@@ -25,6 +25,9 @@ APP_DIR = HERE.parent  # apps/macos
 PROJECT = APP_DIR / "Supercy.xcodeproj"
 BINDINGS = "../../bindings/swift/SupercyCore.swift"
 RUST_LIB = "$(PROJECT_DIR)/../../target/aarch64-apple-darwin/release/libcy_ffi.a"
+# System frameworks the Rust core needs (network interfaces for sync); keep in step with
+# scripts/release/build-macos.sh, which passes its own OTHER_LDFLAGS.
+RUST_FRAMEWORKS = "-framework SystemConfiguration"
 MODULE_MAP = "$(PROJECT_DIR)/../../bindings/swift/SupercyCoreFFI.modulemap"
 BUNDLE_ID = "io.github.weikxs.Supercy"
 VERSION = "0.1.0"
@@ -159,7 +162,7 @@ COMMON = {
     "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
     "OTHER_SWIFT_FLAGS": f"-Xcc -fmodule-map-file={MODULE_MAP}",
     "HEADER_SEARCH_PATHS": "$(PROJECT_DIR)/../../bindings/swift",
-    "OTHER_LDFLAGS": RUST_LIB,
+    "OTHER_LDFLAGS": f"{RUST_LIB} {RUST_FRAMEWORKS}",
     "MARKETING_VERSION": VERSION,
     "CURRENT_PROJECT_VERSION": "1",
 }
