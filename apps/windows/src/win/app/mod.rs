@@ -33,8 +33,8 @@ use super::capture;
 use super::consts::{
     COLOR_WINDOW, GWLP_USERDATA, IDC_ARROW, IDYES, MB_ICONERROR, MB_ICONINFORMATION,
     MB_ICONWARNING, MB_YESNO, NIN_BALLOONUSERCLICK, PER_MONITOR_AWARE_V2, WM_CONTEXTMENU,
-    WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_TIMER, WS_EX_TOOLWINDOW,
-    WS_POPUP,
+    WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_RBUTTONUP, WM_SYNC_NOTE, WM_SYSKEYDOWN, WM_TIMER,
+    WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use super::dialogs::{local_time, open_path, save_path};
 use super::keystore::CredentialKeystore;
@@ -343,8 +343,8 @@ fn handle(
         Ok(mut guard) => guard
             .as_mut()
             .and_then(|app| app.on_message(window, message, wparam)),
-        Err(_) if message == WM_TEXT_FOUND => {
-            // Busy: the result waits in its slot, so ask again later rather than lose it.
+        Err(_) if message == WM_TEXT_FOUND || message == WM_SYNC_NOTE => {
+            // Busy: the result (or the sync notes) waits, so ask again later rather than lose it.
             // SAFETY: re-posting the same plain message to our own window.
             unsafe { PostMessageW(window, message, wparam, lparam) };
             Some(0)
