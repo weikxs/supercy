@@ -137,6 +137,19 @@ impl SupercyEngine {
         Ok(reps.into_iter().map(Into::into).collect())
     }
 
+    /// The start of an item's text for the preview pane: the text of its first plain-text,
+    /// rich-text (plain form) or link form, images skipped, at most `max_chars` characters
+    /// (Unicode scalar values, never cut inside one). `nil` when the first such form is a file
+    /// list, or there is none. Only this text crosses the boundary, not the whole item.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidId`, `NotFound` or `Internal`.
+    pub fn preview_text(&self, id: String, max_chars: u32) -> Result<Option<String>, SupercyError> {
+        let max_chars = usize::try_from(max_chars).unwrap_or(usize::MAX);
+        Ok(self.engine()?.preview_text(parse_id(&id)?, max_chars)?)
+    }
+
     /// Pins or unpins an item.
     ///
     /// # Errors

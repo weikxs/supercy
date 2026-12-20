@@ -19,13 +19,13 @@ use std::collections::{BTreeSet, HashMap};
 use cy_link::DeviceId;
 use cy_link::identity::device_tag;
 use cy_model::{Item, ItemId, Sensitivity};
-use cy_store::{Enforce, Evicted, Space, SyncWrite};
+use cy_store::{Enforce, Evicted, Space, SyncRow, SyncWrite};
 use cy_sync::limits::TOMBSTONE_RETENTION_MS;
 use cy_sync::{Instruction, ItemState};
 
-use super::WATERMARK_KEY;
 use super::codec::{Tombstone, alias_named, alias_record, pending_record, tombstone_record};
 use super::view::{Local, resolve};
+use super::{Hidden, WATERMARK_KEY};
 use crate::{Engine, EngineError};
 
 /// What applying instructions changed.
@@ -249,28 +249,40 @@ impl Engine {
     }
 
     /// Brings the in-memory history in line with the store for `ids`: shown items are indexed,
-    /// soft-deleted ones remembered as hidden, gone ones forgotten.
+    /// soft-deleted ones remembered as hidden, gone ones forgotten. What a soft-deleted item shows
+    /// is read when it is listed (it may have changed here).
     pub(crate) fn refresh(&mut self, ids: &BTreeSet<ItemId>) -> Result<(), EngineError> {
+        let mut gone = Vec::new();
         for id in ids {
-            let row = self.store.sync_row(*id)?;
-            match (row.and_then(|row| row.hidden_until_ms), row) {
-                (Some(until), _) => {
-                    self.forget(&[*id]);
-                    self.hidden.insert(*id, until);
+            match self.store.sync_row(*id)? {
+                Some(SyncRow {
+                    hidden_until_ms: Some(until_ms),
+                    hidden_by,
+                    ..
+                }) => {
+                    let hidden = Hidden {
+                        until_ms,
+                        by: hidden_by.map(DeviceId),
+                        summary: None,
+                    };
+                    self.hidden.insert(*id, hidden);
+                    gone.push(*id);
                 }
-                (None, Some(_)) => {
+                Some(_) => {
                     self.hidden.remove(id);
                     match self.readable_item(*id)? {
                         Some(item) => self.remember(&item),
-                        None => self.forget(&[*id]),
+                        None => gone.push(*id),
                     }
                 }
-                (None, None) => {
+                None => {
                     self.hidden.remove(id);
-                    self.forget(&[*id]);
+                    gone.push(*id);
                 }
             }
         }
+        // One pass over the index for all of them: a received clear hides the whole history.
+        self.forget(&gone);
         Ok(())
     }
 }

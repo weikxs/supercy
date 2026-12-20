@@ -1,7 +1,7 @@
 //! The engine: one open history with its search index and in-memory summaries. Taking in
 //! snapshots is in `ingest`, reading the history in `query`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use cy_filter::FilterPolicy;
@@ -14,7 +14,7 @@ use cy_sync::limits::TOMBSTONE_RETENTION_MS;
 use crate::pause::PauseState;
 use crate::persist::{load_or_create_device, load_settings, save_settings};
 use crate::snippets::SnippetBook;
-use crate::sync::{SyncState, load_sync};
+use crate::sync::{Hidden, SyncState, load_sync};
 use crate::{EngineError, ItemSummary, Settings};
 
 /// One open history. Methods that change it take `&mut self`; wrap it in a mutex to share it.
@@ -22,8 +22,11 @@ pub struct Engine {
     pub(crate) store: Store,
     pub(crate) index: SearchIndex,
     pub(crate) summaries: HashMap<ItemId, ItemSummary>,
-    /// Soft-deleted items and when they are purged; not in the index or the summaries.
-    pub(crate) hidden: HashMap<ItemId, u64>,
+    /// When each unpinned sensitive item in the summaries expires, the soonest first.
+    expiring: BTreeSet<(u64, ItemId)>,
+    /// Soft-deleted items, when they are purged and who hid them; not in the index or the
+    /// summaries.
+    pub(crate) hidden: HashMap<ItemId, Hidden>,
     pub(crate) clock: HlcClock,
     settings: Settings,
     pub(crate) policy: FilterPolicy,
@@ -61,16 +64,13 @@ impl Engine {
         let loaded = Loaded::from_store(&store)?;
         let snippets = SnippetBook::load(&store)?;
         let sync = load_sync(&store, keystore, now_ms)?.map(Box::new);
-        let hidden = store
-            .hidden_rows()?
-            .into_iter()
-            .map(|row| (row.id, row.until_ms))
-            .collect();
+        let hidden = Hidden::load(&store)?;
         let clock = HlcClock::resume(loaded.newest.map_or(Hlc::new(0, 0, device), |h| {
             Hlc::new(h.wall_ms(), h.counter(), device)
         }));
         let mut engine = Self {
             index: loaded.index,
+            expiring: expiring_of(&loaded.summaries),
             summaries: loaded.summaries,
             store,
             clock,
@@ -196,13 +196,9 @@ impl Engine {
         let deleted = self.store.clear(keep_pinned)?;
         let loaded = Loaded::from_store(&self.store)?;
         self.index = loaded.index;
+        self.expiring = expiring_of(&loaded.summaries);
         self.summaries = loaded.summaries;
-        self.hidden = self
-            .store
-            .hidden_rows()?
-            .into_iter()
-            .map(|row| (row.id, row.until_ms))
-            .collect();
+        self.hidden = Hidden::load(&self.store)?;
         Ok(deleted)
     }
 
@@ -236,13 +232,9 @@ impl Engine {
             .min()
     }
 
-    /// The earliest expiry of an unpinned sensitive item, from the in-memory summaries.
+    /// The earliest expiry of an unpinned sensitive item, kept with the in-memory summaries.
     fn next_expiry(&self) -> Option<u64> {
-        self.summaries
-            .values()
-            .filter(|s| !s.pinned)
-            .filter_map(|s| s.sensitive_until_ms)
-            .min()
+        self.expiring.first().map(|(at, _)| *at)
     }
 
     /// Validates, stores and applies `settings`; lowered limits take effect at once.
@@ -336,15 +328,45 @@ impl Engine {
 
     pub(crate) fn remember(&mut self, item: &Item) {
         self.index.upsert(&IndexDoc::from_item(item));
-        self.summaries.insert(item.id, ItemSummary::of(item));
-    }
-
-    pub(crate) fn forget(&mut self, ids: &[ItemId]) {
-        for id in ids {
-            self.index.remove(*id);
-            self.summaries.remove(id);
+        let summary = ItemSummary::of(item);
+        let at = expiry_of(&summary);
+        if let Some(old) = self.summaries.insert(item.id, summary) {
+            self.unexpire(&old);
+        }
+        if let Some(at) = at {
+            self.expiring.insert((at, item.id));
         }
     }
+
+    /// Takes `ids` out of the index and the summaries, in one pass over the index.
+    pub(crate) fn forget(&mut self, ids: &[ItemId]) {
+        self.index.remove_many(ids);
+        for id in ids {
+            if let Some(old) = self.summaries.remove(id) {
+                self.unexpire(&old);
+            }
+        }
+    }
+
+    /// Drops the expiry of `old`, a summary that was replaced or removed.
+    fn unexpire(&mut self, old: &ItemSummary) {
+        if let Some(at) = expiry_of(old) {
+            self.expiring.remove(&(at, old.id));
+        }
+    }
+}
+
+/// When `summary`'s item expires, if it is unpinned and sensitive.
+fn expiry_of(summary: &ItemSummary) -> Option<u64> {
+    summary.sensitive_until_ms.filter(|_| !summary.pinned)
+}
+
+/// The expiries of the unpinned sensitive items among `summaries`.
+fn expiring_of(summaries: &HashMap<ItemId, ItemSummary>) -> BTreeSet<(u64, ItemId)> {
+    summaries
+        .values()
+        .filter_map(|summary| expiry_of(summary).map(|at| (at, summary.id)))
+        .collect()
 }
 
 /// The in-memory state built from storage one item at a time: only the index entry and the

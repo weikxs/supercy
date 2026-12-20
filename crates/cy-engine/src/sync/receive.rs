@@ -304,15 +304,17 @@ impl Engine {
         }
         report.added.retain(|id| self.summaries.contains_key(id));
         let own_evicted = applied.evicted.iter().filter(|e| !e.remote).count();
-        let own_remaining = self.store.own_shown_count()?;
-        let sync = self.sync_mut()?;
-        let evictions = if own_evicted > 0 {
-            let evicted = u64::try_from(own_evicted).unwrap_or(u64::MAX);
-            sync.watch
-                .note_evictions(peer, evicted, own_remaining, now_ms)
+        // Counting what is left scans the history: only when this operation pushed some out.
+        let own_remaining = if own_evicted > 0 {
+            Some(self.store.own_shown_count()?)
         } else {
             None
         };
+        let sync = self.sync_mut()?;
+        let evictions = own_remaining.and_then(|remaining| {
+            let evicted = u64::try_from(own_evicted).unwrap_or(u64::MAX);
+            sync.watch.note_evictions(peer, evicted, remaining, now_ms)
+        });
         if let Some(reason) = deletes.or(evictions) {
             sync.paused_peers.insert(peer, reason);
             report.paused = Some(reason);

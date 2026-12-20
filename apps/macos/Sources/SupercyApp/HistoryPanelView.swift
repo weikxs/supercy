@@ -224,9 +224,8 @@ final class HistoryPanelView: NSView, NSTableViewDataSource, NSTableViewDelegate
         if item.kind == .image {
             previewText.stringValue = L10n.text(.kindImage)
         } else {
-            let payload = model.payload(of: item)
             previewText.stringValue = PreviewFormatter.displayable(
-                String((PasteboardWriter.plainTextOf(payload) ?? "").prefix(Self.maxPreviewChars)))
+                model.previewText(of: item, maxChars: Self.maxPreviewChars))
         }
         detailsLabel.stringValue = RowPresentation.details(for: item)
     }

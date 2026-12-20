@@ -23,6 +23,21 @@ final class HistoryViewModelTests: XCTestCase {
         XCTAssertTrue(model.items.isEmpty)
     }
 
+    func testPreviewTextIsTheFullTextCutToTheSameCharacters() throws {
+        let lines = String(repeating: "会议纪要\r\n", count: 30) + "end"
+        let family = String(repeating: "👨‍👩‍👧‍👦", count: 10)
+        let (_, model) = try filled(["short text", lines, family, "e\u{301}" + String(repeating: "x", count: 50)])
+
+        XCTAssertEqual(model.items.count, 4)
+        for item in model.items {
+            let full = PasteboardWriter.plainTextOf(model.payload(of: item)) ?? ""
+            for maxChars in [0, 1, 3, 5, 10, 59, 60, 61, 1_000] {
+                XCTAssertEqual(model.previewText(of: item, maxChars: maxChars), String(full.prefix(maxChars)),
+                               "\(item.preview.prefix(10)) at \(maxChars)")
+            }
+        }
+    }
+
     func testSelectionMovesWithinTheListAndNumbersChoose() throws {
         let (rig, model) = try filled(["a", "b", "c"])
         var closed = 0

@@ -1,5 +1,7 @@
 //! Reading the sync columns of items, without opening their content.
 
+use std::collections::BTreeSet;
+
 use cy_model::{Fingerprint, Hlc, ItemId};
 use rusqlite::{OptionalExtension, Row, params};
 
@@ -25,6 +27,8 @@ pub struct SyncRow {
     pub pin_at: Option<Hlc>,
     /// Soft-deleted: restorable until then (milliseconds since the Unix epoch).
     pub hidden_until_ms: Option<u64>,
+    /// The device whose operation soft-deleted it; `None` for this device or when it is shown.
+    pub hidden_by: Option<[u8; 32]>,
     /// Whether it is never synced.
     pub never_sync: bool,
     /// The device it came from; `None` for this device.
@@ -42,8 +46,8 @@ pub struct HiddenRow {
     pub by: Option<[u8; 32]>,
 }
 
-const SYNC_COLUMNS: &str =
-    "id, fingerprint, last_used, pinned, deleted_at, pin_at, hidden_until, never_sync, author";
+const SYNC_COLUMNS: &str = "id, fingerprint, last_used, pinned, deleted_at, pin_at, hidden_until, \
+                            never_sync, author, hidden_by";
 
 fn hlc(bytes: Option<Vec<u8>>) -> Result<Option<Hlc>, StoreError> {
     bytes
@@ -89,6 +93,7 @@ fn read_row(row: &Row<'_>, keys: &Keys) -> Result<SyncRow, StoreError> {
         hidden_until_ms: millis(row.get(6).map_err(StoreError::from_sql)?)?,
         never_sync: row.get(7).map_err(StoreError::from_sql)?,
         author: device(keys, &author_aad(id), get(8)?)?,
+        hidden_by: device(keys, &hidden_by_aad(id), get(9)?)?,
     })
 }
 
@@ -166,6 +171,47 @@ impl Store {
                 })
             })
             .collect()
+    }
+
+    /// The ids of the soft-deleted items, the soonest purged first (the order of
+    /// [`Store::hidden_rows`]), without reading anything sealed.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn hidden_ids(&self) -> Result<Vec<ItemId>, StoreError> {
+        crate::store::select_ids(
+            &self.conn,
+            "SELECT id FROM items WHERE hidden_until IS NOT NULL ORDER BY hidden_until",
+            [],
+        )
+    }
+
+    /// Which of `ids` are items marked never-sync, each looked up by its key (unknown ids are
+    /// not).
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn never_sync_among(
+        &self,
+        ids: impl IntoIterator<Item = ItemId>,
+    ) -> Result<BTreeSet<ItemId>, StoreError> {
+        let mut statement = self
+            .conn
+            .prepare_cached("SELECT never_sync FROM items WHERE id = ?1")
+            .map_err(StoreError::from_sql)?;
+        let mut out = BTreeSet::new();
+        for id in ids {
+            let never_sync: Option<bool> = statement
+                .query_row(params![id.as_bytes().as_slice()], |row| row.get(0))
+                .optional()
+                .map_err(StoreError::from_sql)?;
+            if never_sync == Some(true) {
+                out.insert(id);
+            }
+        }
+        Ok(out)
     }
 
     /// The items marked never-sync.

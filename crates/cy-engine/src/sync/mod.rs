@@ -27,7 +27,8 @@ use cy_link::session::{ApprovedNetworks, NetworkKey, TagKeyRing};
 use cy_link::{DeviceId, Group, Identity};
 use cy_sync::{InboundBudget, OpAuthor, PauseReason, PauseWatch, Reassembler};
 
-pub use hidden::HiddenItem;
+pub(crate) use hidden::Hidden;
+pub use hidden::{HiddenItem, RECENTLY_HIDDEN_LIMIT};
 pub use receive::{SyncFault, SyncReport};
 pub use send::Frames;
 pub(crate) use setup::load_sync;

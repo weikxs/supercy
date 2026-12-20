@@ -24,6 +24,16 @@ fn frames(message: &Message) -> Frames {
     message.frames().unwrap_or_default()
 }
 
+/// The items whose never-sync mark decides whether `body` may be sent (deletes and clears always
+/// may).
+fn items_of(body: &OpBody) -> Vec<ItemId> {
+    match body {
+        OpBody::Delete { .. } | OpBody::Clear { .. } => Vec::new(),
+        OpBody::Redirect { from, to, .. } => vec![*from, *to],
+        OpBody::Push { id, .. } | OpBody::Touch { id, .. } | OpBody::Pin { id, .. } => vec![*id],
+    }
+}
+
 /// Whether a logged operation may go out live: nothing about an item that is never synced now,
 /// except deletes and clears.
 fn sendable(body: &OpBody, never_sync: &BTreeSet<ItemId>) -> bool {
@@ -96,7 +106,7 @@ impl Engine {
         let Some(last) = log.last().map(|op| op.seq) else {
             return Ok(Vec::new());
         };
-        let never_sync: BTreeSet<ItemId> = self.store.never_sync_ids()?.into_iter().collect();
+        let never_sync = self.never_sync_in(&log)?;
         let mut out = Vec::new();
         for op in log {
             if sendable(&op.body, &never_sync) {
@@ -118,7 +128,7 @@ impl Engine {
         report: &mut SyncReport,
     ) -> Result<(), EngineError> {
         let log = self.log_after(after_seq)?;
-        let never_sync: BTreeSet<ItemId> = self.store.never_sync_ids()?.into_iter().collect();
+        let never_sync = self.never_sync_in(&log)?;
         let key = self.store.blind(&peer.0);
         let mut sent: Vec<(u64, u64)> = match self.store.record(Space::Allowance, &key)? {
             Some(value) => read_allowance(&value)?,
@@ -157,6 +167,13 @@ impl Engine {
         }
         push_frames(report, &Message::CatchUpBatch(batch));
         Ok(())
+    }
+
+    /// The items of `log` that are never synced, each looked up by its id: a batch is about a
+    /// few items, the history can hold thousands.
+    fn never_sync_in(&self, log: &[SignedOp]) -> Result<BTreeSet<ItemId>, EngineError> {
+        let ids: BTreeSet<ItemId> = log.iter().flat_map(|op| items_of(&op.body)).collect();
+        Ok(self.store.never_sync_among(ids)?)
     }
 
     /// This device's logged operations after `after_seq`, in order.
