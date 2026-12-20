@@ -1365,6 +1365,16 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func addSnippet(groupId: String, title: String, text: String) throws  -> String
     
     /**
+     * The annotation source of edited item `id`, to reopen it in the editor; `nil` when the
+     * item has none (not an edited export, made before this was kept, or a damaged record).
+     *
+     * # Errors
+     *
+     * `InvalidId` or `Internal`.
+     */
+    func annotation(id: String) throws  -> SavedAnnotation?
+    
+    /**
      * Deletes the history (optionally keeping pinned items); returns how many items were deleted.
      *
      * # Errors
@@ -1772,6 +1782,22 @@ open func addSnippet(groupId: String, title: String, text: String)throws  -> Str
         FfiConverterString.lower(groupId),
         FfiConverterString.lower(title),
         FfiConverterString.lower(text),$0
+    )
+})
+}
+    
+    /**
+     * The annotation source of edited item `id`, to reopen it in the editor; `nil` when the
+     * item has none (not an edited export, made before this was kept, or a damaged record).
+     *
+     * # Errors
+     *
+     * `InvalidId` or `Internal`.
+     */
+open func annotation(id: String)throws  -> SavedAnnotation?  {
+    return try  FfiConverterOptionTypeSavedAnnotation.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_annotation(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),$0
     )
 })
 }
@@ -3130,6 +3156,12 @@ public struct CapturedImage {
      * Screenshot or edited export.
      */
     public var origin: ImageOrigin
+    /**
+     * For an edited export, its annotation source, so the editor can reopen it later. An
+     * invalid one (scale outside 0.5 to 8, base image not PNG, too large) is not kept; the
+     * image still is.
+     */
+    public var annotation: SavedAnnotation?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3151,13 +3183,19 @@ public struct CapturedImage {
          */thumbnail: Data?, 
         /**
          * Screenshot or edited export.
-         */origin: ImageOrigin) {
+         */origin: ImageOrigin, 
+        /**
+         * For an edited export, its annotation source, so the editor can reopen it later. An
+         * invalid one (scale outside 0.5 to 8, base image not PNG, too large) is not kept; the
+         * image still is.
+         */annotation: SavedAnnotation? = nil) {
         self.format = format
         self.bytes = bytes
         self.width = width
         self.height = height
         self.thumbnail = thumbnail
         self.origin = origin
+        self.annotation = annotation
     }
 }
 
@@ -3186,6 +3224,9 @@ extension CapturedImage: Equatable, Hashable {
         if lhs.origin != rhs.origin {
             return false
         }
+        if lhs.annotation != rhs.annotation {
+            return false
+        }
         return true
     }
 
@@ -3196,6 +3237,7 @@ extension CapturedImage: Equatable, Hashable {
         hasher.combine(height)
         hasher.combine(thumbnail)
         hasher.combine(origin)
+        hasher.combine(annotation)
     }
 }
 
@@ -3213,7 +3255,8 @@ public struct FfiConverterTypeCapturedImage: FfiConverterRustBuffer {
                 width: FfiConverterUInt32.read(from: &buf), 
                 height: FfiConverterUInt32.read(from: &buf), 
                 thumbnail: FfiConverterOptionData.read(from: &buf), 
-                origin: FfiConverterTypeImageOrigin.read(from: &buf)
+                origin: FfiConverterTypeImageOrigin.read(from: &buf), 
+                annotation: FfiConverterOptionTypeSavedAnnotation.read(from: &buf)
         )
     }
 
@@ -3224,6 +3267,7 @@ public struct FfiConverterTypeCapturedImage: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.height, into: &buf)
         FfiConverterOptionData.write(value.thumbnail, into: &buf)
         FfiConverterTypeImageOrigin.write(value.origin, into: &buf)
+        FfiConverterOptionTypeSavedAnnotation.write(value.annotation, into: &buf)
     }
 }
 
@@ -4299,6 +4343,106 @@ public func FfiConverterTypeRenderedRegion_lift(_ buf: RustBuffer) throws -> Ren
 #endif
 public func FfiConverterTypeRenderedRegion_lower(_ value: RenderedRegion) -> RustBuffer {
     return FfiConverterTypeRenderedRegion.lower(value)
+}
+
+
+/**
+ * What the editor needs to reopen an edited image (FR-11.15): pass `base_png`, `scale` and
+ * `document` to `AnnotationDocument.fromSaved`.
+ */
+public struct SavedAnnotation {
+    /**
+     * The original base image (PNG), without the annotations.
+     */
+    public var basePng: Data
+    /**
+     * Pixels per point of the base image, from 0.5 to 8.
+     */
+    public var scale: Float
+    /**
+     * The saved annotation document (`AnnotationDocument.save()`); it excludes the base pixels.
+     */
+    public var document: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The original base image (PNG), without the annotations.
+         */basePng: Data, 
+        /**
+         * Pixels per point of the base image, from 0.5 to 8.
+         */scale: Float, 
+        /**
+         * The saved annotation document (`AnnotationDocument.save()`); it excludes the base pixels.
+         */document: Data) {
+        self.basePng = basePng
+        self.scale = scale
+        self.document = document
+    }
+}
+
+#if compiler(>=6)
+extension SavedAnnotation: Sendable {}
+#endif
+
+
+extension SavedAnnotation: Equatable, Hashable {
+    public static func ==(lhs: SavedAnnotation, rhs: SavedAnnotation) -> Bool {
+        if lhs.basePng != rhs.basePng {
+            return false
+        }
+        if lhs.scale != rhs.scale {
+            return false
+        }
+        if lhs.document != rhs.document {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(basePng)
+        hasher.combine(scale)
+        hasher.combine(document)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSavedAnnotation: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SavedAnnotation {
+        return
+            try SavedAnnotation(
+                basePng: FfiConverterData.read(from: &buf), 
+                scale: FfiConverterFloat.read(from: &buf), 
+                document: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SavedAnnotation, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.basePng, into: &buf)
+        FfiConverterFloat.write(value.scale, into: &buf)
+        FfiConverterData.write(value.document, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSavedAnnotation_lift(_ buf: RustBuffer) throws -> SavedAnnotation {
+    return try FfiConverterTypeSavedAnnotation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSavedAnnotation_lower(_ value: SavedAnnotation) -> RustBuffer {
+    return FfiConverterTypeSavedAnnotation.lower(value)
 }
 
 
@@ -8049,6 +8193,30 @@ fileprivate struct FfiConverterOptionTypeAnnotationShape: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeSavedAnnotation: FfiConverterRustBuffer {
+    typealias SwiftType = SavedAnnotation?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSavedAnnotation.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSavedAnnotation.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSourceApp: FfiConverterRustBuffer {
     typealias SwiftType = SourceApp?
 
@@ -8575,6 +8743,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_add_snippet() != 42512) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_annotation() != 65358) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_clear() != 27353) {

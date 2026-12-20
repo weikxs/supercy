@@ -13,6 +13,7 @@ mod pause;
 mod persist;
 mod pins;
 mod query;
+mod saved_annotation;
 mod screen_pins;
 mod screenshot;
 mod settings;
@@ -28,6 +29,7 @@ pub use engine::Engine;
 pub use error::EngineError;
 pub use ingest::{IngestOutcome, IngestReport};
 pub use pause::PauseState;
+pub use saved_annotation::SavedAnnotation;
 pub use screen_pins::MAX_SAVED_PINS_BYTES;
 pub use screenshot::{
     ANNOTATION_SOURCE_ID, ImageOrigin, MAX_SCREENSHOT_BYTES, OwnImage, SCREENSHOT_SOURCE_ID,
