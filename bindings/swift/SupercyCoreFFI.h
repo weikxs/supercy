@@ -552,6 +552,11 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_approve_current_networks(void*_
 void uniffi_cy_ffi_fn_method_supercyengine_cancel_pairing(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CAPTURE_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CAPTURE_PLAN
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_capture_plan(void*_Nonnull ptr, RustBuffer items, RustBuffer front_app, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CLEAR
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CLEAR
 uint64_t uniffi_cy_ffi_fn_method_supercyengine_clear(void*_Nonnull ptr, int8_t keep_pinned, RustCallStatus *_Nonnull out_status
@@ -1449,6 +1454,12 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_approve_current_networks(vo
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CANCEL_PAIRING
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CANCEL_PAIRING
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_cancel_pairing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CAPTURE_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CAPTURE_PLAN
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_capture_plan(void
     
 );
 #endif

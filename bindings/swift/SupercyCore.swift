@@ -1574,6 +1574,17 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func cancelPairing() 
     
     /**
+     * What `ingest` will do with a change whose items carry these type names, copied from
+     * `front_app` at `now_ms`, under the current settings and pause state: whether it is
+     * dropped whatever the data, and which types' data is used. Changes nothing.
+     *
+     * # Errors
+     *
+     * `Internal` after an earlier failure.
+     */
+    func capturePlan(items: [[String]], frontApp: SourceApp?, nowMs: UInt64) throws  -> CapturePlan
+    
+    /**
      * Deletes the history now (optionally keeping pinned items); returns how many items were
      * deleted.
      *
@@ -2236,6 +2247,25 @@ open func cancelPairing()  {try! rustCall() {
     uniffi_cy_ffi_fn_method_supercyengine_cancel_pairing(self.uniffiClonePointer(),$0
     )
 }
+}
+    
+    /**
+     * What `ingest` will do with a change whose items carry these type names, copied from
+     * `front_app` at `now_ms`, under the current settings and pause state: whether it is
+     * dropped whatever the data, and which types' data is used. Changes nothing.
+     *
+     * # Errors
+     *
+     * `Internal` after an earlier failure.
+     */
+open func capturePlan(items: [[String]], frontApp: SourceApp?, nowMs: UInt64)throws  -> CapturePlan  {
+    return try  FfiConverterTypeCapturePlan_lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_capture_plan(self.uniffiClonePointer(),
+        FfiConverterSequenceSequenceString.lower(items),
+        FfiConverterOptionTypeSourceApp.lower(frontApp),
+        FfiConverterUInt64.lower(nowMs),$0
+    )
+})
 }
     
     /**
@@ -4293,6 +4323,94 @@ public func FfiConverterTypeAnnotationStyleConstants_lift(_ buf: RustBuffer) thr
 #endif
 public func FfiConverterTypeAnnotationStyleConstants_lower(_ value: AnnotationStyleConstants) -> RustBuffer {
     return FfiConverterTypeAnnotationStyleConstants.lower(value)
+}
+
+
+/**
+ * What `ingest` will do with a clipboard change, from its type names alone: read only what
+ * is used, and nothing but the type names for a change dropped before its content.
+ */
+public struct CapturePlan {
+    /**
+     * The outcome `ingest` gives whatever the data (paused, skipped, or dropped before the
+     * content is read): hand over the type names with only the `wanted` data.
+     */
+    public var dropWithoutData: IngestOutcome?
+    /**
+     * For each type of each item, whether its data is used: read only these.
+     */
+    public var wanted: [[Bool]]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The outcome `ingest` gives whatever the data (paused, skipped, or dropped before the
+         * content is read): hand over the type names with only the `wanted` data.
+         */dropWithoutData: IngestOutcome?, 
+        /**
+         * For each type of each item, whether its data is used: read only these.
+         */wanted: [[Bool]]) {
+        self.dropWithoutData = dropWithoutData
+        self.wanted = wanted
+    }
+}
+
+#if compiler(>=6)
+extension CapturePlan: Sendable {}
+#endif
+
+
+extension CapturePlan: Equatable, Hashable {
+    public static func ==(lhs: CapturePlan, rhs: CapturePlan) -> Bool {
+        if lhs.dropWithoutData != rhs.dropWithoutData {
+            return false
+        }
+        if lhs.wanted != rhs.wanted {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(dropWithoutData)
+        hasher.combine(wanted)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCapturePlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CapturePlan {
+        return
+            try CapturePlan(
+                dropWithoutData: FfiConverterOptionTypeIngestOutcome.read(from: &buf), 
+                wanted: FfiConverterSequenceSequenceBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CapturePlan, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeIngestOutcome.write(value.dropWithoutData, into: &buf)
+        FfiConverterSequenceSequenceBool.write(value.wanted, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCapturePlan_lift(_ buf: RustBuffer) throws -> CapturePlan {
+    return try FfiConverterTypeCapturePlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCapturePlan_lower(_ value: CapturePlan) -> RustBuffer {
+    return FfiConverterTypeCapturePlan.lower(value)
 }
 
 
@@ -11149,6 +11267,30 @@ fileprivate struct FfiConverterOptionTypeSourceApp: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeIngestOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = IngestOutcome?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeIngestOutcome.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeIngestOutcome.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeItemKind: FfiConverterRustBuffer {
     typealias SwiftType = ItemKind?
 
@@ -11214,6 +11356,31 @@ fileprivate struct FfiConverterSequenceUInt64: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterUInt64.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceBool: FfiConverterRustBuffer {
+    typealias SwiftType = [Bool]
+
+    public static func write(_ value: [Bool], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterBool.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Bool] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Bool]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterBool.read(from: &buf))
         }
         return seq
     }
@@ -11568,6 +11735,56 @@ fileprivate struct FfiConverterSequenceTypePasteRepresentation: FfiConverterRust
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceSequenceBool: FfiConverterRustBuffer {
+    typealias SwiftType = [[Bool]]
+
+    public static func write(_ value: [[Bool]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterSequenceBool.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [[Bool]] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [[Bool]]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterSequenceBool.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [[String]]
+
+    public static func write(_ value: [[String]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterSequenceString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [[String]] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [[String]]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterSequenceString.read(from: &buf))
+        }
+        return seq
+    }
+}
 /**
  * Expands a file name template (`{date}`, `{time}`, `{n}`) into a safe file name with the
  * format's extension.
@@ -11812,6 +12029,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_cancel_pairing() != 58045) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_capture_plan() != 40257) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_clear() != 17840) {
