@@ -73,8 +73,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let engine = try SupercyEngine.open(dataDir: options.dataDirectory.path, keystore: keystore, nowMs: clock.nowMs())
         let settings = try engine.settings()
         L10n.language = UILanguage.resolve(settings.language)
+        // The real pasteboard's data is read off the main thread; the in-memory one at once.
+        let worker: Working = mode.readsSystemPasteboard
+            ? QueueWorker(label: "io.github.weikxs.supercy.pasteboard") as Working : InlineWorker()
         let controller = ClipboardController(engine: engine, pasteboard: pasteboard, frontApp: WorkspaceFrontApp(),
-                                             paster: AccessibilityPaster(), scheduler: TimerScheduler(), clock: clock)
+                                             paster: AccessibilityPaster(), scheduler: TimerScheduler(), clock: clock,
+                                             worker: worker)
         let panel = HistoryPanelController(controller: controller, clock: clock)
         let statusItem = StatusItemController(controller: controller, panel: panel)
         statusItem.isTrial = mode == .trial
@@ -84,8 +88,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !baseline { panel.onClosed = { Self.releaseFreedMemory() } }
         statusItem.onOpenSettings = { [weak self] in self?.openSettings() }
         if mode.allowsUpdateCheck { statusItem.onCheckForUpdates = { UpdateAlert.check() } }
-        controller.onIngest = { [weak self, weak statusItem] _ in
-            statusItem?.refresh()
+        controller.onIngest = { [weak self, weak statusItem] outcome in
+            // A stored or updated copy refreshes the menu bar once, through onHistoryChange.
+            switch outcome {
+            case .stored, .updated: break
+            default: statusItem?.refresh()
+            }
             self?.scheduleRelief()
         }
         controller.onHistoryChange = { [weak statusItem] in statusItem?.refresh() }
@@ -218,6 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The menu and the history panel are built when opened, so they show the new language next time.
         L10n.language = UILanguage.resolve(settings.language)
         controller?.applyPollInterval(settings.pollIntervalMs)
+        panel?.settingsChanged()
         statusItem?.apply(settings)
         if let hotKey { register(hotKey, settings.historyShortcut) }
         if let captureHotKey { register(captureHotKey, settings.captureShortcut) }

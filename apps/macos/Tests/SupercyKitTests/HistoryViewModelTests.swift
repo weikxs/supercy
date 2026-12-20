@@ -73,6 +73,7 @@ final class HistoryViewModelTests: XCTestCase {
         var settings = try rig.engine.settings()
         settings.searchMode = .regex
         _ = try rig.engine.updateSettings(settings: settings)
+        model.reloadSettings() // as the app does after settings are saved
 
         model.query = "("
         XCTAssertNotNil(model.queryProblem)
@@ -119,6 +120,17 @@ final class HistoryViewModelTests: XCTestCase {
         XCTAssertNil(model.pinnedRows)
         XCTAssertEqual(KeyCommand.from(keyCode: 126, modifiers: [.option, .command]), .movePinUp)
         XCTAssertEqual(KeyCommand.from(keyCode: 125, modifiers: [.option, .command]), .movePinDown)
+    }
+
+    func testTheSettingsAreReadOnceAndAgainAfterTheyChanged() throws {
+        let (rig, model) = try filled([])
+        var changed = try rig.engine.settings()
+        changed.pastePlainByDefault = !(model.settings?.pastePlainByDefault ?? false)
+        _ = try rig.engine.updateSettings(settings: changed)
+
+        XCTAssertNotEqual(model.settings?.pastePlainByDefault, changed.pastePlainByDefault, "kept until reloaded")
+        model.reloadSettings()
+        XCTAssertEqual(model.settings?.pastePlainByDefault, changed.pastePlainByDefault)
     }
 }
 

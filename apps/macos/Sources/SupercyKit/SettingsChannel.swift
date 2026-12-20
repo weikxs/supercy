@@ -50,6 +50,7 @@ public struct SettingsChannelError: Error, Equatable {
 ///     main → settings   {"type":"imported","added":2,"pinnedExisting":0,"alreadyPinned":1,"skipped":0}
 ///     settings → main   {"type":"sync","request":{…}}           (see `SyncRequest`)
 ///     main → settings   {"type":"synced","reply":{…}}           or   an error
+///     main → settings   {"type":"syncChanged"}                  unasked, never an answer
 ///
 /// The `open` message says whether the main process takes sync requests (`"sync":true`).
 /// The settings process shows the file dialogs; only the chosen path crosses the pipe, and the

@@ -58,10 +58,17 @@ public final class HistoryViewModel: ObservableObject {
 
     public init(controller: ClipboardController) {
         self.controller = controller
+        settings = try? controller.engine.settings()
         refresh()
     }
 
-    public var settings: Settings? { try? controller.engine.settings() }
+    /// The settings, read when the panel opens and again by `reloadSettings` after they changed.
+    public private(set) var settings: Settings?
+
+    /// Reads the settings again (after they were saved while the panel is open).
+    public func reloadSettings() {
+        settings = try? controller.engine.settings()
+    }
 
     public var selected: ItemSummary? {
         items.indices.contains(selectedIndex) ? items[selectedIndex] : nil

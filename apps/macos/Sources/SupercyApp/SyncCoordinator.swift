@@ -58,6 +58,7 @@ final class SyncCoordinator {
     private func report(_ observations: [NetworkObservation]) {
         do {
             _ = try engine.setNetworks(observations: observations)
+            control.changed()
         } catch {
             NSLog("Supercy: the network could not be reported to sync: %@", SettingsModel.message(error))
         }
@@ -76,5 +77,7 @@ final class SyncCoordinator {
         case .memberJoined, .peerPaused, .devicesChanged:
             break
         }
+        // The devices page asks again instead of every few seconds.
+        control.changed()
     }
 }

@@ -39,11 +39,20 @@ public final class EngineSyncControl: SyncControl {
     public let pairing: PairingFlow
     /// How long a pairing window stays open: 0 is the core's default (two minutes).
     private static let pairingWaitSeconds: UInt32 = 0
+    /// Called on the main thread when what the devices page shows may have changed: a sync
+    /// event, the network, or the pairing. The settings hear it and ask again.
+    public var onChange: (() -> Void)?
 
     public init(engine: SupercyEngine, clock: Clock, pairing: PairingFlow = PairingFlow()) {
         self.engine = engine
         self.clock = clock
         self.pairing = pairing
+        pairing.onChange = { [weak self] _ in self?.changed() }
+    }
+
+    /// Says that what the devices page shows may have changed.
+    public func changed() {
+        onChange?()
     }
 
     public func perform(_ request: SyncRequest) throws -> SyncReply {
@@ -116,6 +125,7 @@ public final class EngineSyncControl: SyncControl {
 }
 
 /// The settings process's sync: sends each request to the main process and waits for the answer.
+/// The main process also says, unasked, when sync changed (`SettingsChannel.syncChangedMessage`).
 public final class RemoteSyncControl: SyncControl {
     private let send: (String) -> Void
     private let receive: () -> String?
@@ -142,6 +152,15 @@ extension SettingsChannel {
     static func handleSync(_ object: [String: Any], sync: SyncControl) throws -> String {
         let request = try decode(SyncRequest.self, from: object["request"])
         return line(["type": "synced", "reply": try jsonObject(try sync.perform(request))])
+    }
+
+    /// `{"type":"syncChanged"}`: the main process tells the settings process, unasked, that what
+    /// the devices page shows may have changed. Never an answer to a request.
+    public static let syncChangedMessage = line(["type": "syncChanged"])
+
+    /// Whether `text` is `syncChangedMessage` (and so no answer to a request).
+    public static func isSyncChanged(_ text: String) -> Bool {
+        object(text)?["type"] as? String == "syncChanged"
     }
 
     static func jsonObject<T: Encodable>(_ value: T) throws -> Any {
