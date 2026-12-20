@@ -109,7 +109,10 @@ impl SupercyEngine {
         image: CapturedImage,
         now_ms: u64,
     ) -> Result<IngestResult, SupercyError> {
-        Ok(self.engine()?.ingest_image(image.into(), now_ms)?.into())
+        let mut engine = self.engine()?;
+        let result = engine.ingest_image(image.into(), now_ms)?;
+        self.push_changes(&mut engine);
+        Ok(result.into())
     }
 }
 

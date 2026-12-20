@@ -9,6 +9,7 @@ use cy_platform::{Clock, SystemClock};
 
 use crate::convert::{to_u32, to_usize};
 use crate::keystore::ShellKeystore;
+use crate::runtime::SyncHub;
 use crate::{
     ClipboardSnapshot, IngestResult, ItemKind, ItemSummary, Keystore, PasteRepresentation,
     PinsImport, SearchMode, Settings, SupercyError,
@@ -24,7 +25,9 @@ pub fn core_version() -> String {
 /// One open history. Safe to call from any thread; calls are serialized.
 #[derive(uniffi::Object)]
 pub struct SupercyEngine {
-    inner: Mutex<Engine>,
+    pub(crate) inner: Arc<Mutex<Engine>>,
+    pub(crate) keystore: Arc<dyn Keystore>,
+    pub(crate) hub: Arc<SyncHub>,
 }
 
 impl std::fmt::Debug for SupercyEngine {
@@ -64,9 +67,15 @@ impl SupercyEngine {
         keystore: Arc<dyn Keystore>,
         now_ms: u64,
     ) -> Result<Arc<Self>, SupercyError> {
-        let engine = Engine::open(Path::new(&data_dir), &ShellKeystore(keystore), now_ms)?;
+        let engine = Engine::open(
+            Path::new(&data_dir),
+            &ShellKeystore(Arc::clone(&keystore)),
+            now_ms,
+        )?;
         Ok(Arc::new(Self {
-            inner: Mutex::new(engine),
+            inner: Arc::new(Mutex::new(engine)),
+            keystore,
+            hub: Arc::default(),
         }))
     }
 
@@ -76,7 +85,10 @@ impl SupercyEngine {
     ///
     /// `Internal` when storage fails.
     pub fn ingest(&self, snapshot: ClipboardSnapshot) -> Result<IngestResult, SupercyError> {
-        Ok(self.engine()?.ingest(&snapshot.into())?.into())
+        let mut engine = self.engine()?;
+        let result = engine.ingest(&snapshot.into())?;
+        self.push_changes(&mut engine);
+        Ok(result.into())
     }
 
     /// Items in list order (pinned first, then most recent), optionally of one kind.
@@ -131,7 +143,10 @@ impl SupercyEngine {
     ///
     /// `InvalidId`, `NotFound` or `Internal`.
     pub fn set_pinned(&self, id: String, pinned: bool, now_ms: u64) -> Result<(), SupercyError> {
-        Ok(self.engine()?.set_pinned(parse_id(&id)?, pinned, now_ms)?)
+        let mut engine = self.engine()?;
+        engine.set_pinned(parse_id(&id)?, pinned, now_ms)?;
+        self.push_changes(&mut engine);
+        Ok(())
     }
 
     /// Records that an item was pasted, moving it to the top.
@@ -140,7 +155,10 @@ impl SupercyEngine {
     ///
     /// `InvalidId`, `NotFound` or `Internal`.
     pub fn mark_used(&self, id: String, now_ms: u64) -> Result<(), SupercyError> {
-        Ok(self.engine()?.mark_used(parse_id(&id)?, now_ms)?)
+        let mut engine = self.engine()?;
+        engine.mark_used(parse_id(&id)?, now_ms)?;
+        self.push_changes(&mut engine);
+        Ok(())
     }
 
     /// Deletes an item now; returns whether it existed.
@@ -149,9 +167,10 @@ impl SupercyEngine {
     ///
     /// `InvalidId` or `Internal`.
     pub fn delete(&self, id: String) -> Result<bool, SupercyError> {
-        Ok(self
-            .engine()?
-            .delete(parse_id(&id)?, SystemClock.now_ms())?)
+        let mut engine = self.engine()?;
+        let existed = engine.delete(parse_id(&id)?, SystemClock.now_ms())?;
+        self.push_changes(&mut engine);
+        Ok(existed)
     }
 
     /// Deletes the history now (optionally keeping pinned items); returns how many items were
@@ -161,7 +180,10 @@ impl SupercyEngine {
     ///
     /// `Internal` when storage fails.
     pub fn clear(&self, keep_pinned: bool) -> Result<u64, SupercyError> {
-        Ok(self.engine()?.clear(keep_pinned, SystemClock.now_ms())? as u64)
+        let mut engine = self.engine()?;
+        let cleared = engine.clear(keep_pinned, SystemClock.now_ms())?;
+        self.push_changes(&mut engine);
+        Ok(cleared as u64)
     }
 
     /// Deletes expired sensitive items; returns when to call again, if ever. Call it at the time
@@ -183,17 +205,21 @@ impl SupercyEngine {
         Ok(self.engine()?.settings().clone().into())
     }
 
-    /// Checks, stores and applies new settings; returns them.
+    /// Checks, stores and applies new settings; returns them. Switching sync on or off, or
+    /// pausing it, here starts or stops it as `set_sync_enabled` and `set_sync_paused` do.
     ///
     /// # Errors
     ///
     /// `InvalidSetting` (nothing changes) or `Internal`.
     pub fn update_settings(&self, settings: Settings) -> Result<Settings, SupercyError> {
-        Ok(self
+        let updated: Settings = self
             .engine()?
             .update_settings(settings.into())?
             .clone()
-            .into())
+            .into();
+        // The settings are stored either way; a sync that cannot start says so in its state.
+        let _ = self.core().reconcile();
+        Ok(updated)
     }
 
     /// Number of items in the history.
@@ -276,9 +302,10 @@ impl SupercyEngine {
     ///
     /// `InvalidId`, `NotFound`, `InvalidPinKey` (not pinned) or `Internal`.
     pub fn move_pin(&self, id: String, to_index: u32, now_ms: u64) -> Result<(), SupercyError> {
-        Ok(self
-            .engine()?
-            .move_pin(parse_id(&id)?, to_usize(to_index), now_ms)?)
+        let mut engine = self.engine()?;
+        engine.move_pin(parse_id(&id)?, to_usize(to_index), now_ms)?;
+        self.push_changes(&mut engine);
+        Ok(())
     }
 
     /// Writes the pinned items to the file at `path` (JSON, not encrypted, readable by this
@@ -298,7 +325,10 @@ impl SupercyEngine {
     ///
     /// `PinsFile` when it cannot be read or is not a pins file; `Internal`.
     pub fn import_pins(&self, path: String, now_ms: u64) -> Result<PinsImport, SupercyError> {
-        Ok(self.engine()?.import_pins(Path::new(&path), now_ms)?.into())
+        let mut engine = self.engine()?;
+        let imported = engine.import_pins(Path::new(&path), now_ms)?;
+        self.push_changes(&mut engine);
+        Ok(imported.into())
     }
 
     /// The pinned item with letter `key`, if any.

@@ -349,6 +349,14 @@ impl Shared {
         true
     }
 
+    /// Asks the session with `peer`, if any, to close because the host refused it.
+    pub(crate) fn close_peer(&self, peer: DeviceId) {
+        let entry = self.lock().sessions.get(&peer).cloned();
+        if let Some(entry) = entry {
+            entry.close(EndReason::Refused);
+        }
+    }
+
     /// Marks sync stopped and asks every session to close.
     pub(crate) fn stop_sessions(&self) {
         let entries: Vec<SessionEntry> = {

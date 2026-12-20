@@ -1351,6 +1351,191 @@ public func FfiConverterTypeKeystore_lower(_ value: Keystore) -> UnsafeMutableRa
 
 
 /**
+ * Told about one pairing, from opening or joining until it closes.
+ */
+public protocol PairingObserver: AnyObject, Sendable {
+    
+    /**
+     * The next step of the pairing.
+     */
+    func pairingEvent(event: PairingEvent) 
+    
+}
+/**
+ * Told about one pairing, from opening or joining until it closes.
+ */
+open class PairingObserverImpl: PairingObserver, @unchecked Sendable {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_cy_ffi_fn_clone_pairingobserver(self.pointer, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_cy_ffi_fn_free_pairingobserver(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * The next step of the pairing.
+     */
+open func pairingEvent(event: PairingEvent)  {try! rustCall() {
+    uniffi_cy_ffi_fn_method_pairingobserver_pairing_event(self.uniffiClonePointer(),
+        FfiConverterTypePairingEvent_lower(event),$0
+    )
+}
+}
+    
+
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfacePairingObserver {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // This creates 1-element array, since this seems to be the only way to construct a const
+    // pointer that we can pass to the Rust code.
+    static let vtable: [UniffiVTableCallbackInterfacePairingObserver] = [UniffiVTableCallbackInterfacePairingObserver(
+        pairingEvent: { (
+            uniffiHandle: UInt64,
+            event: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePairingObserver.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.pairingEvent(
+                     event: try FfiConverterTypePairingEvent_lift(event)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            let result = try? FfiConverterTypePairingObserver.handleMap.remove(handle: uniffiHandle)
+            if result == nil {
+                print("Uniffi callback interface PairingObserver: handle missing in uniffiFree")
+            }
+        }
+    )]
+}
+
+private func uniffiCallbackInitPairingObserver() {
+    uniffi_cy_ffi_fn_init_callback_vtable_pairingobserver(UniffiCallbackInterfacePairingObserver.vtable)
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairingObserver: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<PairingObserver>()
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = PairingObserver
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> PairingObserver {
+        return PairingObserverImpl(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: PairingObserver) -> UnsafeMutableRawPointer {
+        guard let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: handleMap.insert(obj: value))) else {
+            fatalError("Cast to UnsafeMutableRawPointer failed")
+        }
+        return ptr
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairingObserver {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: PairingObserver, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingObserver_lift(_ pointer: UnsafeMutableRawPointer) throws -> PairingObserver {
+    return try FfiConverterTypePairingObserver.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingObserver_lower(_ value: PairingObserver) -> UnsafeMutableRawPointer {
+    return FfiConverterTypePairingObserver.lower(value)
+}
+
+
+
+
+
+
+/**
  * One open history. Safe to call from any thread; calls are serialized.
  */
 public protocol SupercyEngineProtocol: AnyObject, Sendable {
@@ -1375,6 +1560,20 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func annotation(id: String) throws  -> SavedAnnotation?
     
     /**
+     * Lets sync use the networks this device is on now ("sync on this network").
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `Sync` from a callback; `Internal`.
+     */
+    func approveCurrentNetworks() throws  -> [NetworkStatus]
+    
+    /**
+     * Cancels the pairing in progress, if any: the window stops listening and announcing.
+     */
+    func cancelPairing() 
+    
+    /**
      * Deletes the history now (optionally keeping pinned items); returns how many items were
      * deleted.
      *
@@ -1383,6 +1582,30 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
      * `Internal` when storage fails.
      */
     func clear(keepPinned: Bool) throws  -> UInt64
+    
+    /**
+     * Removes the sync observer.
+     */
+    func clearSyncObserver() 
+    
+    /**
+     * Confirms a quarantined device: it was added by a device that was removed later, and
+     * becomes a member once a member vouches for it.
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `InvalidDevice` when it is not quarantined; `Sync`; `Internal`.
+     */
+    func confirmDevice(deviceId: String) throws 
+    
+    /**
+     * Answers the check code: `true` when it matches the other screen.
+     *
+     * # Errors
+     *
+     * `NoPairing` when no check code is waiting for an answer.
+     */
+    func confirmPairing(matches: Bool) throws 
     
     /**
      * Adds a group at the end; returns its id.
@@ -1431,6 +1654,24 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func exportPins(path: String) throws  -> UInt32
     
     /**
+     * Forgets every approved network.
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `Sync` from a callback; `Internal`.
+     */
+    func forgetAllNetworks() throws  -> [NetworkStatus]
+    
+    /**
+     * Stops sync from using the networks this device is on now.
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `Sync` from a callback; `Internal`.
+     */
+    func forgetCurrentNetworks() throws  -> [NetworkStatus]
+    
+    /**
      * Pins the items of the pins file at `path`, after the pinned items already here.
      *
      * # Errors
@@ -1475,6 +1716,29 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
      * `InvalidPinKey` when `key` is not one character; `Internal` after an earlier failure.
      */
     func itemForPinKey(key: String) throws  -> String?
+    
+    /**
+     * Joins the pairing window of another device with its QR code's text or its 8-digit code.
+     * With a typed code, `window` picks one of several windows found (its short fingerprint).
+     * Returns at once; `observer` hears what happens.
+     *
+     * # Errors
+     *
+     * `InvalidDevice` for a bad name; `AlreadyPaired` when this device is in a group;
+     * `PairingBusy`; `InvalidInvite` for text that is neither; `Sync` from a callback;
+     * `Internal`.
+     */
+    func joinPairing(deviceName: String, codeOrQr: String, window: String?, observer: PairingObserver) throws 
+    
+    /**
+     * Leaves sync: stops it and forgets this device's identity, the group and its keys (items
+     * stay). The other devices keep listing this device until one of them removes it.
+     *
+     * # Errors
+     *
+     * `Keystore`, `Sync` from a callback, or `Internal`; sync is stopped first either way.
+     */
+    func leaveSync() throws 
     
     /**
      * Items in list order (pinned first, then most recent), optionally of one kind.
@@ -1523,6 +1787,27 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func moveSnippetGroup(id: String, toIndex: UInt32) throws 
     
     /**
+     * The networks the shell reported last, and whether sync may use them.
+     *
+     * # Errors
+     *
+     * `Internal` after an earlier failure.
+     */
+    func networks() throws  -> [NetworkStatus]
+    
+    /**
+     * Opens a pairing window for `wait_seconds` (0 for two minutes; one to five minutes),
+     * listening and announcing until a device pairs or it closes. Show the invite's QR code and
+     * code; `observer` hears what happens.
+     *
+     * # Errors
+     *
+     * `InvalidDevice` for a bad name or a removed device; `PairingBusy`; `NoNetwork` when no
+     * usable local network is up; `Sync` from a callback; `Internal`.
+     */
+    func openPairingWindow(deviceName: String, waitSeconds: UInt32, observer: PairingObserver) throws  -> PairingInvite
+    
+    /**
      * Pauses recording until `until_ms`, or until `resume` when `nil`. Copies made while
      * paused are never read.
      *
@@ -1551,6 +1836,28 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func payload(id: String) throws  -> [PasteRepresentation]
     
     /**
+     * Items other devices deleted or cleared here, restorable for 7 days (H4), the soonest
+     * purged first.
+     *
+     * # Errors
+     *
+     * `Internal` when storage fails.
+     */
+    func recentlyHidden() throws  -> [HiddenItem]
+    
+    /**
+     * Removes another device from the group for good (T8): every device closes its sessions
+     * with it and refuses it from now on, and the group's tag key rotates. To leave the group
+     * with this device, use `leave_sync`.
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `InvalidDevice` for a malformed id, this device, or a device not in the
+     * group; `Sync` from a callback; `Internal`.
+     */
+    func removeDevice(deviceId: String) throws 
+    
+    /**
      * Renames a group.
      *
      * # Errors
@@ -1560,6 +1867,25 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func renameSnippetGroup(id: String, name: String) throws 
     
     /**
+     * Renames this device in the group (1–32 characters); the other devices hear about it.
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `InvalidDevice` for a name that is empty, too long or has control
+     * characters; `Sync` from a callback; `Internal`.
+     */
+    func renameThisDevice(name: String) throws 
+    
+    /**
+     * Restores a hidden item: it is shown again as just used, and the other devices hear of it.
+     *
+     * # Errors
+     *
+     * `InvalidId`; `NotFound` when it is not hidden (any more); `Internal`.
+     */
+    func restoreHidden(id: String, nowMs: UInt64) throws 
+    
+    /**
      * Resumes recording.
      *
      * # Errors
@@ -1567,6 +1893,15 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
      * `Internal` after an earlier failure.
      */
     func resume() throws 
+    
+    /**
+     * Resumes sync with a device this device paused; it connects again within a minute.
+     *
+     * # Errors
+     *
+     * `InvalidDevice` for a malformed id; `Internal`.
+     */
+    func resumeDevice(deviceId: String) throws 
     
     /**
      * Keeps `pins` (the shell's own format, or none) for the next start; nothing is kept while
@@ -1607,6 +1942,17 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func searchSnippets(query: String, mode: SearchMode, groupId: String?, limit: UInt32) throws  -> [Snippet]
     
     /**
+     * Reports the network of each network card, at start and whenever they change (leave out
+     * cards on "Public" networks on Windows). Returns what sync makes of them.
+     *
+     * # Errors
+     *
+     * `InvalidNetwork` for a card without a name, a network name over 32 bytes or a gateway
+     * address that is not 6 bytes (nothing changes); `Sync` from a callback; `Internal`.
+     */
+    func setNetworks(observations: [NetworkObservation]) throws  -> [NetworkStatus]
+    
+    /**
      * Gives pinned item `id` the letter `key` (`a`–`z`), or removes it with `nil`.
      *
      * # Errors
@@ -1623,6 +1969,31 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
      * `InvalidId`, `NotFound` or `Internal`.
      */
     func setPinned(id: String, pinned: Bool, nowMs: UInt64) throws 
+    
+    /**
+     * Switches sync on (it listens and announces on approved networks) or off (no session, no
+     * announcement, no socket).
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp` when switching on before pairing; `Sync` when it cannot start; `Internal`.
+     */
+    func setSyncEnabled(enabled: Bool) throws  -> SyncStatus
+    
+    /**
+     * Sets the observer that hears what sync does (one at a time).
+     */
+    func setSyncObserver(observer: SyncObserver) 
+    
+    /**
+     * Pauses sync (closes the sessions, the announcement and the sockets; items copied meanwhile
+     * are never synced) or resumes it.
+     *
+     * # Errors
+     *
+     * `Sync` when it cannot start again; `Internal`.
+     */
+    func setSyncPaused(paused: Bool) throws  -> SyncStatus
     
     /**
      * The current settings.
@@ -1661,6 +2032,24 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func snippets(groupId: String) throws  -> [Snippet]
     
     /**
+     * The devices of the group: this device first, quarantined devices last.
+     *
+     * # Errors
+     *
+     * `Internal` after an earlier failure.
+     */
+    func syncDevices() throws  -> [SyncDevice]
+    
+    /**
+     * Sync's state now.
+     *
+     * # Errors
+     *
+     * `Internal` after an earlier failure.
+     */
+    func syncStatus() throws  -> SyncStatus
+    
+    /**
      * The stored thumbnail (PNG) of an image item, if it has one: small, for the history list.
      *
      * # Errors
@@ -1680,7 +2069,8 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func tick(nowMs: UInt64) throws  -> UInt64?
     
     /**
-     * Checks, stores and applies new settings; returns them.
+     * Checks, stores and applies new settings; returns them. Switching sync on or off, or
+     * pausing it, here starts or stops it as `set_sync_enabled` and `set_sync_paused` do.
      *
      * # Errors
      *
@@ -1804,6 +2194,29 @@ open func annotation(id: String)throws  -> SavedAnnotation?  {
 }
     
     /**
+     * Lets sync use the networks this device is on now ("sync on this network").
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `Sync` from a callback; `Internal`.
+     */
+open func approveCurrentNetworks()throws  -> [NetworkStatus]  {
+    return try  FfiConverterSequenceTypeNetworkStatus.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_approve_current_networks(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Cancels the pairing in progress, if any: the window stops listening and announcing.
+     */
+open func cancelPairing()  {try! rustCall() {
+    uniffi_cy_ffi_fn_method_supercyengine_cancel_pairing(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
      * Deletes the history now (optionally keeping pinned items); returns how many items were
      * deleted.
      *
@@ -1817,6 +2230,44 @@ open func clear(keepPinned: Bool)throws  -> UInt64  {
         FfiConverterBool.lower(keepPinned),$0
     )
 })
+}
+    
+    /**
+     * Removes the sync observer.
+     */
+open func clearSyncObserver()  {try! rustCall() {
+    uniffi_cy_ffi_fn_method_supercyengine_clear_sync_observer(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Confirms a quarantined device: it was added by a device that was removed later, and
+     * becomes a member once a member vouches for it.
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `InvalidDevice` when it is not quarantined; `Sync`; `Internal`.
+     */
+open func confirmDevice(deviceId: String)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_confirm_device(self.uniffiClonePointer(),
+        FfiConverterString.lower(deviceId),$0
+    )
+}
+}
+    
+    /**
+     * Answers the check code: `true` when it matches the other screen.
+     *
+     * # Errors
+     *
+     * `NoPairing` when no check code is waiting for an answer.
+     */
+open func confirmPairing(matches: Bool)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_confirm_pairing(self.uniffiClonePointer(),
+        FfiConverterBool.lower(matches),$0
+    )
+}
 }
     
     /**
@@ -1889,6 +2340,34 @@ open func exportPins(path: String)throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
     uniffi_cy_ffi_fn_method_supercyengine_export_pins(self.uniffiClonePointer(),
         FfiConverterString.lower(path),$0
+    )
+})
+}
+    
+    /**
+     * Forgets every approved network.
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `Sync` from a callback; `Internal`.
+     */
+open func forgetAllNetworks()throws  -> [NetworkStatus]  {
+    return try  FfiConverterSequenceTypeNetworkStatus.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_forget_all_networks(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Stops sync from using the networks this device is on now.
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `Sync` from a callback; `Internal`.
+     */
+open func forgetCurrentNetworks()throws  -> [NetworkStatus]  {
+    return try  FfiConverterSequenceTypeNetworkStatus.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_forget_current_networks(self.uniffiClonePointer(),$0
     )
 })
 }
@@ -1968,6 +2447,41 @@ open func itemForPinKey(key: String)throws  -> String?  {
         FfiConverterString.lower(key),$0
     )
 })
+}
+    
+    /**
+     * Joins the pairing window of another device with its QR code's text or its 8-digit code.
+     * With a typed code, `window` picks one of several windows found (its short fingerprint).
+     * Returns at once; `observer` hears what happens.
+     *
+     * # Errors
+     *
+     * `InvalidDevice` for a bad name; `AlreadyPaired` when this device is in a group;
+     * `PairingBusy`; `InvalidInvite` for text that is neither; `Sync` from a callback;
+     * `Internal`.
+     */
+open func joinPairing(deviceName: String, codeOrQr: String, window: String?, observer: PairingObserver)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_join_pairing(self.uniffiClonePointer(),
+        FfiConverterString.lower(deviceName),
+        FfiConverterString.lower(codeOrQr),
+        FfiConverterOptionString.lower(window),
+        FfiConverterTypePairingObserver_lower(observer),$0
+    )
+}
+}
+    
+    /**
+     * Leaves sync: stops it and forgets this device's identity, the group and its keys (items
+     * stay). The other devices keep listing this device until one of them removes it.
+     *
+     * # Errors
+     *
+     * `Keystore`, `Sync` from a callback, or `Internal`; sync is stopped first either way.
+     */
+open func leaveSync()throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_leave_sync(self.uniffiClonePointer(),$0
+    )
+}
 }
     
     /**
@@ -2051,6 +2565,40 @@ open func moveSnippetGroup(id: String, toIndex: UInt32)throws   {try rustCallWit
 }
     
     /**
+     * The networks the shell reported last, and whether sync may use them.
+     *
+     * # Errors
+     *
+     * `Internal` after an earlier failure.
+     */
+open func networks()throws  -> [NetworkStatus]  {
+    return try  FfiConverterSequenceTypeNetworkStatus.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_networks(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Opens a pairing window for `wait_seconds` (0 for two minutes; one to five minutes),
+     * listening and announcing until a device pairs or it closes. Show the invite's QR code and
+     * code; `observer` hears what happens.
+     *
+     * # Errors
+     *
+     * `InvalidDevice` for a bad name or a removed device; `PairingBusy`; `NoNetwork` when no
+     * usable local network is up; `Sync` from a callback; `Internal`.
+     */
+open func openPairingWindow(deviceName: String, waitSeconds: UInt32, observer: PairingObserver)throws  -> PairingInvite  {
+    return try  FfiConverterTypePairingInvite_lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_open_pairing_window(self.uniffiClonePointer(),
+        FfiConverterString.lower(deviceName),
+        FfiConverterUInt32.lower(waitSeconds),
+        FfiConverterTypePairingObserver_lower(observer),$0
+    )
+})
+}
+    
+    /**
      * Pauses recording until `until_ms`, or until `resume` when `nil`. Copies made while
      * paused are never read.
      *
@@ -2096,6 +2644,38 @@ open func payload(id: String)throws  -> [PasteRepresentation]  {
 }
     
     /**
+     * Items other devices deleted or cleared here, restorable for 7 days (H4), the soonest
+     * purged first.
+     *
+     * # Errors
+     *
+     * `Internal` when storage fails.
+     */
+open func recentlyHidden()throws  -> [HiddenItem]  {
+    return try  FfiConverterSequenceTypeHiddenItem.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_recently_hidden(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Removes another device from the group for good (T8): every device closes its sessions
+     * with it and refuses it from now on, and the group's tag key rotates. To leave the group
+     * with this device, use `leave_sync`.
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `InvalidDevice` for a malformed id, this device, or a device not in the
+     * group; `Sync` from a callback; `Internal`.
+     */
+open func removeDevice(deviceId: String)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_remove_device(self.uniffiClonePointer(),
+        FfiConverterString.lower(deviceId),$0
+    )
+}
+}
+    
+    /**
      * Renames a group.
      *
      * # Errors
@@ -2111,6 +2691,36 @@ open func renameSnippetGroup(id: String, name: String)throws   {try rustCallWith
 }
     
     /**
+     * Renames this device in the group (1–32 characters); the other devices hear about it.
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp`; `InvalidDevice` for a name that is empty, too long or has control
+     * characters; `Sync` from a callback; `Internal`.
+     */
+open func renameThisDevice(name: String)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_rename_this_device(self.uniffiClonePointer(),
+        FfiConverterString.lower(name),$0
+    )
+}
+}
+    
+    /**
+     * Restores a hidden item: it is shown again as just used, and the other devices hear of it.
+     *
+     * # Errors
+     *
+     * `InvalidId`; `NotFound` when it is not hidden (any more); `Internal`.
+     */
+open func restoreHidden(id: String, nowMs: UInt64)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_restore_hidden(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),
+        FfiConverterUInt64.lower(nowMs),$0
+    )
+}
+}
+    
+    /**
      * Resumes recording.
      *
      * # Errors
@@ -2119,6 +2729,20 @@ open func renameSnippetGroup(id: String, name: String)throws   {try rustCallWith
      */
 open func resume()throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
     uniffi_cy_ffi_fn_method_supercyengine_resume(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Resumes sync with a device this device paused; it connects again within a minute.
+     *
+     * # Errors
+     *
+     * `InvalidDevice` for a malformed id; `Internal`.
+     */
+open func resumeDevice(deviceId: String)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_resume_device(self.uniffiClonePointer(),
+        FfiConverterString.lower(deviceId),$0
     )
 }
 }
@@ -2190,6 +2814,23 @@ open func searchSnippets(query: String, mode: SearchMode, groupId: String?, limi
 }
     
     /**
+     * Reports the network of each network card, at start and whenever they change (leave out
+     * cards on "Public" networks on Windows). Returns what sync makes of them.
+     *
+     * # Errors
+     *
+     * `InvalidNetwork` for a card without a name, a network name over 32 bytes or a gateway
+     * address that is not 6 bytes (nothing changes); `Sync` from a callback; `Internal`.
+     */
+open func setNetworks(observations: [NetworkObservation])throws  -> [NetworkStatus]  {
+    return try  FfiConverterSequenceTypeNetworkStatus.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_set_networks(self.uniffiClonePointer(),
+        FfiConverterSequenceTypeNetworkObservation.lower(observations),$0
+    )
+})
+}
+    
+    /**
      * Gives pinned item `id` the letter `key` (`a`–`z`), or removes it with `nil`.
      *
      * # Errors
@@ -2218,6 +2859,48 @@ open func setPinned(id: String, pinned: Bool, nowMs: UInt64)throws   {try rustCa
         FfiConverterUInt64.lower(nowMs),$0
     )
 }
+}
+    
+    /**
+     * Switches sync on (it listens and announces on approved networks) or off (no session, no
+     * announcement, no socket).
+     *
+     * # Errors
+     *
+     * `SyncNotSetUp` when switching on before pairing; `Sync` when it cannot start; `Internal`.
+     */
+open func setSyncEnabled(enabled: Bool)throws  -> SyncStatus  {
+    return try  FfiConverterTypeSyncStatus_lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_set_sync_enabled(self.uniffiClonePointer(),
+        FfiConverterBool.lower(enabled),$0
+    )
+})
+}
+    
+    /**
+     * Sets the observer that hears what sync does (one at a time).
+     */
+open func setSyncObserver(observer: SyncObserver)  {try! rustCall() {
+    uniffi_cy_ffi_fn_method_supercyengine_set_sync_observer(self.uniffiClonePointer(),
+        FfiConverterTypeSyncObserver_lower(observer),$0
+    )
+}
+}
+    
+    /**
+     * Pauses sync (closes the sessions, the announcement and the sockets; items copied meanwhile
+     * are never synced) or resumes it.
+     *
+     * # Errors
+     *
+     * `Sync` when it cannot start again; `Internal`.
+     */
+open func setSyncPaused(paused: Bool)throws  -> SyncStatus  {
+    return try  FfiConverterTypeSyncStatus_lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_set_sync_paused(self.uniffiClonePointer(),
+        FfiConverterBool.lower(paused),$0
+    )
+})
 }
     
     /**
@@ -2277,6 +2960,34 @@ open func snippets(groupId: String)throws  -> [Snippet]  {
 }
     
     /**
+     * The devices of the group: this device first, quarantined devices last.
+     *
+     * # Errors
+     *
+     * `Internal` after an earlier failure.
+     */
+open func syncDevices()throws  -> [SyncDevice]  {
+    return try  FfiConverterSequenceTypeSyncDevice.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_sync_devices(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Sync's state now.
+     *
+     * # Errors
+     *
+     * `Internal` after an earlier failure.
+     */
+open func syncStatus()throws  -> SyncStatus  {
+    return try  FfiConverterTypeSyncStatus_lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_sync_status(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
      * The stored thumbnail (PNG) of an image item, if it has one: small, for the history list.
      *
      * # Errors
@@ -2308,7 +3019,8 @@ open func tick(nowMs: UInt64)throws  -> UInt64?  {
 }
     
     /**
-     * Checks, stores and applies new settings; returns them.
+     * Checks, stores and applies new settings; returns them. Switching sync on or off, or
+     * pausing it, here starts or stops it as `set_sync_enabled` and `set_sync_paused` do.
      *
      * # Errors
      *
@@ -2389,6 +3101,404 @@ public func FfiConverterTypeSupercyEngine_lift(_ pointer: UnsafeMutableRawPointe
 #endif
 public func FfiConverterTypeSupercyEngine_lower(_ value: SupercyEngine) -> UnsafeMutableRawPointer {
     return FfiConverterTypeSupercyEngine.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Told about what sync does (design 03, section 6; T9).
+ */
+public protocol SyncObserver: AnyObject, Sendable {
+    
+    /**
+     * Items arrived from another device (`added`) or changed, were hidden or shown again
+     * (`changed`): refresh the history. Received items are only added to the history; when
+     * `write_to_clipboard` is set (the setting is on and new items arrived), the shell writes the
+     * newest of `added` to the system clipboard, marked as transient, and not again for updates.
+     */
+    func itemsReceived(added: [String], changed: [String], writeToClipboard: Bool) 
+    
+    /**
+     * A device joined the group: notify the person with its name and short fingerprint, and
+     * offer to open the devices page to remove it (T9).
+     */
+    func memberJoined(device: SyncDevice) 
+    
+    /**
+     * Another device removed this one from the group (`removed_by` names it, or its id when it
+     * has no name). Sync stopped; leaving sync lets this device pair again.
+     */
+    func thisDeviceRemoved(removedBy: [String]) 
+    
+    /**
+     * This device paused sync with `device` (it deleted or pushed out too much at once); the
+     * devices page offers to resume it.
+     */
+    func peerPaused(device: SyncDevice, reason: PeerPauseReason) 
+    
+    /**
+     * The members, their names, or who is online changed: refresh the devices page.
+     */
+    func devicesChanged() 
+    
+    /**
+     * Sync's state changed.
+     */
+    func syncStateChanged(status: SyncStatus) 
+    
+}
+/**
+ * Told about what sync does (design 03, section 6; T9).
+ */
+open class SyncObserverImpl: SyncObserver, @unchecked Sendable {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_cy_ffi_fn_clone_syncobserver(self.pointer, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_cy_ffi_fn_free_syncobserver(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Items arrived from another device (`added`) or changed, were hidden or shown again
+     * (`changed`): refresh the history. Received items are only added to the history; when
+     * `write_to_clipboard` is set (the setting is on and new items arrived), the shell writes the
+     * newest of `added` to the system clipboard, marked as transient, and not again for updates.
+     */
+open func itemsReceived(added: [String], changed: [String], writeToClipboard: Bool)  {try! rustCall() {
+    uniffi_cy_ffi_fn_method_syncobserver_items_received(self.uniffiClonePointer(),
+        FfiConverterSequenceString.lower(added),
+        FfiConverterSequenceString.lower(changed),
+        FfiConverterBool.lower(writeToClipboard),$0
+    )
+}
+}
+    
+    /**
+     * A device joined the group: notify the person with its name and short fingerprint, and
+     * offer to open the devices page to remove it (T9).
+     */
+open func memberJoined(device: SyncDevice)  {try! rustCall() {
+    uniffi_cy_ffi_fn_method_syncobserver_member_joined(self.uniffiClonePointer(),
+        FfiConverterTypeSyncDevice_lower(device),$0
+    )
+}
+}
+    
+    /**
+     * Another device removed this one from the group (`removed_by` names it, or its id when it
+     * has no name). Sync stopped; leaving sync lets this device pair again.
+     */
+open func thisDeviceRemoved(removedBy: [String])  {try! rustCall() {
+    uniffi_cy_ffi_fn_method_syncobserver_this_device_removed(self.uniffiClonePointer(),
+        FfiConverterSequenceString.lower(removedBy),$0
+    )
+}
+}
+    
+    /**
+     * This device paused sync with `device` (it deleted or pushed out too much at once); the
+     * devices page offers to resume it.
+     */
+open func peerPaused(device: SyncDevice, reason: PeerPauseReason)  {try! rustCall() {
+    uniffi_cy_ffi_fn_method_syncobserver_peer_paused(self.uniffiClonePointer(),
+        FfiConverterTypeSyncDevice_lower(device),
+        FfiConverterTypePeerPauseReason_lower(reason),$0
+    )
+}
+}
+    
+    /**
+     * The members, their names, or who is online changed: refresh the devices page.
+     */
+open func devicesChanged()  {try! rustCall() {
+    uniffi_cy_ffi_fn_method_syncobserver_devices_changed(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Sync's state changed.
+     */
+open func syncStateChanged(status: SyncStatus)  {try! rustCall() {
+    uniffi_cy_ffi_fn_method_syncobserver_sync_state_changed(self.uniffiClonePointer(),
+        FfiConverterTypeSyncStatus_lower(status),$0
+    )
+}
+}
+    
+
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceSyncObserver {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // This creates 1-element array, since this seems to be the only way to construct a const
+    // pointer that we can pass to the Rust code.
+    static let vtable: [UniffiVTableCallbackInterfaceSyncObserver] = [UniffiVTableCallbackInterfaceSyncObserver(
+        itemsReceived: { (
+            uniffiHandle: UInt64,
+            added: RustBuffer,
+            changed: RustBuffer,
+            writeToClipboard: Int8,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeSyncObserver.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.itemsReceived(
+                     added: try FfiConverterSequenceString.lift(added),
+                     changed: try FfiConverterSequenceString.lift(changed),
+                     writeToClipboard: try FfiConverterBool.lift(writeToClipboard)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        memberJoined: { (
+            uniffiHandle: UInt64,
+            device: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeSyncObserver.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.memberJoined(
+                     device: try FfiConverterTypeSyncDevice_lift(device)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        thisDeviceRemoved: { (
+            uniffiHandle: UInt64,
+            removedBy: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeSyncObserver.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.thisDeviceRemoved(
+                     removedBy: try FfiConverterSequenceString.lift(removedBy)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        peerPaused: { (
+            uniffiHandle: UInt64,
+            device: RustBuffer,
+            reason: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeSyncObserver.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.peerPaused(
+                     device: try FfiConverterTypeSyncDevice_lift(device),
+                     reason: try FfiConverterTypePeerPauseReason_lift(reason)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        devicesChanged: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeSyncObserver.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.devicesChanged(
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        syncStateChanged: { (
+            uniffiHandle: UInt64,
+            status: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeSyncObserver.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.syncStateChanged(
+                     status: try FfiConverterTypeSyncStatus_lift(status)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            let result = try? FfiConverterTypeSyncObserver.handleMap.remove(handle: uniffiHandle)
+            if result == nil {
+                print("Uniffi callback interface SyncObserver: handle missing in uniffiFree")
+            }
+        }
+    )]
+}
+
+private func uniffiCallbackInitSyncObserver() {
+    uniffi_cy_ffi_fn_init_callback_vtable_syncobserver(UniffiCallbackInterfaceSyncObserver.vtable)
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncObserver: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<SyncObserver>()
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = SyncObserver
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> SyncObserver {
+        return SyncObserverImpl(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: SyncObserver) -> UnsafeMutableRawPointer {
+        guard let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: handleMap.insert(obj: value))) else {
+            fatalError("Cast to UnsafeMutableRawPointer failed")
+        }
+        return ptr
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncObserver {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: SyncObserver, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncObserver_lift(_ pointer: UnsafeMutableRawPointer) throws -> SyncObserver {
+    return try FfiConverterTypeSyncObserver.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncObserver_lower(_ value: SyncObserver) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeSyncObserver.lower(value)
 }
 
 
@@ -3644,6 +4754,119 @@ public func FfiConverterTypeFileNameParts_lower(_ value: FileNameParts) -> RustB
 
 
 /**
+ * A soft-deleted item (H4), for the devices page.
+ */
+public struct HiddenItem {
+    /**
+     * What the item shows.
+     */
+    public var item: ItemSummary
+    /**
+     * Restorable until then (milliseconds since the Unix epoch).
+     */
+    public var restorableUntilMs: UInt64
+    /**
+     * The id of the device whose delete or clear hid it; `nil` for this device.
+     */
+    public var deletedById: String?
+    /**
+     * That device's name, when known.
+     */
+    public var deletedByName: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * What the item shows.
+         */item: ItemSummary, 
+        /**
+         * Restorable until then (milliseconds since the Unix epoch).
+         */restorableUntilMs: UInt64, 
+        /**
+         * The id of the device whose delete or clear hid it; `nil` for this device.
+         */deletedById: String?, 
+        /**
+         * That device's name, when known.
+         */deletedByName: String?) {
+        self.item = item
+        self.restorableUntilMs = restorableUntilMs
+        self.deletedById = deletedById
+        self.deletedByName = deletedByName
+    }
+}
+
+#if compiler(>=6)
+extension HiddenItem: Sendable {}
+#endif
+
+
+extension HiddenItem: Equatable, Hashable {
+    public static func ==(lhs: HiddenItem, rhs: HiddenItem) -> Bool {
+        if lhs.item != rhs.item {
+            return false
+        }
+        if lhs.restorableUntilMs != rhs.restorableUntilMs {
+            return false
+        }
+        if lhs.deletedById != rhs.deletedById {
+            return false
+        }
+        if lhs.deletedByName != rhs.deletedByName {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(item)
+        hasher.combine(restorableUntilMs)
+        hasher.combine(deletedById)
+        hasher.combine(deletedByName)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHiddenItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HiddenItem {
+        return
+            try HiddenItem(
+                item: FfiConverterTypeItemSummary.read(from: &buf), 
+                restorableUntilMs: FfiConverterUInt64.read(from: &buf), 
+                deletedById: FfiConverterOptionString.read(from: &buf), 
+                deletedByName: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HiddenItem, into buf: inout [UInt8]) {
+        FfiConverterTypeItemSummary.write(value.item, into: &buf)
+        FfiConverterUInt64.write(value.restorableUntilMs, into: &buf)
+        FfiConverterOptionString.write(value.deletedById, into: &buf)
+        FfiConverterOptionString.write(value.deletedByName, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHiddenItem_lift(_ buf: RustBuffer) throws -> HiddenItem {
+    return try FfiConverterTypeHiddenItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHiddenItem_lower(_ value: HiddenItem) -> RustBuffer {
+    return FfiConverterTypeHiddenItem.lower(value)
+}
+
+
+/**
  * The result of `ingest`.
  */
 public struct IngestResult {
@@ -4006,6 +5229,416 @@ public func FfiConverterTypeItemSummary_lift(_ buf: RustBuffer) throws -> ItemSu
 #endif
 public func FfiConverterTypeItemSummary_lower(_ value: ItemSummary) -> RustBuffer {
     return FfiConverterTypeItemSummary.lower(value)
+}
+
+
+/**
+ * What the shell knows about the network of one network card.
+ */
+public struct NetworkObservation {
+    /**
+     * The card's system name, such as `en0`.
+     */
+    public var interface: String
+    /**
+     * The Wi-Fi network name (SSID) as bytes; `nil` on wired networks or when unknown.
+     */
+    public var ssid: Data?
+    /**
+     * The default gateway's hardware address (6 bytes) on this card; `nil` when unknown.
+     */
+    public var gatewayMac: Data?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The card's system name, such as `en0`.
+         */interface: String, 
+        /**
+         * The Wi-Fi network name (SSID) as bytes; `nil` on wired networks or when unknown.
+         */ssid: Data?, 
+        /**
+         * The default gateway's hardware address (6 bytes) on this card; `nil` when unknown.
+         */gatewayMac: Data?) {
+        self.interface = interface
+        self.ssid = ssid
+        self.gatewayMac = gatewayMac
+    }
+}
+
+#if compiler(>=6)
+extension NetworkObservation: Sendable {}
+#endif
+
+
+extension NetworkObservation: Equatable, Hashable {
+    public static func ==(lhs: NetworkObservation, rhs: NetworkObservation) -> Bool {
+        if lhs.interface != rhs.interface {
+            return false
+        }
+        if lhs.ssid != rhs.ssid {
+            return false
+        }
+        if lhs.gatewayMac != rhs.gatewayMac {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(interface)
+        hasher.combine(ssid)
+        hasher.combine(gatewayMac)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNetworkObservation: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NetworkObservation {
+        return
+            try NetworkObservation(
+                interface: FfiConverterString.read(from: &buf), 
+                ssid: FfiConverterOptionData.read(from: &buf), 
+                gatewayMac: FfiConverterOptionData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NetworkObservation, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.interface, into: &buf)
+        FfiConverterOptionData.write(value.ssid, into: &buf)
+        FfiConverterOptionData.write(value.gatewayMac, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNetworkObservation_lift(_ buf: RustBuffer) throws -> NetworkObservation {
+    return try FfiConverterTypeNetworkObservation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNetworkObservation_lower(_ value: NetworkObservation) -> RustBuffer {
+    return FfiConverterTypeNetworkObservation.lower(value)
+}
+
+
+/**
+ * One network card's network, for the sync settings.
+ */
+public struct NetworkStatus {
+    /**
+     * The card's system name, as the shell reported it.
+     */
+    public var interface: String
+    /**
+     * The network name, as the shell reported it.
+     */
+    public var ssid: Data?
+    /**
+     * The network can be approved (it has a name or a gateway).
+     */
+    public var canApprove: Bool
+    /**
+     * Sync may listen and announce on this network.
+     */
+    public var approved: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The card's system name, as the shell reported it.
+         */interface: String, 
+        /**
+         * The network name, as the shell reported it.
+         */ssid: Data?, 
+        /**
+         * The network can be approved (it has a name or a gateway).
+         */canApprove: Bool, 
+        /**
+         * Sync may listen and announce on this network.
+         */approved: Bool) {
+        self.interface = interface
+        self.ssid = ssid
+        self.canApprove = canApprove
+        self.approved = approved
+    }
+}
+
+#if compiler(>=6)
+extension NetworkStatus: Sendable {}
+#endif
+
+
+extension NetworkStatus: Equatable, Hashable {
+    public static func ==(lhs: NetworkStatus, rhs: NetworkStatus) -> Bool {
+        if lhs.interface != rhs.interface {
+            return false
+        }
+        if lhs.ssid != rhs.ssid {
+            return false
+        }
+        if lhs.canApprove != rhs.canApprove {
+            return false
+        }
+        if lhs.approved != rhs.approved {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(interface)
+        hasher.combine(ssid)
+        hasher.combine(canApprove)
+        hasher.combine(approved)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNetworkStatus: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NetworkStatus {
+        return
+            try NetworkStatus(
+                interface: FfiConverterString.read(from: &buf), 
+                ssid: FfiConverterOptionData.read(from: &buf), 
+                canApprove: FfiConverterBool.read(from: &buf), 
+                approved: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NetworkStatus, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.interface, into: &buf)
+        FfiConverterOptionData.write(value.ssid, into: &buf)
+        FfiConverterBool.write(value.canApprove, into: &buf)
+        FfiConverterBool.write(value.approved, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNetworkStatus_lift(_ buf: RustBuffer) throws -> NetworkStatus {
+    return try FfiConverterTypeNetworkStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNetworkStatus_lower(_ value: NetworkStatus) -> RustBuffer {
+    return FfiConverterTypeNetworkStatus.lower(value)
+}
+
+
+/**
+ * An open pairing window, to show on the screen.
+ */
+public struct PairingInvite {
+    /**
+     * The text of the QR code (holds the pairing secret: show it only in the pairing window).
+     */
+    public var qrText: String
+    /**
+     * The 8-digit code for devices that cannot scan.
+     */
+    public var code: String
+    /**
+     * This device's short fingerprint, shown next to the code.
+     */
+    public var shortFingerprint: String
+    /**
+     * When the window closes (milliseconds since the Unix epoch).
+     */
+    public var expiresAtMs: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The text of the QR code (holds the pairing secret: show it only in the pairing window).
+         */qrText: String, 
+        /**
+         * The 8-digit code for devices that cannot scan.
+         */code: String, 
+        /**
+         * This device's short fingerprint, shown next to the code.
+         */shortFingerprint: String, 
+        /**
+         * When the window closes (milliseconds since the Unix epoch).
+         */expiresAtMs: UInt64) {
+        self.qrText = qrText
+        self.code = code
+        self.shortFingerprint = shortFingerprint
+        self.expiresAtMs = expiresAtMs
+    }
+}
+
+#if compiler(>=6)
+extension PairingInvite: Sendable {}
+#endif
+
+
+extension PairingInvite: Equatable, Hashable {
+    public static func ==(lhs: PairingInvite, rhs: PairingInvite) -> Bool {
+        if lhs.qrText != rhs.qrText {
+            return false
+        }
+        if lhs.code != rhs.code {
+            return false
+        }
+        if lhs.shortFingerprint != rhs.shortFingerprint {
+            return false
+        }
+        if lhs.expiresAtMs != rhs.expiresAtMs {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(qrText)
+        hasher.combine(code)
+        hasher.combine(shortFingerprint)
+        hasher.combine(expiresAtMs)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairingInvite: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairingInvite {
+        return
+            try PairingInvite(
+                qrText: FfiConverterString.read(from: &buf), 
+                code: FfiConverterString.read(from: &buf), 
+                shortFingerprint: FfiConverterString.read(from: &buf), 
+                expiresAtMs: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PairingInvite, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.qrText, into: &buf)
+        FfiConverterString.write(value.code, into: &buf)
+        FfiConverterString.write(value.shortFingerprint, into: &buf)
+        FfiConverterUInt64.write(value.expiresAtMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingInvite_lift(_ buf: RustBuffer) throws -> PairingInvite {
+    return try FfiConverterTypePairingInvite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingInvite_lower(_ value: PairingInvite) -> RustBuffer {
+    return FfiConverterTypePairingInvite.lower(value)
+}
+
+
+/**
+ * A pairing window found on the network.
+ */
+public struct PairingWindowInfo {
+    /**
+     * The opening device's short fingerprint.
+     */
+    public var shortFingerprint: String
+    /**
+     * Seconds it said were left when it was announced.
+     */
+    public var remainingSeconds: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The opening device's short fingerprint.
+         */shortFingerprint: String, 
+        /**
+         * Seconds it said were left when it was announced.
+         */remainingSeconds: UInt32) {
+        self.shortFingerprint = shortFingerprint
+        self.remainingSeconds = remainingSeconds
+    }
+}
+
+#if compiler(>=6)
+extension PairingWindowInfo: Sendable {}
+#endif
+
+
+extension PairingWindowInfo: Equatable, Hashable {
+    public static func ==(lhs: PairingWindowInfo, rhs: PairingWindowInfo) -> Bool {
+        if lhs.shortFingerprint != rhs.shortFingerprint {
+            return false
+        }
+        if lhs.remainingSeconds != rhs.remainingSeconds {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(shortFingerprint)
+        hasher.combine(remainingSeconds)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairingWindowInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairingWindowInfo {
+        return
+            try PairingWindowInfo(
+                shortFingerprint: FfiConverterString.read(from: &buf), 
+                remainingSeconds: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PairingWindowInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.shortFingerprint, into: &buf)
+        FfiConverterUInt32.write(value.remainingSeconds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingWindowInfo_lift(_ buf: RustBuffer) throws -> PairingWindowInfo {
+    return try FfiConverterTypePairingWindowInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingWindowInfo_lower(_ value: PairingWindowInfo) -> RustBuffer {
+    return FfiConverterTypePairingWindowInfo.lower(value)
 }
 
 
@@ -5363,6 +6996,330 @@ public func FfiConverterTypeSourceApp_lower(_ value: SourceApp) -> RustBuffer {
 
 
 /**
+ * A device of the sync group, for the devices page.
+ */
+public struct SyncDevice {
+    /**
+     * Its id, 64 hexadecimal digits.
+     */
+    public var deviceId: String
+    /**
+     * Its name; `nil` when it has not named itself.
+     */
+    public var name: String?
+    /**
+     * Four hexadecimal digits that tell same-named devices apart (T9).
+     */
+    public var shortFingerprint: String
+    /**
+     * The full fingerprint people compare.
+     */
+    public var fingerprint: String
+    /**
+     * Its platform.
+     */
+    public var platform: DevicePlatform
+    /**
+     * This is the device the app runs on.
+     */
+    public var isThisDevice: Bool
+    /**
+     * The id of the device that added it (itself for the device that founded the group).
+     */
+    public var addedById: String
+    /**
+     * The name of the device that added it, when known.
+     */
+    public var addedByName: String?
+    /**
+     * When it joined (milliseconds since the Unix epoch, as the adding device stamped it).
+     */
+    public var joinedAtMs: UInt64
+    /**
+     * When this device last heard from it while sync ran; `nil` when not since the app started.
+     */
+    public var lastSeenMs: UInt64?
+    /**
+     * It has a session with this device now.
+     */
+    public var online: Bool
+    /**
+     * It was added by a device that was removed later and waits for a member to confirm it.
+     */
+    public var quarantined: Bool
+    /**
+     * This device paused sync with it, and why.
+     */
+    public var paused: PeerPauseReason?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its id, 64 hexadecimal digits.
+         */deviceId: String, 
+        /**
+         * Its name; `nil` when it has not named itself.
+         */name: String?, 
+        /**
+         * Four hexadecimal digits that tell same-named devices apart (T9).
+         */shortFingerprint: String, 
+        /**
+         * The full fingerprint people compare.
+         */fingerprint: String, 
+        /**
+         * Its platform.
+         */platform: DevicePlatform, 
+        /**
+         * This is the device the app runs on.
+         */isThisDevice: Bool, 
+        /**
+         * The id of the device that added it (itself for the device that founded the group).
+         */addedById: String, 
+        /**
+         * The name of the device that added it, when known.
+         */addedByName: String?, 
+        /**
+         * When it joined (milliseconds since the Unix epoch, as the adding device stamped it).
+         */joinedAtMs: UInt64, 
+        /**
+         * When this device last heard from it while sync ran; `nil` when not since the app started.
+         */lastSeenMs: UInt64?, 
+        /**
+         * It has a session with this device now.
+         */online: Bool, 
+        /**
+         * It was added by a device that was removed later and waits for a member to confirm it.
+         */quarantined: Bool, 
+        /**
+         * This device paused sync with it, and why.
+         */paused: PeerPauseReason?) {
+        self.deviceId = deviceId
+        self.name = name
+        self.shortFingerprint = shortFingerprint
+        self.fingerprint = fingerprint
+        self.platform = platform
+        self.isThisDevice = isThisDevice
+        self.addedById = addedById
+        self.addedByName = addedByName
+        self.joinedAtMs = joinedAtMs
+        self.lastSeenMs = lastSeenMs
+        self.online = online
+        self.quarantined = quarantined
+        self.paused = paused
+    }
+}
+
+#if compiler(>=6)
+extension SyncDevice: Sendable {}
+#endif
+
+
+extension SyncDevice: Equatable, Hashable {
+    public static func ==(lhs: SyncDevice, rhs: SyncDevice) -> Bool {
+        if lhs.deviceId != rhs.deviceId {
+            return false
+        }
+        if lhs.name != rhs.name {
+            return false
+        }
+        if lhs.shortFingerprint != rhs.shortFingerprint {
+            return false
+        }
+        if lhs.fingerprint != rhs.fingerprint {
+            return false
+        }
+        if lhs.platform != rhs.platform {
+            return false
+        }
+        if lhs.isThisDevice != rhs.isThisDevice {
+            return false
+        }
+        if lhs.addedById != rhs.addedById {
+            return false
+        }
+        if lhs.addedByName != rhs.addedByName {
+            return false
+        }
+        if lhs.joinedAtMs != rhs.joinedAtMs {
+            return false
+        }
+        if lhs.lastSeenMs != rhs.lastSeenMs {
+            return false
+        }
+        if lhs.online != rhs.online {
+            return false
+        }
+        if lhs.quarantined != rhs.quarantined {
+            return false
+        }
+        if lhs.paused != rhs.paused {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(deviceId)
+        hasher.combine(name)
+        hasher.combine(shortFingerprint)
+        hasher.combine(fingerprint)
+        hasher.combine(platform)
+        hasher.combine(isThisDevice)
+        hasher.combine(addedById)
+        hasher.combine(addedByName)
+        hasher.combine(joinedAtMs)
+        hasher.combine(lastSeenMs)
+        hasher.combine(online)
+        hasher.combine(quarantined)
+        hasher.combine(paused)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncDevice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncDevice {
+        return
+            try SyncDevice(
+                deviceId: FfiConverterString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
+                shortFingerprint: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterString.read(from: &buf), 
+                platform: FfiConverterTypeDevicePlatform.read(from: &buf), 
+                isThisDevice: FfiConverterBool.read(from: &buf), 
+                addedById: FfiConverterString.read(from: &buf), 
+                addedByName: FfiConverterOptionString.read(from: &buf), 
+                joinedAtMs: FfiConverterUInt64.read(from: &buf), 
+                lastSeenMs: FfiConverterOptionUInt64.read(from: &buf), 
+                online: FfiConverterBool.read(from: &buf), 
+                quarantined: FfiConverterBool.read(from: &buf), 
+                paused: FfiConverterOptionTypePeerPauseReason.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SyncDevice, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.deviceId, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterString.write(value.shortFingerprint, into: &buf)
+        FfiConverterString.write(value.fingerprint, into: &buf)
+        FfiConverterTypeDevicePlatform.write(value.platform, into: &buf)
+        FfiConverterBool.write(value.isThisDevice, into: &buf)
+        FfiConverterString.write(value.addedById, into: &buf)
+        FfiConverterOptionString.write(value.addedByName, into: &buf)
+        FfiConverterUInt64.write(value.joinedAtMs, into: &buf)
+        FfiConverterOptionUInt64.write(value.lastSeenMs, into: &buf)
+        FfiConverterBool.write(value.online, into: &buf)
+        FfiConverterBool.write(value.quarantined, into: &buf)
+        FfiConverterOptionTypePeerPauseReason.write(value.paused, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncDevice_lift(_ buf: RustBuffer) throws -> SyncDevice {
+    return try FfiConverterTypeSyncDevice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncDevice_lower(_ value: SyncDevice) -> RustBuffer {
+    return FfiConverterTypeSyncDevice.lower(value)
+}
+
+
+/**
+ * Sync's state and how many devices are connected now.
+ */
+public struct SyncStatus {
+    /**
+     * The state.
+     */
+    public var state: SyncState
+    /**
+     * Devices with a session now.
+     */
+    public var connected: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The state.
+         */state: SyncState, 
+        /**
+         * Devices with a session now.
+         */connected: UInt32) {
+        self.state = state
+        self.connected = connected
+    }
+}
+
+#if compiler(>=6)
+extension SyncStatus: Sendable {}
+#endif
+
+
+extension SyncStatus: Equatable, Hashable {
+    public static func ==(lhs: SyncStatus, rhs: SyncStatus) -> Bool {
+        if lhs.state != rhs.state {
+            return false
+        }
+        if lhs.connected != rhs.connected {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(state)
+        hasher.combine(connected)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncStatus: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncStatus {
+        return
+            try SyncStatus(
+                state: FfiConverterTypeSyncState.read(from: &buf), 
+                connected: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SyncStatus, into buf: inout [UInt8]) {
+        FfiConverterTypeSyncState.write(value.state, into: &buf)
+        FfiConverterUInt32.write(value.connected, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncStatus_lift(_ buf: RustBuffer) throws -> SyncStatus {
+    return try FfiConverterTypeSyncStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncStatus_lower(_ value: SyncStatus) -> RustBuffer {
+    return FfiConverterTypeSyncStatus.lower(value)
+}
+
+
+/**
  * A range of text in UTF-16 code units, as `NSRange` counts them.
  */
 public struct TextRange {
@@ -6221,6 +8178,125 @@ public func FfiConverterTypeCaptureDefault_lower(_ value: CaptureDefault) -> Rus
 
 
 extension CaptureDefault: Equatable, Hashable {}
+
+
+
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * The platform a device runs on.
+ */
+
+public enum DevicePlatform {
+    
+    /**
+     * macOS.
+     */
+    case macOs
+    /**
+     * Windows.
+     */
+    case windows
+    /**
+     * Linux.
+     */
+    case linux
+    /**
+     * iOS or iPadOS.
+     */
+    case ios
+    /**
+     * Android.
+     */
+    case android
+    /**
+     * A platform a newer version knows.
+     */
+    case other
+}
+
+
+#if compiler(>=6)
+extension DevicePlatform: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDevicePlatform: FfiConverterRustBuffer {
+    typealias SwiftType = DevicePlatform
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DevicePlatform {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .macOs
+        
+        case 2: return .windows
+        
+        case 3: return .linux
+        
+        case 4: return .ios
+        
+        case 5: return .android
+        
+        case 6: return .other
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DevicePlatform, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .macOs:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .windows:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .linux:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .ios:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .android:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .other:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDevicePlatform_lift(_ buf: RustBuffer) throws -> DevicePlatform {
+    return try FfiConverterTypeDevicePlatform.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDevicePlatform_lower(_ value: DevicePlatform) -> RustBuffer {
+    return FfiConverterTypeDevicePlatform.lower(value)
+}
+
+
+extension DevicePlatform: Equatable, Hashable {}
 
 
 
@@ -7174,6 +9250,381 @@ extension MenuIcon: Equatable, Hashable {}
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * Why a pairing ended without a new device.
+ */
+
+public enum PairingCloseReason {
+    
+    /**
+     * Nobody completed a code in time.
+     */
+    case expired
+    /**
+     * Three wrong codes: the window closed.
+     */
+    case tooManyWrongCodes
+    /**
+     * The code was wrong (the joining side).
+     */
+    case wrongCode
+    /**
+     * The check codes were reported different on one of the screens.
+     */
+    case fingerprintMismatch
+    /**
+     * Nobody confirmed the check code in time.
+     */
+    case confirmTimeout
+    /**
+     * The session went silent or ran too long.
+     */
+    case timeout
+    /**
+     * The window is busy with another device.
+     */
+    case busy
+    /**
+     * No pairing window was found, or it could not be reached.
+     */
+    case unreachable
+    /**
+     * Several windows were found; choose one (see `ChooseWindow`) and join again.
+     */
+    case severalWindows
+    /**
+     * The joining device was removed from this group before; it cannot join again.
+     */
+    case deviceRemoved
+    /**
+     * The joining device is already in the group.
+     */
+    case alreadyMember
+    /**
+     * The group has the most devices allowed (16).
+     */
+    case groupFull
+    /**
+     * The other device runs a version that cannot pair with this one.
+     */
+    case versionMismatch
+    /**
+     * The opening device is not the one the code named, or not in the group it sent.
+     */
+    case wrongDevice
+    /**
+     * Someone cancelled, or the connection broke.
+     */
+    case cancelled
+    /**
+     * The pairing finished, but storing it failed.
+     */
+    case failed
+}
+
+
+#if compiler(>=6)
+extension PairingCloseReason: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairingCloseReason: FfiConverterRustBuffer {
+    typealias SwiftType = PairingCloseReason
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairingCloseReason {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .expired
+        
+        case 2: return .tooManyWrongCodes
+        
+        case 3: return .wrongCode
+        
+        case 4: return .fingerprintMismatch
+        
+        case 5: return .confirmTimeout
+        
+        case 6: return .timeout
+        
+        case 7: return .busy
+        
+        case 8: return .unreachable
+        
+        case 9: return .severalWindows
+        
+        case 10: return .deviceRemoved
+        
+        case 11: return .alreadyMember
+        
+        case 12: return .groupFull
+        
+        case 13: return .versionMismatch
+        
+        case 14: return .wrongDevice
+        
+        case 15: return .cancelled
+        
+        case 16: return .failed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PairingCloseReason, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .expired:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .tooManyWrongCodes:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .wrongCode:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .fingerprintMismatch:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .confirmTimeout:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .timeout:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .busy:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .unreachable:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .severalWindows:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .deviceRemoved:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .alreadyMember:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .groupFull:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .versionMismatch:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .wrongDevice:
+            writeInt(&buf, Int32(14))
+        
+        
+        case .cancelled:
+            writeInt(&buf, Int32(15))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(16))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingCloseReason_lift(_ buf: RustBuffer) throws -> PairingCloseReason {
+    return try FfiConverterTypePairingCloseReason.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingCloseReason_lower(_ value: PairingCloseReason) -> RustBuffer {
+    return FfiConverterTypePairingCloseReason.lower(value)
+}
+
+
+extension PairingCloseReason: Equatable, Hashable {}
+
+
+
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What happens during a pairing, in order.
+ */
+
+public enum PairingEvent {
+    
+    /**
+     * A device connected to the window (the opening side).
+     */
+    case peerConnected
+    /**
+     * A device tried a wrong code (the opening side; three close the window).
+     */
+    case wrongCode
+    /**
+     * The code was right: show the other device and the check code, and ask the person whether
+     * the check code matches the other screen; answer with `confirm_pairing`.
+     */
+    case confirmFingerprint(
+        /**
+         * The other device's name.
+         */peerName: String, 
+        /**
+         * Its platform.
+         */peerPlatform: DevicePlatform, 
+        /**
+         * Its full fingerprint.
+         */fingerprint: String, 
+        /**
+         * The six-digit check code both screens show.
+         */checkCode: String
+    )
+    /**
+     * Several pairing windows were found for a typed code; join again with one of them.
+     */
+    case chooseWindow(
+        /**
+         * The windows found.
+         */windows: [PairingWindowInfo]
+    )
+    /**
+     * Paired: the device is in the group (on the joining side, the device that added this one).
+     */
+    case paired(
+        /**
+         * The other device.
+         */device: SyncDevice
+    )
+    /**
+     * The pairing ended without a new device.
+     */
+    case closed(
+        /**
+         * Why.
+         */reason: PairingCloseReason
+    )
+}
+
+
+#if compiler(>=6)
+extension PairingEvent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairingEvent: FfiConverterRustBuffer {
+    typealias SwiftType = PairingEvent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairingEvent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .peerConnected
+        
+        case 2: return .wrongCode
+        
+        case 3: return .confirmFingerprint(peerName: try FfiConverterString.read(from: &buf), peerPlatform: try FfiConverterTypeDevicePlatform.read(from: &buf), fingerprint: try FfiConverterString.read(from: &buf), checkCode: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .chooseWindow(windows: try FfiConverterSequenceTypePairingWindowInfo.read(from: &buf)
+        )
+        
+        case 5: return .paired(device: try FfiConverterTypeSyncDevice.read(from: &buf)
+        )
+        
+        case 6: return .closed(reason: try FfiConverterTypePairingCloseReason.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PairingEvent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .peerConnected:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .wrongCode:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .confirmFingerprint(peerName,peerPlatform,fingerprint,checkCode):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(peerName, into: &buf)
+            FfiConverterTypeDevicePlatform.write(peerPlatform, into: &buf)
+            FfiConverterString.write(fingerprint, into: &buf)
+            FfiConverterString.write(checkCode, into: &buf)
+            
+        
+        case let .chooseWindow(windows):
+            writeInt(&buf, Int32(4))
+            FfiConverterSequenceTypePairingWindowInfo.write(windows, into: &buf)
+            
+        
+        case let .paired(device):
+            writeInt(&buf, Int32(5))
+            FfiConverterTypeSyncDevice.write(device, into: &buf)
+            
+        
+        case let .closed(reason):
+            writeInt(&buf, Int32(6))
+            FfiConverterTypePairingCloseReason.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingEvent_lift(_ buf: RustBuffer) throws -> PairingEvent {
+    return try FfiConverterTypePairingEvent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingEvent_lower(_ value: PairingEvent) -> RustBuffer {
+    return FfiConverterTypePairingEvent.lower(value)
+}
+
+
+extension PairingEvent: Equatable, Hashable {}
+
+
+
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * One form of an item to put back on the clipboard, in paste-preference order.
  */
 
@@ -7328,6 +9779,85 @@ public func FfiConverterTypePasteRepresentation_lower(_ value: PasteRepresentati
 
 
 extension PasteRepresentation: Equatable, Hashable {}
+
+
+
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Why this device paused sync with another device (H4, H5).
+ */
+
+public enum PeerPauseReason {
+    
+    /**
+     * It deleted or unpinned many items at once.
+     */
+    case manyDeletes
+    /**
+     * Its items pushed this device's own items out of the history.
+     */
+    case evictsLocalHistory
+}
+
+
+#if compiler(>=6)
+extension PeerPauseReason: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerPauseReason: FfiConverterRustBuffer {
+    typealias SwiftType = PeerPauseReason
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerPauseReason {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .manyDeletes
+        
+        case 2: return .evictsLocalHistory
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PeerPauseReason, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .manyDeletes:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .evictsLocalHistory:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerPauseReason_lift(_ buf: RustBuffer) throws -> PeerPauseReason {
+    return try FfiConverterTypePeerPauseReason.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerPauseReason_lower(_ value: PeerPauseReason) -> RustBuffer {
+    return FfiConverterTypePeerPauseReason.lower(value)
+}
+
+
+extension PeerPauseReason: Equatable, Hashable {}
 
 
 
@@ -7948,6 +10478,79 @@ public enum SupercyError: Swift.Error {
          */message: String
     )
     /**
+     * Sync is not set up: pair this device with another one first.
+     */
+    case SyncNotSetUp(
+        /**
+         * What to do.
+         */message: String
+    )
+    /**
+     * A device id is malformed, the device is not (or no longer) in the group, or a device name
+     * is not valid.
+     */
+    case InvalidDevice(
+        /**
+         * What is wrong.
+         */message: String
+    )
+    /**
+     * The scanned or typed text is not a usable pairing code.
+     */
+    case InvalidInvite(
+        /**
+         * What is wrong.
+         */message: String
+    )
+    /**
+     * A network observation is not valid.
+     */
+    case InvalidNetwork(
+        /**
+         * What is wrong.
+         */message: String
+    )
+    /**
+     * Another pairing is in progress.
+     */
+    case PairingBusy(
+        /**
+         * What to do.
+         */message: String
+    )
+    /**
+     * No pairing is waiting for an answer.
+     */
+    case NoPairing(
+        /**
+         * What happened.
+         */message: String
+    )
+    /**
+     * This device is already paired; leave sync to join another group.
+     */
+    case AlreadyPaired(
+        /**
+         * What to do.
+         */message: String
+    )
+    /**
+     * There is no usable local network (VPN and cellular connections are not used).
+     */
+    case NoNetwork(
+        /**
+         * What happened.
+         */message: String
+    )
+    /**
+     * Sync could not start or stop, or was asked to from one of its own callbacks.
+     */
+    case Sync(
+        /**
+         * What happened.
+         */message: String
+    )
+    /**
      * Storage or another internal failure.
      */
     case Internal(
@@ -8001,7 +10604,34 @@ public struct FfiConverterTypeSupercyError: FfiConverterRustBuffer {
         case 10: return .InvalidSnippet(
             message: try FfiConverterString.read(from: &buf)
             )
-        case 11: return .Internal(
+        case 11: return .SyncNotSetUp(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 12: return .InvalidDevice(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 13: return .InvalidInvite(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 14: return .InvalidNetwork(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 15: return .PairingBusy(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 16: return .NoPairing(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 17: return .AlreadyPaired(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 18: return .NoNetwork(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 19: return .Sync(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 20: return .Internal(
             message: try FfiConverterString.read(from: &buf)
             )
 
@@ -8066,8 +10696,53 @@ public struct FfiConverterTypeSupercyError: FfiConverterRustBuffer {
             FfiConverterString.write(message, into: &buf)
             
         
-        case let .Internal(message):
+        case let .SyncNotSetUp(message):
             writeInt(&buf, Int32(11))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .InvalidDevice(message):
+            writeInt(&buf, Int32(12))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .InvalidInvite(message):
+            writeInt(&buf, Int32(13))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .InvalidNetwork(message):
+            writeInt(&buf, Int32(14))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .PairingBusy(message):
+            writeInt(&buf, Int32(15))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .NoPairing(message):
+            writeInt(&buf, Int32(16))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .AlreadyPaired(message):
+            writeInt(&buf, Int32(17))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .NoNetwork(message):
+            writeInt(&buf, Int32(18))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .Sync(message):
+            writeInt(&buf, Int32(19))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .Internal(message):
+            writeInt(&buf, Int32(20))
             FfiConverterString.write(message, into: &buf)
             
         }
@@ -8100,6 +10775,125 @@ extension SupercyError: Foundation.LocalizedError {
         String(reflecting: self)
     }
 }
+
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Where sync stands on this device.
+ */
+
+public enum SyncState {
+    
+    /**
+     * Not paired with any device yet.
+     */
+    case notSetUp
+    /**
+     * Paired, but sync is switched off.
+     */
+    case off
+    /**
+     * Sync is paused.
+     */
+    case paused
+    /**
+     * Another device removed this one from the group; leave sync to pair again.
+     */
+    case removed
+    /**
+     * Running, but no network card is on an approved network: nothing listens.
+     */
+    case noApprovedNetwork
+    /**
+     * Running: listening and announcing on the approved networks.
+     */
+    case running
+}
+
+
+#if compiler(>=6)
+extension SyncState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncState: FfiConverterRustBuffer {
+    typealias SwiftType = SyncState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .notSetUp
+        
+        case 2: return .off
+        
+        case 3: return .paused
+        
+        case 4: return .removed
+        
+        case 5: return .noApprovedNetwork
+        
+        case 6: return .running
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SyncState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .notSetUp:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .off:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .paused:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .removed:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .noApprovedNetwork:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .running:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncState_lift(_ buf: RustBuffer) throws -> SyncState {
+    return try FfiConverterTypeSyncState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncState_lower(_ value: SyncState) -> RustBuffer {
+    return FfiConverterTypeSyncState.lower(value)
+}
+
+
+extension SyncState: Equatable, Hashable {}
+
+
 
 
 
@@ -8323,6 +11117,30 @@ fileprivate struct FfiConverterOptionTypeItemKind: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePeerPauseReason: FfiConverterRustBuffer {
+    typealias SwiftType = PeerPauseReason?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePeerPauseReason.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePeerPauseReason.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceUInt64: FfiConverterRustBuffer {
     typealias SwiftType = [UInt64]
 
@@ -8448,6 +11266,31 @@ fileprivate struct FfiConverterSequenceTypeClipEntry: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeHiddenItem: FfiConverterRustBuffer {
+    typealias SwiftType = [HiddenItem]
+
+    public static func write(_ value: [HiddenItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHiddenItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HiddenItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HiddenItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHiddenItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeItemSummary: FfiConverterRustBuffer {
     typealias SwiftType = [ItemSummary]
 
@@ -8465,6 +11308,81 @@ fileprivate struct FfiConverterSequenceTypeItemSummary: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeItemSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeNetworkObservation: FfiConverterRustBuffer {
+    typealias SwiftType = [NetworkObservation]
+
+    public static func write(_ value: [NetworkObservation], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNetworkObservation.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NetworkObservation] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NetworkObservation]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNetworkObservation.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeNetworkStatus: FfiConverterRustBuffer {
+    typealias SwiftType = [NetworkStatus]
+
+    public static func write(_ value: [NetworkStatus], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNetworkStatus.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NetworkStatus] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NetworkStatus]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNetworkStatus.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePairingWindowInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [PairingWindowInfo]
+
+    public static func write(_ value: [PairingWindowInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePairingWindowInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PairingWindowInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PairingWindowInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePairingWindowInfo.read(from: &buf))
         }
         return seq
     }
@@ -8515,6 +11433,31 @@ fileprivate struct FfiConverterSequenceTypeSnippetGroup: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSnippetGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSyncDevice: FfiConverterRustBuffer {
+    typealias SwiftType = [SyncDevice]
+
+    public static func write(_ value: [SyncDevice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSyncDevice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SyncDevice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SyncDevice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSyncDevice.read(from: &buf))
         }
         return seq
     }
@@ -8800,13 +11743,31 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_keystore_delete() != 9087) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_pairingobserver_pairing_event() != 30584) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_add_snippet() != 42512) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_annotation() != 65358) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_approve_current_networks() != 43287) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_cancel_pairing() != 58045) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_clear() != 17840) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_clear_sync_observer() != 29397) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_confirm_device() != 50032) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_confirm_pairing() != 51333) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_create_snippet_group() != 65528) {
@@ -8824,6 +11785,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_export_pins() != 963) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_forget_all_networks() != 54850) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_forget_current_networks() != 5463) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_import_pins() != 60436) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8837,6 +11804,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_item_for_pin_key() != 9089) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_join_pairing() != 33507) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_leave_sync() != 22060) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_list() != 8969) {
@@ -8854,6 +11827,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_move_snippet_group() != 28496) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_networks() != 54599) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_open_pairing_window() != 39165) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_pause() != 42536) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8863,10 +11842,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_payload() != 11807) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_recently_hidden() != 28207) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_remove_device() != 17105) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_rename_snippet_group() != 28555) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_rename_this_device() != 44291) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_restore_hidden() != 44615) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_resume() != 32803) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_resume_device() != 42471) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_save_pins() != 48418) {
@@ -8881,10 +11875,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_search_snippets() != 31276) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_set_networks() != 23819) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_set_pin_key() != 55816) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_set_pinned() != 8333) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_set_sync_enabled() != 52674) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_set_sync_observer() != 10424) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_set_sync_paused() != 11585) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_settings() != 44265) {
@@ -8899,16 +11905,40 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_snippets() != 37019) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_sync_devices() != 54111) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_sync_status() != 63299) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_thumbnail() != 17959) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_tick() != 39053) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_update_settings() != 59074) {
+    if (uniffi_cy_ffi_checksum_method_supercyengine_update_settings() != 5970) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_update_snippet() != 65011) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_syncobserver_items_received() != 28295) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_syncobserver_member_joined() != 22946) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_syncobserver_this_device_removed() != 23281) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_syncobserver_peer_paused() != 30032) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_syncobserver_devices_changed() != 57076) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_syncobserver_sync_state_changed() != 14697) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_constructor_annotationdocument_from_png() != 33475) {
@@ -8922,6 +11952,8 @@ private let initializationResult: InitializationResult = {
     }
 
     uniffiCallbackInitKeystore()
+    uniffiCallbackInitPairingObserver()
+    uniffiCallbackInitSyncObserver()
     return InitializationResult.ok
 }()
 

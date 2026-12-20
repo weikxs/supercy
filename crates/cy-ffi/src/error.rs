@@ -67,6 +67,61 @@ pub enum SupercyError {
         /// What is wrong.
         message: String,
     },
+    /// Sync is not set up: pair this device with another one first.
+    #[error("{message}")]
+    SyncNotSetUp {
+        /// What to do.
+        message: String,
+    },
+    /// A device id is malformed, the device is not (or no longer) in the group, or a device name
+    /// is not valid.
+    #[error("{message}")]
+    InvalidDevice {
+        /// What is wrong.
+        message: String,
+    },
+    /// The scanned or typed text is not a usable pairing code.
+    #[error("{message}")]
+    InvalidInvite {
+        /// What is wrong.
+        message: String,
+    },
+    /// A network observation is not valid.
+    #[error("{message}")]
+    InvalidNetwork {
+        /// What is wrong.
+        message: String,
+    },
+    /// Another pairing is in progress.
+    #[error("{message}")]
+    PairingBusy {
+        /// What to do.
+        message: String,
+    },
+    /// No pairing is waiting for an answer.
+    #[error("{message}")]
+    NoPairing {
+        /// What happened.
+        message: String,
+    },
+    /// This device is already paired; leave sync to join another group.
+    #[error("{message}")]
+    AlreadyPaired {
+        /// What to do.
+        message: String,
+    },
+    /// There is no usable local network (VPN and cellular connections are not used).
+    #[error("{message}")]
+    NoNetwork {
+        /// What happened.
+        message: String,
+    },
+    /// Sync could not start or stop, or was asked to from one of its own callbacks.
+    #[error("{message}")]
+    Sync {
+        /// What happened.
+        message: String,
+    },
     /// Storage or another internal failure.
     #[error("{message}")]
     Internal {
@@ -94,6 +149,8 @@ impl From<EngineError> for SupercyError {
             EngineError::InvalidSnippet | EngineError::SnippetLimit => {
                 Self::InvalidSnippet { message }
             }
+            EngineError::SyncNotSetUp => Self::SyncNotSetUp { message },
+            EngineError::NotAGroupMember => Self::InvalidDevice { message },
             _ => Self::Internal { message },
         }
     }

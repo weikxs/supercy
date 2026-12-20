@@ -35,9 +35,13 @@ pub type CurrentGroup = Arc<dyn Fn() -> Group + Send + Sync>;
 /// The wall clock in Unix milliseconds.
 pub type WallClock = Arc<dyn Fn() -> u64 + Send + Sync>;
 
-/// What the opener's person is asked.
+/// What the opener's person is told and asked.
 #[derive(Debug)]
 pub enum OpenerEvent {
+    /// A device connected and finished the handshake; it is about to prove the code.
+    Connected,
+    /// A device proved a wrong code; the window counts it.
+    WrongCode,
     /// The code was right: the person compares the check code with the other screen and confirms (`true`) or
     /// reports a mismatch. No answer within the confirmation time cancels.
     CheckCode {
@@ -195,6 +199,11 @@ impl Connection {
         let _ = self.progress.send(progress).await;
     }
 
+    /// Tells the person; nobody listening is fine.
+    async fn tell(&self, event: OpenerEvent) {
+        let _ = self.events.send(event).await;
+    }
+
     async fn serve(self, link: BoxLink) {
         let opener = &self.opener;
         let accepted = accept_noise(
@@ -212,13 +221,17 @@ impl Connection {
             send_error(&mut channel, ErrorCode::VersionMismatch).await;
             return self.report(Progress::Dropped).await;
         }
+        self.tell(OpenerEvent::Connected).await;
         let check = CodeCheck::Opener {
             secret: &opener.secret,
             code: &opener.code,
         };
         let sas = match confirm_code(&mut channel, check).await {
             Ok(confirmed) => confirmed.sas,
-            Err(CodeError::Wrong) => return self.report(Progress::CodeFailed).await,
+            Err(CodeError::Wrong) => {
+                self.tell(OpenerEvent::WrongCode).await;
+                return self.report(Progress::CodeFailed).await;
+            }
             Err(_) => return self.report(Progress::Dropped).await,
         };
         self.report(Progress::CodePassed).await;

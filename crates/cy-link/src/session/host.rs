@@ -43,6 +43,8 @@ pub enum EndReason {
     VersionMismatch,
     /// The peer closed the session.
     ClosedByPeer,
+    /// The layer above refused the session (it paused sync with the peer, or the peer misbehaved).
+    Refused,
 }
 
 impl EndReason {
@@ -58,6 +60,7 @@ impl EndReason {
             Self::Protocol => 8,
             Self::VersionMismatch => 9,
             Self::ClosedByPeer => 10,
+            Self::Refused => 11,
         }
     }
 }
