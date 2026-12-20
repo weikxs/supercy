@@ -82,31 +82,44 @@ fn build(count: u64) -> SearchIndex {
     index
 }
 
-/// Slowest keystroke while typing each query one character at a time.
-fn slowest_keystroke(index: &SearchIndex) -> Duration {
-    ["huiyi", "hyjy", "supercy", "release notes", "zzzz"]
-        .iter()
-        .flat_map(|query| (1..=query.len()).map(move |end| &query[..end]))
-        .map(|typed| {
-            let start = Instant::now();
-            let hits = index.search(
-                &Query::parse(typed, MatchMode::Fuzzy),
-                None,
-                ListOrder::default(),
-                50,
-            );
-            std::hint::black_box(hits);
-            start.elapsed()
-        })
-        .max()
-        .unwrap_or_default()
+/// Every keystroke while typing each query one character at a time: what was typed and how long
+/// the search took, slowest first.
+fn keystrokes(index: &SearchIndex) -> Vec<(Duration, &'static str)> {
+    let mut times: Vec<(Duration, &'static str)> =
+        ["huiyi", "hyjy", "supercy", "release notes", "zzzz"]
+            .iter()
+            .flat_map(|query| (1..=query.len()).map(move |end| &query[..end]))
+            .map(|typed| {
+                let start = Instant::now();
+                let hits = index.search(
+                    &Query::parse(typed, MatchMode::Fuzzy),
+                    None,
+                    ListOrder::default(),
+                    50,
+                );
+                std::hint::black_box(hits);
+                (start.elapsed(), typed)
+            })
+            .collect();
+    times.sort_by_key(|t| std::cmp::Reverse(t.0));
+    times
 }
 
 fn measure(count: u64, budget: Duration, heap_budget: usize) {
     let start = Instant::now();
     let index = build(count);
     let built = start.elapsed();
-    let slowest = slowest_keystroke(&index);
+    let times = keystrokes(&index);
+    let slowest = times.first().map(|t| t.0).unwrap_or_default();
+    let worst: Vec<String> = times
+        .iter()
+        .take(5)
+        .map(|(time, typed)| format!("{typed:?} {time:?}"))
+        .collect();
+    eprintln!(
+        "perf: {count} items: slowest keystrokes {}",
+        worst.join(", ")
+    );
     let heap = index.heap_bytes();
 
     eprintln!(
