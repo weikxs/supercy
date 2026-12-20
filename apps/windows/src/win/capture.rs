@@ -118,13 +118,23 @@ fn bitmap_info(bounds: Area) -> BITMAPINFO {
     }
 }
 
+/// Where the selection stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    /// Still dragging or waiting for a drag.
+    Selecting,
+    /// This area was chosen.
+    Taken(Area),
+    /// Cancelled with Esc or a right click.
+    Cancelled,
+}
+
 /// The selection under way, reached by the window procedure.
 struct Selecting<'a> {
     frozen: &'a Frozen,
     start: Option<Point>,
     current: Point,
-    /// Set when done: the area, or `None` when cancelled.
-    result: Option<Option<Area>>,
+    outcome: Outcome,
 }
 
 /// Shows `frozen` full screen and lets the user drag out an area; `None` when cancelled.
@@ -134,7 +144,7 @@ pub fn select(frozen: &Frozen) -> Option<Area> {
         frozen,
         start: None,
         current: Point::default(),
-        result: None,
+        outcome: Outcome::Selecting,
     });
     let bounds = frozen.bounds;
     let title = wide("Supercy");
@@ -167,7 +177,7 @@ pub fn select(frozen: &Frozen) -> Option<Area> {
         SetFocus(window);
     }
     let mut msg = MSG::default();
-    while state.borrow().result.is_none() {
+    while state.borrow().outcome == Outcome::Selecting {
         // SAFETY: `msg` is a valid out pointer.
         let got = unsafe { GetMessageW(&raw mut msg, null_mut(), 0, 0) };
         if got <= 0 {
@@ -187,7 +197,10 @@ pub fn select(frozen: &Frozen) -> Option<Area> {
         SetWindowLongPtrW(window, GWLP_USERDATA, 0);
         DestroyWindow(window);
     }
-    state.into_inner().result.flatten()
+    match state.into_inner().outcome {
+        Outcome::Taken(area) => Some(area),
+        Outcome::Selecting | Outcome::Cancelled => None,
+    }
 }
 
 fn register() -> Vec<u16> {
@@ -264,15 +277,15 @@ fn handle(
             if let Some(start) = selecting.start.take() {
                 let area = Area::between(start, point_of(lparam, bounds), bounds);
                 if area.is_area() {
-                    selecting.result = Some(Some(area));
+                    selecting.outcome = Outcome::Taken(area);
                 }
             }
             // SAFETY: plain call on our window.
             unsafe { InvalidateRect(window, null(), 0) };
         }
-        WM_RBUTTONUP => selecting.result = Some(None),
-        WM_KEYDOWN if wparam as u32 == vk::ESCAPE => selecting.result = Some(None),
-        WM_KEYDOWN if wparam as u32 == vk::RETURN => selecting.result = Some(Some(bounds)),
+        WM_RBUTTONUP => selecting.outcome = Outcome::Cancelled,
+        WM_KEYDOWN if wparam as u32 == vk::ESCAPE => selecting.outcome = Outcome::Cancelled,
+        WM_KEYDOWN if wparam as u32 == vk::RETURN => selecting.outcome = Outcome::Taken(bounds),
         _ => return None,
     }
     Some(0)

@@ -166,13 +166,13 @@ mod tests {
                 x: -90,
                 y: 20,
                 width: 3,
-                height: 2,
+                height: 3,
             })
             .unwrap();
-        assert_eq!((image.width, image.height), (3, 2));
+        assert_eq!((image.width, image.height), (3, 3));
         // Screen x -90 is column 10; row 20.
         assert_eq!(&image.pixels[..4], &[7, 20, 10, 255]);
-        assert_eq!(&image.pixels[4 * 5..], &[7, 21, 12, 255]);
+        assert_eq!(&image.pixels[4 * 8..], &[7, 22, 12, 255]);
     }
 
     #[test]
