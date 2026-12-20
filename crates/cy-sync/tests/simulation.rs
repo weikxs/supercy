@@ -126,23 +126,22 @@ impl Sim {
         let content = text(&format!("demo-{}", self.rng.below(CONTENTS)));
         let view = &self.devices[d].view;
         let fingerprint = view.fingerprint(std::slice::from_ref(&content)).unwrap();
-        match view.find_by_fingerprint(&fingerprint) {
-            Some(entry) => self.local(d, |at| OpBody::Touch {
+        if let Some(entry) = view.find_by_fingerprint(&fingerprint) {
+            self.local(d, |at| OpBody::Touch {
                 id: entry.id,
                 last_used: at,
-            }),
-            None => {
-                let mut bytes = [0u8; 16];
-                bytes[..8].copy_from_slice(&self.rng.next_u64().to_be_bytes());
-                bytes[8..].copy_from_slice(&self.rng.next_u64().to_be_bytes());
-                let id = ItemId::from_bytes(bytes);
-                self.local(d, |at| OpBody::Push {
-                    id,
-                    last_used: at,
-                    reps: vec![content],
-                });
-            }
+            });
+            return;
         }
+        let mut bytes = [0u8; 16];
+        bytes[..8].copy_from_slice(&self.rng.next_u64().to_be_bytes());
+        bytes[8..].copy_from_slice(&self.rng.next_u64().to_be_bytes());
+        let id = ItemId::from_bytes(bytes);
+        self.local(d, |at| OpBody::Push {
+            id,
+            last_used: at,
+            reps: vec![content],
+        });
     }
 
     fn pick_visible(&mut self, d: usize) -> Option<(ItemId, bool)> {
