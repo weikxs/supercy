@@ -1672,6 +1672,15 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func forgetCurrentNetworks() throws  -> [NetworkStatus]
     
     /**
+     * How many items are soft-deleted in all, listed by [`Self::recently_hidden`] or not.
+     *
+     * # Errors
+     *
+     * `Internal` when the engine cannot be reached.
+     */
+    func hiddenCount() throws  -> UInt64
+    
+    /**
      * Pins the items of the pins file at `path`, after the pinned items already here.
      *
      * # Errors
@@ -1836,8 +1845,21 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func payload(id: String) throws  -> [PasteRepresentation]
     
     /**
-     * Items other devices deleted or cleared here, restorable for 7 days (H4), the soonest
-     * purged first.
+     * The start of an item's text for the preview pane: the text of its first plain-text,
+     * rich-text (plain form) or link form, images skipped, at most `max_chars` characters
+     * (Unicode scalar values, never cut inside one). `nil` when the first such form is a file
+     * list, or there is none. Only this text crosses the boundary, not the whole item.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+    func previewText(id: String, maxChars: UInt32) throws  -> String?
+    
+    /**
+     * Items deleted or cleared here or by other devices, restorable for 7 days (H4): the 100
+     * most recently hidden, the soonest purged first ([`Self::hidden_count`] says how many
+     * there are in all).
      *
      * # Errors
      *
@@ -2373,6 +2395,20 @@ open func forgetCurrentNetworks()throws  -> [NetworkStatus]  {
 }
     
     /**
+     * How many items are soft-deleted in all, listed by [`Self::recently_hidden`] or not.
+     *
+     * # Errors
+     *
+     * `Internal` when the engine cannot be reached.
+     */
+open func hiddenCount()throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_hidden_count(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
      * Pins the items of the pins file at `path`, after the pinned items already here.
      *
      * # Errors
@@ -2644,8 +2680,28 @@ open func payload(id: String)throws  -> [PasteRepresentation]  {
 }
     
     /**
-     * Items other devices deleted or cleared here, restorable for 7 days (H4), the soonest
-     * purged first.
+     * The start of an item's text for the preview pane: the text of its first plain-text,
+     * rich-text (plain form) or link form, images skipped, at most `max_chars` characters
+     * (Unicode scalar values, never cut inside one). `nil` when the first such form is a file
+     * list, or there is none. Only this text crosses the boundary, not the whole item.
+     *
+     * # Errors
+     *
+     * `InvalidId`, `NotFound` or `Internal`.
+     */
+open func previewText(id: String, maxChars: UInt32)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
+    uniffi_cy_ffi_fn_method_supercyengine_preview_text(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),
+        FfiConverterUInt32.lower(maxChars),$0
+    )
+})
+}
+    
+    /**
+     * Items deleted or cleared here or by other devices, restorable for 7 days (H4): the 100
+     * most recently hidden, the soonest purged first ([`Self::hidden_count`] says how many
+     * there are in all).
      *
      * # Errors
      *
@@ -11791,6 +11847,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_forget_current_networks() != 5463) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_hidden_count() != 7238) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_import_pins() != 60436) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11842,7 +11901,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_payload() != 11807) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_recently_hidden() != 28207) {
+    if (uniffi_cy_ffi_checksum_method_supercyengine_preview_text() != 50173) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_recently_hidden() != 14406) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_remove_device() != 17105) {
