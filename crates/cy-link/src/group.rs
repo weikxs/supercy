@@ -158,6 +158,17 @@ impl Group {
         &self.tag_key
     }
 
+    /// The group with `tag_key` as the key handed to devices that pair from now on. Sync rotates the tag key
+    /// ([`crate::session::TagKeyRing`]); the layer above puts the current one here before a pairing window
+    /// opens, so a new device starts in the current epoch.
+    #[must_use]
+    pub fn with_tag_key(&self, tag_key: &[u8; 32]) -> Self {
+        Self {
+            tag_key: Zeroizing::new(*tag_key),
+            ..self.clone()
+        }
+    }
+
     /// Every membership event known here.
     #[must_use]
     pub fn events(&self) -> &[MemberEvent] {
