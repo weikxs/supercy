@@ -15,6 +15,10 @@ pub struct Strings {
     pub copy: &'static str,
     /// A pin's menu: close it.
     pub close: &'static str,
+    /// A pin's menu: copy the text in the image.
+    pub copy_text: &'static str,
+    /// Text recognition found nothing.
+    pub no_text_found: &'static str,
     /// Tray menu: pause for 15 minutes.
     pub pause_15: &'static str,
     /// Tray menu: pause for an hour.
@@ -75,6 +79,8 @@ const ENGLISH: Strings = Strings {
     take_screenshot: "Take Screenshot",
     copy: "Copy",
     close: "Close",
+    copy_text: "Copy Text",
+    no_text_found: "No text was found in the image. Windows reads the languages installed under Settings → Time & language → Language.",
     pause_15: "Pause for 15 Minutes",
     pause_60: "Pause for 1 Hour",
     pause_open: "Pause Until Resumed",
@@ -109,6 +115,8 @@ const CHINESE: Strings = Strings {
     take_screenshot: "截图",
     copy: "复制",
     close: "关闭",
+    copy_text: "复制文字",
+    no_text_found: "图片中没有找到文字。Windows 只识别“设置 → 时间和语言 → 语言”里已安装的语言。",
     pause_15: "暂停 15 分钟",
     pause_60: "暂停 1 小时",
     pause_open: "暂停直到恢复",

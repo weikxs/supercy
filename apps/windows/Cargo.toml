@@ -33,6 +33,16 @@ windows-sys = { version = "0.61", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
+# Text recognition (Windows.Media.Ocr), a WinRT API that `windows-sys` does not cover.
+windows = { version = "0.61", features = [
+  "Foundation",
+  "Foundation_Collections",
+  "Graphics_Imaging",
+  "Media_Ocr",
+  "Security_Cryptography",
+  "Storage_Streams",
+] }
+
 [dev-dependencies]
 tempfile.workspace = true
 
