@@ -1,9 +1,8 @@
 //! What lists and search results show about an item, kept in memory without the full content.
 
-use cy_model::{Hlc, Item, ItemId, RepKind, Representation, Sensitivity, SourceApp};
-
-/// Characters of text kept for previews.
-pub const PREVIEW_CHARS: usize = 300;
+pub use cy_model::PREVIEW_CHARS;
+use cy_model::{Hlc, Item, ItemId, RepKind, Sensitivity, SourceApp, image_size, preview_text};
+use cy_store::ListEntry;
 
 /// An item as lists show it. Holds a short preview, never the full content.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,23 +44,10 @@ impl ItemSummary {
     /// The summary of `item`.
     #[must_use]
     pub fn of(item: &Item) -> Self {
-        let preview = match item.primary() {
-            Some(Representation::FileRef { names }) => names
-                .iter()
-                .map(|url| file_name(url))
-                .collect::<Vec<_>>()
-                .join("\n"),
-            Some(rep) => rep.search_text().chars().take(PREVIEW_CHARS).collect(),
-            None => String::new(),
-        };
-        let image_size = item.reps.iter().find_map(|rep| match rep {
-            Representation::Image { width, height, .. } => Some((*width, *height)),
-            _ => None,
-        });
         Self {
             id: item.id,
             kind: item.kind(),
-            preview,
+            preview: preview_text(&item.reps),
             pinned: item.pinned,
             pin_key: item.pin_key,
             pinned_at: item.pinned_at,
@@ -69,13 +55,35 @@ impl ItemSummary {
             first_copied_ms: item.first_copied_ms,
             copy_count: item.copy_count,
             source: item.source.clone(),
-            image_size,
+            image_size: image_size(&item.reps),
             size_bytes: item.size() as u64,
             sensitive_until_ms: match item.sensitivity {
                 Sensitivity::Sensitive { expires_at_ms, .. } => Some(expires_at_ms),
                 Sensitivity::Normal => None,
             },
             truncated: item.truncated,
+            matches: Vec::new(),
+        }
+    }
+
+    /// The summary of a stored list entry; equal to [`ItemSummary::of`] the stored item.
+    #[must_use]
+    pub(crate) fn of_entry(entry: ListEntry) -> Self {
+        Self {
+            id: entry.id,
+            kind: entry.kind,
+            preview: entry.preview,
+            pinned: entry.pinned,
+            pin_key: entry.pin_key,
+            pinned_at: entry.pinned_at,
+            last_used: entry.last_used,
+            first_copied_ms: entry.first_copied_ms,
+            copy_count: entry.copy_count,
+            source: entry.source,
+            image_size: entry.image_size,
+            size_bytes: entry.size_bytes,
+            sensitive_until_ms: entry.sensitive_until_ms,
+            truncated: entry.truncated,
             matches: Vec::new(),
         }
     }
@@ -88,54 +96,5 @@ impl ItemSummary {
                 .source
                 .as_ref()
                 .map_or(0, |s| s.bundle_id.capacity() + s.name.capacity())
-    }
-}
-
-/// The last path segment of a `file://` URL, percent-decoded.
-fn file_name(url: &str) -> String {
-    let path = url
-        .strip_prefix("file://")
-        .unwrap_or(url)
-        .trim_end_matches('/');
-    let last = path.rsplit('/').next().unwrap_or(path);
-    percent_decode(last)
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = bytes
-            .get(i + 1..i + 3)
-            .and_then(|h| std::str::from_utf8(h).ok())
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
-        match (bytes[i], hex) {
-            (b'%', Some(byte)) => {
-                out.push(byte);
-                i += 3;
-            }
-            (byte, _) => {
-                out.push(byte);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn file_names_are_decoded_from_urls() {
-        assert_eq!(
-            file_name("file:///tmp/supercy-test/Demo%20File.txt"),
-            "Demo File.txt"
-        );
-        assert_eq!(file_name("file:///tmp/supercy-test/folder/"), "folder");
-        assert_eq!(file_name("file:///tmp/%E7%A4%BA%E4%BE%8B.txt"), "示例.txt");
-        assert_eq!(percent_decode("100%"), "100%");
     }
 }

@@ -1,12 +1,12 @@
-//! Small image thumbnails, sealed in their own column so the history list can show them without
-//! decrypting (or holding) the full image.
+//! Small image thumbnails, sealed in a table of their own so the history list can show them
+//! without decrypting (or reading) the full image.
 
 use cy_model::{ItemId, SecretBytes};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 
 use crate::StoreError;
-use crate::crypto::{open, seal};
 use crate::keys::Keys;
+use crate::side::{self, Side};
 
 /// Largest thumbnail kept, in bytes.
 pub const MAX_THUMBNAIL_BYTES: usize = 256 * 1024;
@@ -26,14 +26,7 @@ pub(crate) fn write(
     if png.is_empty() || png.len() > MAX_THUMBNAIL_BYTES {
         return Err(StoreError::OutOfRange);
     }
-    let sealed = seal(&keys.content, &aad(id), png)?;
-    let changed = conn
-        .execute(
-            "UPDATE items SET thumb = ?1 WHERE id = ?2",
-            params![sealed, id.as_bytes().as_slice()],
-        )
-        .map_err(StoreError::from_sql)?;
-    Ok(changed > 0)
+    side::write(conn, keys, Side::Thumbs, id, &aad(id), png)
 }
 
 pub(crate) fn read(
@@ -41,18 +34,5 @@ pub(crate) fn read(
     keys: &Keys,
     id: ItemId,
 ) -> Result<Option<SecretBytes>, StoreError> {
-    let sealed: Option<Option<Vec<u8>>> = conn
-        .query_row(
-            "SELECT thumb FROM items WHERE id = ?1",
-            params![id.as_bytes().as_slice()],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(StoreError::from_sql)?;
-    sealed
-        .flatten()
-        .map(|sealed| {
-            open(&keys.content, &aad(id), &sealed).map(|plain| SecretBytes::new(plain.to_vec()))
-        })
-        .transpose()
+    side::read(conn, keys, Side::Thumbs, id, &aad(id))
 }

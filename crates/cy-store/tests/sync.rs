@@ -20,6 +20,8 @@ use cy_store::{
 };
 use tempfile::TempDir;
 
+mod common;
+
 const DEVICE: DeviceTag = DeviceTag([3; 8]);
 const PEER: [u8; 32] = [0x5a; 32];
 
@@ -453,17 +455,7 @@ fn a_version_5_history_gets_sync_columns_with_items_never_synced() {
     save(&mut store, &pinned);
     save(&mut store, &plain);
     drop(store);
-    let raw = rusqlite::Connection::open(fixture.dir.path().join(DATABASE_FILE)).unwrap();
-    raw.execute_batch(
-        "DROP INDEX items_kept; DROP INDEX items_kept_images;
-         DROP INDEX items_hidden; DROP TABLE sync_records;
-         ALTER TABLE items DROP COLUMN never_sync; ALTER TABLE items DROP COLUMN remote;
-         ALTER TABLE items DROP COLUMN author; ALTER TABLE items DROP COLUMN deleted_at;
-         ALTER TABLE items DROP COLUMN pin_at; ALTER TABLE items DROP COLUMN hidden_until;
-         ALTER TABLE items DROP COLUMN hidden_by; PRAGMA user_version = 5;",
-    )
-    .unwrap();
-    drop(raw);
+    common::undo_to(&fixture.dir.path().join(DATABASE_FILE), 5);
 
     let mut store = fixture.open();
 

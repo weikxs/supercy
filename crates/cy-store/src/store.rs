@@ -83,7 +83,13 @@ impl Store {
         let keys = load_or_create(keystore, path.exists())?;
         let mut conn = Connection::open(&path).map_err(StoreError::from_sql)?;
         configure(&conn)?;
-        schema::migrate(&mut conn)?;
+        if schema::migrate(&mut conn, &keys)? {
+            // The rebuild left the old table's pages free (zeroed, with `secure_delete`): give
+            // them back and empty the log.
+            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+                .map_err(StoreError::from_sql)?;
+            conn.execute_batch("VACUUM").map_err(StoreError::from_sql)?;
+        }
         restrict_files(&path)?;
         Ok(Self { conn, keys })
     }

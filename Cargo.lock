@@ -804,6 +804,7 @@ dependencies = [
  "ciborium",
  "cy-model",
  "cy-platform",
+ "cy-search",
  "getrandom 0.3.4",
  "proptest",
  "rusqlite",

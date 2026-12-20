@@ -9,10 +9,12 @@ mod codec;
 mod crypto;
 mod error;
 mod keys;
+mod listing;
 mod meta;
 mod records;
 mod rows;
 mod schema;
+mod side;
 mod store;
 mod sync;
 mod sync_rows;
@@ -32,6 +34,7 @@ pub mod fuzzing {
 }
 pub use annotation::MAX_ANNOTATION_BYTES;
 pub use keys::DATA_KEY_ACCOUNT;
+pub use listing::ListEntry;
 pub use records::{Record, Space};
 pub use schema::SCHEMA_VERSION;
 pub use store::{DATABASE_FILE, Limits, LoadReport, MAX_ITEMS, MIN_ITEMS, Store};

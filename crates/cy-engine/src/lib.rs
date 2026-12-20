@@ -9,6 +9,7 @@
 mod engine;
 mod error;
 mod ingest;
+mod loaded;
 mod pause;
 mod persist;
 mod pins;
