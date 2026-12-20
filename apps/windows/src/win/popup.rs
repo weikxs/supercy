@@ -37,7 +37,7 @@ const HEIGHT: i32 = 440;
 const MARGIN: i32 = 8;
 const SEARCH_HEIGHT: i32 = 26;
 const HINTS_HEIGHT: i32 = 20;
-const BASE_DPI: i32 = 96;
+pub(super) const BASE_DPI: i32 = 96;
 /// `SPI_GETNONCLIENTMETRICS`: the fonts Windows uses for messages.
 const SPI_GETNONCLIENTMETRICS: u32 = 0x0029;
 /// `MDT_EFFECTIVE_DPI`: the DPI the user's scaling setting gives the monitor.
@@ -279,7 +279,14 @@ impl Drop for Popup {
     }
 }
 
-fn create(ex_style: u32, class: &[u16], title: &str, style: u32, parent: HWND, id: usize) -> HWND {
+pub(super) fn create(
+    ex_style: u32,
+    class: &[u16],
+    title: &str,
+    style: u32,
+    parent: HWND,
+    id: usize,
+) -> HWND {
     let title = wide(title);
     // SAFETY: `class` and `title` are NUL-terminated; a child's menu argument is its id.
     unsafe {
@@ -301,7 +308,7 @@ fn create(ex_style: u32, class: &[u16], title: &str, style: u32, parent: HWND, i
 }
 
 /// The effective DPI of the monitor at `point`; 96 when Windows cannot tell.
-fn monitor_dpi(point: POINT) -> u32 {
+pub(super) fn monitor_dpi(point: POINT) -> u32 {
     let (mut x, mut y) = (0u32, 0u32);
     // SAFETY: the nearest monitor always exists; valid out pointers.
     let read = unsafe {
@@ -313,7 +320,7 @@ fn monitor_dpi(point: POINT) -> u32 {
 
 /// The font Windows uses in message boxes (Segoe UI at the user's size) at `dpi`, or the stock
 /// GUI font.
-fn message_font(dpi: u32) -> HFONT {
+pub(super) fn message_font(dpi: u32) -> HFONT {
     // SAFETY: the metrics struct is plain data, zero is a valid start, and its size is set.
     unsafe {
         let mut metrics: NONCLIENTMETRICSW = std::mem::zeroed();

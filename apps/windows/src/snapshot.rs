@@ -42,6 +42,8 @@ pub mod name {
     pub const EXCLUDE: &str = "ExcludeClipboardContentFromMonitorProcessing";
     /// A DWORD; 0 keeps the content out of clipboard history.
     pub const HISTORY: &str = "CanIncludeInClipboardHistory";
+    /// A DWORD; 0 keeps the content off the cloud clipboard (other PCs of the account).
+    pub const CLOUD: &str = "CanUploadToCloudClipboard";
 }
 
 /// The largest entry read, as on macOS; larger ones are passed by size only.

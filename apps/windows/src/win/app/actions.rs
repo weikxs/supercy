@@ -53,6 +53,9 @@ impl App {
         message: u32,
         wparam: WPARAM,
     ) -> Option<LRESULT> {
+        if self.on_sync_message(window, message, wparam).is_some() {
+            return Some(0);
+        }
         match message {
             WM_CLIPBOARDUPDATE => self.clipboard_changed(),
             WM_HOTKEY => self.toggle_history(),
@@ -295,7 +298,7 @@ impl App {
         self.popup.set_preview(&text);
     }
 
-    fn refill(&self) {
+    pub(super) fn refill(&self) {
         if let Some(history) = &self.history {
             fill_popup(&self.popup, history, self.strings);
         }

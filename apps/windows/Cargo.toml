@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 cy-ffi.workspace = true
 png.workspace = true
+qrcode.workspace = true
 zeroize.workspace = true
 
 # Only the Win32 calls of the shell, raw bindings without a runtime of their own.
@@ -22,6 +23,9 @@ windows-sys = { version = "0.61", features = [
   "Win32_Globalization",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_Networking_WinSock",
   "Win32_Security",
   "Win32_Security_Credentials",
   "Win32_Storage_Xps",
@@ -39,7 +43,8 @@ windows-sys = { version = "0.61", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
-# Text recognition (Windows.Media.Ocr), a WinRT API that `windows-sys` does not cover.
+# Text recognition (Windows.Media.Ocr), a WinRT API that `windows-sys` does not cover, and the
+# network categories (INetworkListManager, COM), so sync never listens on "Public" networks.
 windows = { version = "0.61", features = [
   "Foundation",
   "Foundation_Collections",
@@ -47,6 +52,8 @@ windows = { version = "0.61", features = [
   "Media_Ocr",
   "Security_Cryptography",
   "Storage_Streams",
+  "Win32_Networking_NetworkListManager",
+  "Win32_System_Com",
 ] }
 
 [dev-dependencies]

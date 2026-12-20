@@ -32,6 +32,8 @@ hmac = "0.12"
 mdns-sd = { version = "0.21", default-features = false, features = ["async"] }
 netdev = "0.46"
 png = "0.17"
+# Draws the pairing QR code in the Windows shell; no image backend.
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
 sha2 = "0.10"
 snow = "0.10"
 # 0.4.0 exactly: the pairing code check goes through our own interface, so an upgrade is a
