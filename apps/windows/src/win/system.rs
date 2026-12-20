@@ -50,6 +50,13 @@ pub fn message(title: &str, text: &str, icon: u32) {
     unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), icon) };
 }
 
+/// Asks a question in a message box owned by `owner` (null for none); returns the button chosen.
+pub fn ask(owner: HWND, title: &str, text: &str, style: u32) -> i32 {
+    let (title, text) = (wide(title), wide(text));
+    // SAFETY: both strings are NUL-terminated and live for the call; a stale owner only fails.
+    unsafe { MessageBoxW(owner, text.as_ptr(), title.as_ptr(), style) }
+}
+
 /// Whether the Windows display language is Chinese.
 pub fn system_is_chinese() -> bool {
     // SAFETY: no arguments; returns a language id.

@@ -10,15 +10,16 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::consts::{
-    ICON_VERSION, IDI_APPLICATION, MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, NIF_ICON,
-    NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, SM_CXSMICON, TPM_NONOTIFY, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, WM_APP,
+    ICON_VERSION, IDI_APPLICATION, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIIF_WARNING, NIM_ADD, NIM_DELETE,
+    NIM_MODIFY, SM_CXSMICON, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_APP,
 };
 use super::system::cursor;
 use cy_ffi::Settings;
 
 use crate::preferences::{ALL, Preference};
 use crate::strings::Strings;
+use crate::sync::menu::{SYNC_ITEMS, SyncItem, SyncMenuState, entries, label, status_line};
 use crate::text::wide;
 
 /// The message the tray icon sends to the app window.
@@ -59,6 +60,14 @@ const ITEMS: [MenuItem; 12] = [
     MenuItem::Quit,
 ];
 
+/// Copies `text` into a fixed field, cut to leave room for the NUL.
+fn copy_into(field: &mut [u16], text: &str) {
+    let room = field.len().saturating_sub(1);
+    for (slot, unit) in field.iter_mut().zip(text.encode_utf16().take(room)) {
+        *slot = unit;
+    }
+}
+
 fn notify_data(window: HWND, tip: &str, icon: HICON) -> NOTIFYICONDATAW {
     let mut data = NOTIFYICONDATAW {
         cbSize: size_of::<NOTIFYICONDATAW>() as u32,
@@ -69,10 +78,27 @@ fn notify_data(window: HWND, tip: &str, icon: HICON) -> NOTIFYICONDATAW {
         hIcon: icon,
         ..NOTIFYICONDATAW::default()
     };
-    for (slot, unit) in data.szTip.iter_mut().zip(tip.encode_utf16().take(127)) {
-        *slot = unit;
-    }
+    copy_into(&mut data.szTip, tip);
     data
+}
+
+/// Changes the tray icon's tooltip.
+pub fn set_tip(window: HWND, tip: &str) {
+    let mut data = notify_data(window, tip, null_mut());
+    data.uFlags = NIF_TIP;
+    // SAFETY: `data` is fully initialised with its size set.
+    unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const data) };
+}
+
+/// Shows a notice from the tray icon; clicking it sends `NIN_BALLOONUSERCLICK` to the window.
+pub fn notice(window: HWND, title: &str, text: &str, warning: bool) {
+    let mut data = notify_data(window, "", null_mut());
+    data.uFlags = NIF_INFO;
+    data.dwInfoFlags = if warning { NIIF_WARNING } else { NIIF_INFO };
+    copy_into(&mut data.szInfoTitle, title);
+    copy_into(&mut data.szInfo, text);
+    // SAFETY: `data` is fully initialised with its size set.
+    unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const data) };
 }
 
 /// Supercy's icon at the tray's size, or the system's application icon when it cannot be made.
@@ -125,6 +151,8 @@ pub struct MenuState {
     pub starts_with_windows: bool,
     /// The settings, for the Settings submenu (left out when they cannot be read).
     pub settings: Option<Settings>,
+    /// Sync, for the Sync submenu (left out when its state cannot be read).
+    pub sync: Option<SyncMenuState>,
 }
 
 /// What was chosen in the menu.
@@ -136,11 +164,15 @@ pub enum Chosen {
     Preference(Preference),
     /// The ignored app at this place in the list: record its copies again.
     RecordAgain(usize),
+    /// An entry of the Sync submenu.
+    Sync(SyncItem),
 }
 
 /// Ids of the Settings submenu's entries start here, after the main menu's.
 const PREFERENCE_BASE: usize = 100;
-/// Ids of the ignored apps start here, after the settings'.
+/// Ids of the Sync submenu's entries start here, after the settings'.
+const SYNC_BASE: usize = 200;
+/// Ids of the ignored apps start here, after the Sync submenu's.
 const IGNORED_BASE: usize = 1_000;
 
 /// Shows the menu at the pointer and returns what was chosen.
@@ -180,6 +212,7 @@ pub fn choose(window: HWND, strings: &Strings, state: &MenuState) -> Option<Chos
                 AppendMenuW(menu, MF_SEPARATOR, 0, null());
             }
             if item == MenuItem::Quit {
+                append_sync(menu, strings, state.sync.as_ref());
                 append_settings(menu, strings, state.settings.as_ref());
             }
             let text = wide(label(item));
@@ -211,6 +244,12 @@ pub fn choose(window: HWND, strings: &Strings, state: &MenuState) -> Option<Chos
     if let Some(index) = chosen.checked_sub(IGNORED_BASE) {
         return Some(Chosen::RecordAgain(index));
     }
+    if let Some(item) = chosen
+        .checked_sub(SYNC_BASE)
+        .and_then(|index| SYNC_ITEMS.get(index))
+    {
+        return Some(Chosen::Sync(*item));
+    }
     if let Some(index) = chosen.checked_sub(PREFERENCE_BASE) {
         return ALL.get(index).copied().map(Chosen::Preference);
     }
@@ -218,6 +257,41 @@ pub fn choose(window: HWND, strings: &Strings, state: &MenuState) -> Option<Chos
         .into_iter()
         .find(|item| *item as usize == chosen)
         .map(Chosen::Item)
+}
+
+/// Adds the Sync submenu to `menu`: sync's state, then what can be done now (the rest grey).
+fn append_sync(menu: HMENU, strings: &Strings, state: Option<&SyncMenuState>) {
+    let Some(state) = state else { return };
+    let sync = &strings.sync;
+    // SAFETY: the submenu is handed to `menu`, which destroys it; labels live for each call.
+    unsafe {
+        let submenu = CreatePopupMenu();
+        if submenu.is_null() {
+            return;
+        }
+        let status = wide(&status_line(state.status, sync));
+        AppendMenuW(submenu, MF_STRING | MF_GRAYED, 0, status.as_ptr());
+        for entry in entries(state) {
+            if entry.separated || entry.item == SYNC_ITEMS[0] {
+                AppendMenuW(submenu, MF_SEPARATOR, 0, null());
+            }
+            let text = wide(label(entry.item, sync));
+            let mut flags = MF_STRING;
+            if entry.checked {
+                flags |= MF_CHECKED;
+            }
+            if !entry.enabled {
+                flags |= MF_GRAYED;
+            }
+            let index = SYNC_ITEMS
+                .iter()
+                .position(|item| *item == entry.item)
+                .unwrap_or(0);
+            AppendMenuW(submenu, flags, SYNC_BASE + index, text.as_ptr());
+        }
+        let title = wide(sync.menu);
+        AppendMenuW(menu, MF_POPUP, submenu as usize, title.as_ptr());
+    }
 }
 
 /// Adds the Settings submenu to `menu`, with the current choices ticked.

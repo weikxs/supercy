@@ -23,6 +23,7 @@ mod ocr;
 mod pins;
 mod popup;
 mod startup;
+mod sync;
 mod system;
 mod tray;
 

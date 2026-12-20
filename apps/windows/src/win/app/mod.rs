@@ -9,6 +9,7 @@
 
 mod actions;
 mod screenshots;
+mod sync;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -30,17 +31,20 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use super::capture;
 use super::consts::{
-    COLOR_WINDOW, GWLP_USERDATA, IDC_ARROW, MB_ICONERROR, MB_ICONINFORMATION, PER_MONITOR_AWARE_V2,
-    WM_CONTEXTMENU, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_TIMER,
-    WS_EX_TOOLWINDOW, WS_POPUP,
+    COLOR_WINDOW, GWLP_USERDATA, IDC_ARROW, IDYES, MB_ICONERROR, MB_ICONINFORMATION,
+    MB_ICONWARNING, MB_YESNO, NIN_BALLOONUSERCLICK, PER_MONITOR_AWARE_V2, WM_CONTEXTMENU,
+    WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_TIMER, WS_EX_TOOLWINDOW,
+    WS_POPUP,
 };
 use super::dialogs::{local_time, open_path, save_path};
 use super::keystore::CredentialKeystore;
 use super::ocr::{self, WM_TEXT_FOUND};
 use super::popup::Popup;
 use super::startup;
+use super::sync::controls::dialog_key;
 use super::system::{
-    claim_single_instance, held_keys, instance, message, now_ms, system_is_chinese, wake_running,
+    ask, claim_single_instance, held_keys, instance, message, now_ms, system_is_chinese,
+    wake_running,
 };
 use super::tray::{self, Chosen, MenuItem, MenuState};
 use crate::demo;
@@ -94,6 +98,8 @@ struct App {
     taskbar_created: u32,
     ocr: ocr::Jobs,
     notices: Vec<Notice>,
+    /// Sync: its observers' notes, its windows and the network watch.
+    sync: sync::SyncUi,
 }
 
 /// Starts the tray app and runs until Quit.
@@ -154,6 +160,7 @@ pub fn run() -> ExitCode {
         taskbar_created: unsafe { RegisterWindowMessageW(taskbar.as_ptr()) },
         ocr: ocr::Jobs::default(),
         notices: Vec::new(),
+        sync: sync::SyncUi::new(window),
     });
     start(cell);
     let code = message_loop(cell);
@@ -224,12 +231,14 @@ fn start(cell: &RefCell<Option<App>>) {
         app.register_shortcut();
         app.register_capture_shortcut();
         app.tick();
+        app.start_sync();
     }
     show_notices(cell);
 }
 
 fn finish(cell: &RefCell<Option<App>>) {
-    if let Some(app) = cell.borrow_mut().take() {
+    if let Some(mut app) = cell.borrow_mut().take() {
+        app.stop_sync();
         // SAFETY: plain calls on our window; the history window goes with `app.popup`.
         unsafe {
             UnregisterHotKey(app.window, HOTKEY_ID);
@@ -255,6 +264,10 @@ fn message_loop(cell: &RefCell<Option<App>>) -> ExitCode {
             } else {
                 ExitCode::FAILURE
             };
+        }
+        // Tab, Enter and Esc in the sync windows (their commands are handled like any other).
+        if dialog_key(&msg) {
+            continue;
         }
         if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && window_key(cell, &msg) {
             show_notices(cell);
@@ -354,6 +367,10 @@ fn tray_event(cell: &RefCell<Option<App>>, event: u32) {
             app.tray_click();
             return;
         }
+        if event == NIN_BALLOONUSERCLICK {
+            app.notice_clicked();
+            return;
+        }
         if event != WM_RBUTTONUP && event != WM_CONTEXTMENU {
             return;
         }
@@ -361,10 +378,12 @@ fn tray_event(cell: &RefCell<Option<App>>, event: u32) {
             .engine
             .pause_status(now_ms())
             .is_ok_and(|status| status.paused);
+        let settings = app.engine.settings().ok();
         let state = MenuState {
             paused,
             starts_with_windows: startup::is_enabled(),
-            settings: app.engine.settings().ok(),
+            sync: app.sync_menu_state(settings.as_ref()),
+            settings,
         };
         (app.window, app.strings, state)
     };
@@ -393,6 +412,7 @@ fn tray_event(cell: &RefCell<Option<App>>, event: u32) {
             (Chosen::Item(item), _) => app.menu(item),
             (Chosen::Preference(preference), _) => app.prefer(preference),
             (Chosen::RecordAgain(index), _) => app.record_again(index),
+            (Chosen::Sync(item), _) => app.sync_menu(item),
         }
     }
 }
@@ -454,16 +474,20 @@ fn fill_popup(popup: &Popup, history: &History, strings: &Strings) {
     popup.set_preview(&history.preview(PREVIEW_CHARS, strings.image));
 }
 
-/// Shows the notices the app queued, while it is not borrowed.
+/// Shows the notices the app queued, then asks its questions, while it is not borrowed.
 fn show_notices(cell: &RefCell<Option<App>>) {
+    if let Some(title) = show_queued(cell) {
+        ask_questions(cell, title);
+    }
+}
+
+/// Shows the queued notices; returns the title for messages, `None` when the app is busy.
+fn show_queued(cell: &RefCell<Option<App>>) -> Option<&'static str> {
     let (notices, title) = {
         let Ok(mut guard) = cell.try_borrow_mut() else {
-            return;
+            return None;
         };
-        let Some(app) = guard.as_mut() else { return };
-        if app.notices.is_empty() {
-            return;
-        }
+        let app = guard.as_mut()?;
         (std::mem::take(&mut app.notices), app.strings.app_name)
     };
     for notice in notices {
@@ -473,6 +497,36 @@ fn show_notices(cell: &RefCell<Option<App>>) {
             MB_ICONINFORMATION
         };
         message(title, &notice.text, icon);
+    }
+    Some(title)
+}
+
+/// Asks the sync questions the app queued (removing a device, leaving sync, forgetting the
+/// networks) and does what was asked when the answer is yes.
+fn ask_questions(cell: &RefCell<Option<App>>, title: &str) {
+    loop {
+        let (question, text, owner) = {
+            let Ok(mut guard) = cell.try_borrow_mut() else {
+                return;
+            };
+            let Some(app) = guard.as_mut() else { return };
+            if app.sync.asks.is_empty() {
+                return;
+            }
+            let question = app.sync.asks.remove(0);
+            let text = app.ask_text(&question);
+            let owner = app.sync.devices_window().unwrap_or(null_mut());
+            (question, text, owner)
+        };
+        if ask(owner, title, &text, MB_YESNO | MB_ICONWARNING) != IDYES {
+            continue;
+        }
+        if let Ok(mut guard) = cell.try_borrow_mut()
+            && let Some(app) = guard.as_mut()
+        {
+            app.answer(question);
+        }
+        show_queued(cell);
     }
 }
 

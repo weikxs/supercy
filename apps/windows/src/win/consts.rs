@@ -98,3 +98,36 @@ pub const MF_POPUP: u32 = 0x10;
 pub const ES_MULTILINE: u32 = 0x0004;
 pub const ES_AUTOVSCROLL: u32 = 0x0040;
 pub const ES_READONLY: u32 = 0x0800;
+
+// Sync: the app's own messages, the devices and pairing windows, the tray notices.
+/// `WM_APP + 3`: sync or a pairing queued notes for the window thread.
+pub const WM_SYNC_NOTE: u32 = WM_APP + 3;
+/// `WM_APP + 4`: a network card or route changed.
+pub const WM_NETWORK_CHANGED: u32 = WM_APP + 4;
+pub const WS_CAPTION: u32 = 0x00C0_0000;
+pub const WS_SYSMENU: u32 = 0x0008_0000;
+pub const WS_MINIMIZEBOX: u32 = 0x0002_0000;
+pub const WS_EX_CONTROLPARENT: u32 = 0x0001_0000;
+pub const BS_AUTOCHECKBOX: u32 = 0x0003;
+pub const BN_CLICKED: u32 = 0;
+pub const BM_GETCHECK: u32 = 0x00F0;
+pub const BM_SETCHECK: u32 = 0x00F1;
+pub const BST_CHECKED: usize = 1;
+pub const SS_BITMAP: u32 = 0x000E;
+pub const STM_SETIMAGE: u32 = 0x0172;
+pub const IMAGE_BITMAP: usize = 0;
+/// `IDOK` and `IDCANCEL`: Enter and Esc in a window with dialog keys.
+pub const IDOK: usize = 1;
+pub const IDCANCEL: usize = 2;
+/// `GA_ROOT`: the top-level window of a control.
+pub const GA_ROOT: u32 = 2;
+pub const MF_GRAYED: u32 = 0x1;
+pub const MB_YESNO: u32 = 0x4;
+pub const MB_ICONWARNING: u32 = 0x30;
+pub const IDYES: i32 = 6;
+pub const NIM_MODIFY: u32 = 1;
+pub const NIF_INFO: u32 = 0x10;
+pub const NIIF_INFO: u32 = 0x1;
+pub const NIIF_WARNING: u32 = 0x2;
+/// `NIN_BALLOONUSERCLICK` (`WM_USER + 5`): the notice was clicked.
+pub const NIN_BALLOONUSERCLICK: u32 = 0x0405;

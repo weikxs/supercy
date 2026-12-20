@@ -125,6 +125,19 @@ pub fn plain_text_of(representations: &[PasteRepresentation]) -> Option<String> 
         })
 }
 
+/// The formats that mark what Supercy writes for sync as transient (M3, T13): clipboard monitors
+/// leave it alone, and Windows keeps it out of the clipboard history and off the cloud clipboard,
+/// so an item from another device goes no further than this PC's clipboard.
+#[must_use]
+pub fn transient_markers() -> Vec<Output> {
+    let zero = 0u32.to_le_bytes().to_vec();
+    vec![
+        registered(name::EXCLUDE, zero.clone()),
+        registered(name::HISTORY, zero.clone()),
+        registered(name::CLOUD, zero),
+    ]
+}
+
 fn unicode(text: &str) -> Output {
     Output {
         target: Target::Standard(cf::UNICODE_TEXT),
@@ -145,6 +158,20 @@ mod tests {
 
     fn targets(outputs: &[Output]) -> Vec<Target> {
         outputs.iter().map(|output| output.target.clone()).collect()
+    }
+
+    #[test]
+    fn writes_for_sync_are_marked_transient() {
+        let markers = transient_markers();
+        assert_eq!(
+            targets(&markers),
+            [
+                Target::Registered(name::EXCLUDE),
+                Target::Registered(name::HISTORY),
+                Target::Registered(name::CLOUD)
+            ]
+        );
+        assert!(markers.iter().all(|marker| marker.data == [0, 0, 0, 0]));
     }
 
     #[test]

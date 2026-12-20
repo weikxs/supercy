@@ -20,6 +20,17 @@ Nothing has been released yet. This section records what exists on `main` so far
   renames this Mac, restores items other devices deleted (for 7 days), approves or forgets the current network
   (identified by the router's hardware address, without Location Services) and leaves sync. A notification
   announces every new device, and the menu bar menu shows whether sync is on.
+- LAN sync on Windows: the tray's Sync menu switches sync on, off or paused, lets it use the network this PC is
+  on now (or forgets every approved network), and opens Add a Device (a QR code and a one-time code with a
+  countdown), Join a Device (type the code or paste the QR text) and Devices. Both screens show a check code to
+  compare before anything is paired. The Devices window lists each device with its name and short fingerprint,
+  platform, who added it, when it joined and when it was last online; it confirms devices waiting for
+  confirmation, resumes devices sync paused with, removes devices, renames this PC, restores items other
+  devices deleted here, leaves sync, and holds the settings for writing received items to the clipboard (marked
+  so Windows keeps them out of the clipboard history and the cloud clipboard) and for clearing the other
+  devices with the history. A new device that joins, or one that sync pauses with, shows a notice that opens
+  Devices. Networks are known by their card and gateway, without asking for location access, and sync never
+  uses a network Windows files as Public.
 - Screenshots of both apps in the README, rendered by the manual Screenshots workflow from the real windows with
   demo data: an opt-in macOS test bundle (`make macos-screenshots`) and `supercy.exe --screenshots <folder>` on
   Windows, neither of which touches the user's data, clipboard or keystore.

@@ -23,6 +23,7 @@ pub mod saving;
 pub mod snapshot;
 pub mod startup;
 pub mod strings;
+pub mod sync;
 pub mod text;
 
 #[cfg(windows)]
