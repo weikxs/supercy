@@ -351,7 +351,8 @@ impl SupercyEngine {
     ///
     /// `Internal` when storage fails.
     pub fn recently_hidden(&self) -> Result<Vec<HiddenItem>, SupercyError> {
-        hidden_items(&mut self.engine()?)
+        let mut engine = self.engine()?;
+        hidden_items(&mut engine)
     }
 
     /// How many items are soft-deleted in all, listed by [`Self::recently_hidden`] or not.
