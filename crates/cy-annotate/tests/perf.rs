@@ -62,6 +62,19 @@ fn kind(n: u16) -> ShapeKind {
     }
 }
 
+/// The median time of `runs` calls of `work`.
+fn median_of(runs: usize, mut work: impl FnMut()) -> Duration {
+    let mut times: Vec<Duration> = (0..runs)
+        .map(|_| {
+            let start = Instant::now();
+            work();
+            start.elapsed()
+        })
+        .collect();
+    times.sort();
+    times[runs / 2]
+}
+
 fn document() -> Document {
     let base = common::base_image(WIDTH, HEIGHT, 2.0);
     (0..50).fold(Document::new(base), |doc, n| {
@@ -91,12 +104,36 @@ fn perf_export_5k_png_with_50_shapes() {
     let jpeg_start = Instant::now();
     let jpeg = export(&doc, Some(&font), ExportFormat::Jpeg { quality: 85 }).unwrap();
     let jpeg_time = jpeg_start.elapsed();
+    let area = Rect::new(3540.0, 40.0, 400.0, 300.0);
     let blur_start = Instant::now();
-    std::hint::black_box(render_region(&doc, None, Rect::new(3540.0, 40.0, 400.0, 300.0)).unwrap());
+    std::hint::black_box(render_region(&doc, None, area).unwrap());
     let blur_preview = blur_start.elapsed();
+    let warm = median_of(5, || {
+        std::hint::black_box(render_region(&doc, None, area).unwrap());
+    });
+    let plain = Document::new(common::base_image(WIDTH, HEIGHT, 2.0));
+    let base_copy = median_of(5, || {
+        std::hint::black_box(render_region(&plain, None, area).unwrap());
+    });
+    let only_blur = common::add(
+        &plain,
+        ShapeKind::Blur {
+            rect: area,
+            radius: 8.0,
+        },
+        Style {
+            color: Rgba::RED,
+            stroke_width: 4.0,
+            opacity: 1.0,
+        },
+    );
+    let blur_alone = median_of(5, || {
+        std::hint::black_box(render_region(&only_blur, None, area).unwrap());
+    });
     eprintln!(
         "perf: 5K export with 50 shapes: PNG median {median:?} (runs {times:?}); JPEG q85 {jpeg_time:?} \
-         ({} bytes); blur area preview {blur_preview:?}",
+         ({} bytes); blur area preview {blur_preview:?} (warm median {warm:?}; base copy only \
+         {base_copy:?}; one blur shape {blur_alone:?})",
         jpeg.len()
     );
     if !cfg!(debug_assertions) {

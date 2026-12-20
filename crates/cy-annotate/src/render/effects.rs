@@ -12,6 +12,79 @@ const BLUR_PASSES: usize = 3;
 /// A premultiplied RGBA pixel.
 type Pixel = [u8; 4];
 
+/// Numerators [`Divider`] divides exactly: below 2^24, which covers every box-blur sum (at most
+/// 255 times the window, plus half the window) for windows up to [`MAX_FAST_WINDOW`].
+const NUMERATOR_BITS: u32 = 24;
+/// The widest window divided by multiplication; wider ones (never reached with the radius limits)
+/// use ordinary division.
+const MAX_FAST_WINDOW: u32 = 65_535;
+
+/// Rounded division of box-blur sums by a fixed window. A blur divides every channel of every
+/// pixel by the same number; one multiplication and a shift replace that division and give the
+/// same quotient (Granlund and Montgomery: with `shift = 24 + ceil(log2 d)` and
+/// `multiplier = ceil(2^shift / d)`, `n * multiplier >> shift` is `n / d` for every `n < 2^24`).
+#[derive(Clone, Copy, Debug)]
+struct Divider {
+    window: u32,
+    /// Below 2^25, so it fits 32 bits; 0 for windows divided the ordinary way.
+    multiplier: u32,
+    shift: u32,
+}
+
+impl Divider {
+    fn new(window: u32) -> Self {
+        let window = window.max(1);
+        let log = u32::BITS - (window - 1).leading_zeros();
+        let shift = NUMERATOR_BITS + log;
+        let multiplier = if window <= MAX_FAST_WINDOW {
+            u32::try_from((1u64 << shift).div_ceil(u64::from(window))).unwrap_or(0)
+        } else {
+            0
+        };
+        Self {
+            window,
+            multiplier,
+            shift,
+        }
+    }
+
+    /// `sum / window`, rounded to the nearest, as one channel.
+    fn channel(self, sum: u32) -> u8 {
+        let numerator = sum + self.window / 2;
+        let quotient = if self.multiplier == 0 {
+            numerator / self.window
+        } else {
+            u32::try_from((u64::from(numerator) * u64::from(self.multiplier)) >> self.shift)
+                .unwrap_or(u32::MAX)
+        };
+        u8::try_from(quotient).unwrap_or(u8::MAX)
+    }
+
+    #[cfg(test)]
+    fn pixel(self, sum: [u32; 4]) -> Pixel {
+        sum.map(|total| self.channel(total))
+    }
+
+    /// Every sum of `sums`, divided, into the bytes of `output`. The common case has no branch
+    /// in the loop, so it vectorizes.
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "the quotient is the average of bytes over the window, so at most 255"
+    )]
+    fn divide_into(self, sums: &[u32], output: &mut [u8]) {
+        if self.multiplier == 0 {
+            for (byte, &sum) in output.iter_mut().zip(sums) {
+                *byte = self.channel(sum);
+            }
+            return;
+        }
+        let (half, multiplier, shift) = (self.window / 2, u64::from(self.multiplier), self.shift);
+        for (byte, &sum) in output.iter_mut().zip(sums) {
+            *byte = ((u64::from(sum + half) * multiplier) >> shift) as u8;
+        }
+    }
+}
+
 /// The part of `canvas` covered by `rect` (in image pixels), as canvas columns and rows.
 struct Area {
     left: usize,
@@ -131,72 +204,102 @@ pub(super) fn blur(canvas: &mut Pixmap, origin: (f32, f32), rect: &Rect, radius:
     let Some(area) = area(canvas, origin, rect) else {
         return;
     };
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
     let radius = usize::try_from(radius).unwrap_or(usize::MAX);
     let mut pixels = read(canvas, &area);
-    let mut out = Vec::new();
-    let mut columns = Vec::new();
+    let mut scratch = Vec::new();
     for _ in 0..BLUR_PASSES {
-        for row in pixels.chunks_exact_mut(area.width) {
-            box_blur(row, radius, &mut out);
-            row.copy_from_slice(&out);
-        }
-        box_blur_columns(&pixels, area.width, radius, &mut columns);
-        std::mem::swap(&mut pixels, &mut columns);
+        // Across the rows: the rows of the transposed area are the columns here, and blurring
+        // whole rows at a time is the fast, vectorizable direction.
+        transpose(&pixels, area.width, &mut scratch);
+        box_blur_columns(&scratch, area.height, radius, &mut pixels);
+        transpose(&pixels, area.height, &mut scratch);
+        // Down the columns.
+        box_blur_columns(&scratch, area.width, radius, &mut pixels);
     }
     write(canvas, &area, &pixels);
 }
 
+/// Side of the square tiles [`transpose`] copies, so both sides stay in the cache.
+const TRANSPOSE_TILE: usize = 32;
+
+/// `pixels` (rows `width` long) with rows and columns swapped, into `out`.
+fn transpose(pixels: &[Pixel], width: usize, out: &mut Vec<Pixel>) {
+    out.clear();
+    out.resize(pixels.len(), [0; 4]);
+    if width == 0 {
+        return;
+    }
+    let height = pixels.len() / width;
+    for top in (0..height).step_by(TRANSPOSE_TILE) {
+        for left in (0..width).step_by(TRANSPOSE_TILE) {
+            for y in top..(top + TRANSPOSE_TILE).min(height) {
+                for x in left..(left + TRANSPOSE_TILE).min(width) {
+                    out[x * height + y] = pixels[y * width + x];
+                }
+            }
+        }
+    }
+}
+
 /// One box-blur pass down every column of the `width`-wide `pixels` into `out`, row by row (all
 /// columns at once, so memory is read in order). The same sums as [`box_blur`] on each column.
+/// Works on the channels as one flat run of bytes, adding the row entering the window and taking
+/// away the row leaving it in one loop, so the compiler can use vector instructions.
 fn box_blur_columns(pixels: &[Pixel], width: usize, radius: usize, out: &mut Vec<Pixel>) {
     out.clear();
     if width == 0 || pixels.len() < width {
         return;
     }
     let height = pixels.len() / width;
+    let line = width * 4;
+    let flat = pixels.as_flattened();
     let row = |i: isize| {
         let y = usize::try_from(i).unwrap_or(0).min(height - 1);
-        &pixels[y * width..(y + 1) * width]
+        &flat[y * line..(y + 1) * line]
     };
     let r = isize::try_from(radius).unwrap_or(isize::MAX);
-    let window = u32::try_from(2 * radius + 1).unwrap_or(u32::MAX);
-    let mut sums = vec![[0u32; 4]; width];
+    let divider = Divider::new(u32::try_from(2 * radius + 1).unwrap_or(u32::MAX));
+    let mut sums = vec![0u32; line];
     for i in -r..=r {
-        add_row(&mut sums, row(i), true);
+        for (sum, &channel) in sums.iter_mut().zip(row(i)) {
+            *sum += u32::from(channel);
+        }
     }
-    for i in 0..isize::try_from(height).unwrap_or(isize::MAX) {
-        out.extend(sums.iter().map(|sum| {
-            sum.map(|total| u8::try_from((total + window / 2) / window).unwrap_or(u8::MAX))
-        }));
-        add_row(&mut sums, row(i + r + 1), true);
-        add_row(&mut sums, row(i - r), false);
-    }
-}
-
-fn add_row(sums: &mut [[u32; 4]], row: &[Pixel], plus: bool) {
-    for (sum, pixel) in sums.iter_mut().zip(row) {
-        add(sum, *pixel, plus);
+    out.resize(height * width, [0; 4]);
+    let target = out.as_flattened_mut();
+    for (i, output) in (0..).zip(target.chunks_exact_mut(line)) {
+        divider.divide_into(&sums, output);
+        let (entering, leaving) = (row(i + r + 1), row(i - r));
+        for ((sum, &plus), &minus) in sums.iter_mut().zip(entering).zip(leaving) {
+            *sum = *sum + u32::from(plus) - u32::from(minus);
+        }
     }
 }
 
-/// One box-blur pass over `line` into `out`, repeating the edge pixels beyond the ends.
+/// One box-blur pass over `line` into `out`, repeating the edge pixels beyond the ends: the
+/// reference the faster whole-row passes are tested against.
+#[cfg(test)]
 fn box_blur(line: &[Pixel], radius: usize, out: &mut Vec<Pixel>) {
     out.clear();
     let len = line.len();
     let at = |i: isize| line[usize::try_from(i).unwrap_or(0).min(len - 1)];
     let r = isize::try_from(radius).unwrap_or(isize::MAX);
-    let window = u32::try_from(2 * radius + 1).unwrap_or(u32::MAX);
+    let divider = Divider::new(u32::try_from(2 * radius + 1).unwrap_or(u32::MAX));
     let mut sum = [0u32; 4];
     for i in -r..=r {
         add(&mut sum, at(i), true);
     }
     for i in 0..isize::try_from(len).unwrap_or(isize::MAX) {
-        out.push(sum.map(|total| u8::try_from((total + window / 2) / window).unwrap_or(u8::MAX)));
+        out.push(divider.pixel(sum));
         add(&mut sum, at(i + r + 1), true);
         add(&mut sum, at(i - r), false);
     }
 }
 
+#[cfg(test)]
 fn add(sum: &mut [u32; 4], pixel: Pixel, plus: bool) {
     for (total, channel) in sum.iter_mut().zip(pixel) {
         if plus {
@@ -276,6 +379,120 @@ mod tests {
         let middle = at(&edge, 4, 0)[0];
         assert!(middle > 100 && middle < 255, "{middle}");
         assert_eq!(at(&edge, 0, 0), [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn the_divider_matches_rounded_division_for_every_blur_sum() {
+        let windows = (1..=301).chain([511, 1023, 4095, 32_767, MAX_FAST_WINDOW]);
+        for window in windows {
+            let divider = Divider::new(window);
+            let largest = 255 * window;
+            let step = (largest / 20_000).max(1);
+            let sums = (0..=largest)
+                .step_by(usize::try_from(step).unwrap())
+                .chain([largest]);
+            for sum in sums {
+                let expected = u8::try_from((sum + window / 2) / window).unwrap_or(u8::MAX);
+                assert_eq!(divider.channel(sum), expected, "window {window}, sum {sum}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_divider_is_exact_for_every_sum_of_small_windows() {
+        for window in 1..=65 {
+            let divider = Divider::new(window);
+            for sum in 0..=255 * window {
+                assert_eq!(
+                    u32::from(divider.channel(sum)),
+                    (sum + window / 2) / window,
+                    "window {window}, sum {sum}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn very_wide_windows_fall_back_to_division() {
+        let window = MAX_FAST_WINDOW + 2;
+        let divider = Divider::new(window);
+        assert_eq!(divider.multiplier, 0);
+        assert_eq!(divider.channel(255 * window), 255);
+        assert_eq!(divider.channel(window / 2 - 1), 0);
+        assert_eq!(Divider::new(0).channel(7), 7, "a zero window counts as one");
+    }
+
+    /// The blur as first written: every row on its own, then every column, three times.
+    fn reference_blur(pixels: &[Pixel], width: usize, radius: usize) -> Vec<Pixel> {
+        let mut pixels = pixels.to_vec();
+        let mut out = Vec::new();
+        let mut columns = Vec::new();
+        for _ in 0..BLUR_PASSES {
+            for row in pixels.chunks_exact_mut(width) {
+                box_blur(row, radius, &mut out);
+                row.copy_from_slice(&out);
+            }
+            box_blur_columns(&pixels, width, radius, &mut columns);
+            std::mem::swap(&mut pixels, &mut columns);
+        }
+        pixels
+    }
+
+    #[test]
+    fn the_blur_gives_the_same_pixels_as_row_by_row() {
+        for (width, height) in [(1, 1), (1, 9), (9, 1), (33, 7), (70, 45)] {
+            let image = canvas(width, height, |x, y| {
+                let v = u8::try_from((x * 31 + y * 17 + x * y) % 256).unwrap();
+                [v / 2, v, 255 - v, 255]
+            });
+            let w = usize::try_from(width).unwrap();
+            let before: Vec<Pixel> = image
+                .data()
+                .chunks_exact(4)
+                .map(|p| [p[0], p[1], p[2], p[3]])
+                .collect();
+            for radius in [1, 3, 16] {
+                let mut blurred = image.clone();
+                #[allow(clippy::cast_precision_loss, reason = "small test sizes")]
+                let rect = Rect::new(0.0, 0.0, width as f32, height as f32);
+                blur(
+                    &mut blurred,
+                    (0.0, 0.0),
+                    &rect,
+                    u32::try_from(radius).unwrap(),
+                );
+                let got: Vec<Pixel> = blurred
+                    .data()
+                    .chunks_exact(4)
+                    .map(|p| [p[0], p[1], p[2], p[3]])
+                    .collect();
+                assert_eq!(
+                    got,
+                    reference_blur(&before, w, radius),
+                    "{width}x{height}, radius {radius}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn transposing_twice_gives_the_pixels_back() {
+        let (width, height) = (45, 70);
+        let pixels: Vec<Pixel> = (0..width * height)
+            .map(|i| {
+                let v = u8::try_from(i % 251).unwrap();
+                [v, v, v, 255]
+            })
+            .collect();
+        let mut once = Vec::new();
+        transpose(&pixels, width, &mut once);
+        assert_eq!(
+            once[height], pixels[1],
+            "the second column starts at the second pixel"
+        );
+        let mut twice = Vec::new();
+        transpose(&once, height, &mut twice);
+        assert_eq!(twice, pixels);
     }
 
     #[test]
