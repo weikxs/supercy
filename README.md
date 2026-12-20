@@ -8,13 +8,15 @@
 ![License](https://img.shields.io/badge/license-not%20chosen%20yet-lightgrey)
 
 > [!NOTE]
-> Supercy is in **early development**. There is no release to download yet. The macOS clipboard app (0.1 scope)
-> builds from source and is being checked by hand; screenshots, annotation and pins come next.
+> Supercy is in **early development**. There is no release to download yet. The macOS app (clipboard history,
+> screenshots, annotation, pins and text recognition) and a Windows tray app with the same features build from
+> source and pass their automated tests in CI; both still have to be tried by hand before a first release. Sync
+> between devices is not built yet.
 
-## What it will be
+## Features
 
-- **Light:** a native menu-bar app (SwiftUI/AppKit on macOS first), no web view. Target: at most 30 MB of memory
-  and no CPU use while idle.
+- **Light:** native apps (SwiftUI/AppKit on macOS, Win32 on Windows), no web view. Target: at most 30 MB of
+  memory and no CPU use while idle (not measured on a release yet).
 - **History at your fingertips:** text, rich text, links, images and file references; exact, fuzzy and regular
   expression search (fuzzy search understands pinyin for Chinese); pins with their own keys; sorting by recent use,
   first copy or copy count; previews; a global shortcut; full keyboard control; paste straight back into the app
@@ -22,28 +24,33 @@
 - **More than a history:** favourites and snippets, edit an item before pasting, merge several items into one.
 - **Screenshots, annotation and pins:** capture a region, a window or the whole screen with a magnifier and colour
   picker; draw rectangles, arrows, text, numbered steps, highlights, mosaic and blur; copy, save or pin the result
-  as a floating, always-on-top image. Every image in the history can be annotated or pinned too, and the text in
-  a screenshot, a pin or any image in the history can be copied (Chinese and English, recognised on the device). Nothing stays in memory when you are not capturing.
+  as a floating, always-on-top image. Every image in the history can be annotated or pinned too; an image made
+  in the editor keeps its shapes, so they can be changed again later. The text in a screenshot, a pin or any
+  image in the history can be copied (Chinese and English, recognised on the device). On macOS a screenshot can
+  pick a window or a single interface element, and can leave the desktop icons out. Nothing stays in memory
+  when you are not capturing.
 - **Private by default:** content that password managers mark as concealed or transient is never stored; apps
   can be ignored; sensitive items expire; history is encrypted on disk with a key kept in the system keychain.
   No account, no cloud, no telemetry. The only request to the internet is Check for Updates, when you choose it.
-- **Sync between your own devices:** on the local network, end-to-end encrypted, after pairing with a QR code or
-  a one-time code. No server by default.
+- **Sync between your own devices (planned):** on the local network, end-to-end encrypted, after pairing with a
+  QR code or a one-time code. No server by default.
 
 ## Roadmap
 
-| Version | Scope |
-|---|---|
-| 0.1 | macOS clipboard history with the full core feature set |
-| 0.2 | Screenshots, annotation and pins |
-| 0.3 | Favourites, edit before paste, merge, text recognition, file references |
-| 0.4 | Sync between your own devices on the local network |
-| 1.0 | Release: measured resource use, privacy audit |
+| Version | Scope | State |
+|---|---|---|
+| 0.1 | macOS clipboard history with the full core feature set | Built, being tried by hand |
+| 0.2 | Screenshots, annotation and pins | Built, being tried by hand |
+| 0.3 | Snippets, edit before paste, merge, text recognition, file references | Built, being tried by hand |
+| 0.4 | Sync between your own devices on the local network | Not started |
+| 1.0 | Release: measured resource use, privacy audit | Not started |
+
+The Windows app follows the same scope; it is built and tested by CI on Windows.
 
 ## Platforms
 
-macOS first, then Windows (a first tray app: history, search and paste; no screenshots yet). Linux follows; mobile
-comes last and can only send and receive by hand, because iOS and Android do not let apps read the clipboard in
+macOS (14 or newer) and Windows (10 and 11, 64-bit): the Windows tray app has the history, search and paste,
+snippets, screenshots, the annotation editor, pins and text recognition. Linux follows; mobile comes last and can only send and receive by hand, because iOS and Android do not let apps read the clipboard in
 the background.
 
 ## Install
@@ -96,12 +103,12 @@ Privacy & Security → Accessibility).
 2. Unzip it anywhere (for example `%LOCALAPPDATA%\Programs\Supercy`) and start `supercy.exe`. It is not signed:
    when SmartScreen says it protected your PC, choose **More info**, then **Run anyway**.
 3. Supercy sits in the notification area. Win+Shift+V opens the history (Ctrl+Alt+V when another app has that
-   shortcut); the tray menu turns on **Start with Windows**.
+   shortcut) and Ctrl+Alt+A takes a screenshot; the tray menu turns on **Start with Windows**.
 
 The history is stored encrypted in `%APPDATA%\Supercy`; its key is in Windows Credential Manager as
 `Supercy/...`. To remove Supercy, turn off Start with Windows, quit it, and delete the folder and those entries.
 
-### Uninstall
+### Uninstall (macOS)
 
 Quit Supercy, then delete `Supercy.app` (or run `brew uninstall --cask supercy`). Your history stays in
 `~/Library/Application Support/Supercy`, with its key in your login keychain (`io.github.weikxs.Supercy`); delete
@@ -119,7 +126,9 @@ The core is written in Rust (`crates/`); each platform has a thin native shell (
 | `cy-store` | Encrypted SQLite history (XChaCha20-Poly1305, key in the system keystore) |
 | `cy-platform` | Keystore and clock traits, with in-memory versions for tests |
 | `cy-engine` | The core service: capture, deduplicate, store, search, pin, expire; no threads or timers |
-| `cy-ffi` | The engine for Swift (UniFFI); generated bindings are committed in `bindings/swift` |
+| `cy-annotate` | The annotation editor's core: shapes, undo and redo, rendering and export |
+| `cy-ffi` | The engine and the editor for the apps (UniFFI); Swift bindings are committed in `bindings/swift` |
+| `cy-bindgen` | Generates the Swift bindings (run in Docker) |
 
 All checks run in a Linux container, so nothing is built or installed on your machine:
 
@@ -153,13 +162,17 @@ make macos-trial         # build if needed and start the trial (each start begin
 make macos-trial-clean   # quit it and delete /tmp/supercy
 ```
 
+The Windows app (`apps/windows`, Rust and Win32) uses the core directly. Its platform-independent parts are
+tested with `make test`; its Windows build, Clippy run and tests run in CI's `windows` job on Windows.
+
 Icons are drawn as SVG in `design/icons` and rendered in a container (`scripts/docker-test.sh icons`); see
 [docs/design/icons.md](docs/design/icons.md).
 
 ### Continuous integration and releases
 
 - **Pull requests:** CI's `check` job runs `make ci` on Linux, natively, with the same `scripts/check.sh` that
-  runs in the container on your machine. A change to documentation alone runs only the privacy check.
+  runs in the container on your machine, and the `windows` job builds and tests the Windows app on Windows. A
+  change to documentation alone runs only the privacy check.
 - **`main` is protected:** changes arrive only through pull requests, squash-merged, with the `check` job green.
   Nobody bypasses this, maintainers included.
 - **Full run** (Actions → Full → Run workflow, by hand before a release): everything CI runs, the performance
@@ -167,7 +180,8 @@ Icons are drawn as SVG in `design/icons` and rendered in a container (`scripts/d
   started.
 - **Release:** pushing a tag `vX.Y.Z` checks the version and the release notes
   (`.github/release-notes/vX.Y.Z.md`), runs every check, builds the universal disk image, installs and starts it
-  on fresh Apple silicon and Intel Macs, and only then publishes it with `checksums.txt`.
+  on fresh Apple silicon and Intel Macs, builds the Windows zip and starts it on Windows, and only then publishes
+  both with `checksums.txt`.
 
 Read [docs/development/standards.md](docs/development/standards.md) before contributing.
 
