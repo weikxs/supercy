@@ -5,7 +5,6 @@ use super::super::consts::WS_CHILD;
 use super::super::consts::WS_VISIBLE;
 use super::super::system::held_keys;
 use super::super::system::instance;
-use super::super::system::message;
 use super::{BASE_DPI, DEFAULT_GUI_FONT, Editor, TextBox, dpi};
 use crate::annotate::TEXT_SIZE;
 use crate::input::vk;

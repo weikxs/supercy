@@ -7,7 +7,6 @@ use super::super::system::held_keys;
 use super::super::system::message;
 use super::{
     COLOR_ID, COPY_ID, Editor, PIN_ID, REDO_ID, SAVE_ID, TOOL_ID, UNDO_ID, WIDTH_ID, invalidate,
-    open,
 };
 use crate::annotate::Tool;
 use crate::input::vk;

@@ -26,7 +26,6 @@ use super::consts::WS_VISIBLE;
 use super::system::cursor;
 use super::system::held_keys;
 use super::system::instance;
-use super::system::message;
 use super::system::now_ms;
 use super::system::work_area;
 use crate::annotate::ERASER_RADIUS;
@@ -429,7 +428,7 @@ impl Editor {
                 })
             }),
             Tool::Eraser => Some(AnnotationCommand::Erase {
-                path: drag.points,
+                path: drag.points.clone(),
                 radius: ERASER_RADIUS,
             }),
             Tool::Crop => crop_box(drag.start, drag.current, self.width, self.height)
