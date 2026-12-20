@@ -31,6 +31,7 @@ use super::consts::{
     WM_OPEN_HISTORY, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use super::keystore::CredentialKeystore;
+use super::pins;
 use super::popup::{LIST_ID, Popup, SEARCH_ID};
 use super::startup;
 use super::system::{
@@ -408,20 +409,29 @@ impl App {
         let Some(frozen) = capture::grab() else {
             return;
         };
-        let Some(area) = capture::select(&frozen) else {
+        let Some(selected) = capture::select(&frozen) else {
             return;
         };
-        let Some(shot) = frozen.crop(area).as_ref().and_then(crate::capture::shot) else {
+        let Some(pixels) = frozen.crop(selected.area) else {
             return;
         };
-        let picture = PasteRepresentation::Image {
-            format: ImageFormat::Png,
-            width: shot.width,
-            height: shot.height,
-            bytes: shot.png.clone(),
+        let Some(shot) = crate::capture::shot(&pixels) else {
+            return;
         };
-        if clipboard::write(self.window, &paste::outputs(&[picture], false)) {
-            self.own_write = Some(clipboard::sequence());
+        if selected.pin {
+            // Pinned where it was taken; recorded once, not copied.
+            let at = (selected.area.x, selected.area.y);
+            pins::open(&pixels, shot.png.clone(), Some(at), self.strings);
+        } else {
+            let picture = PasteRepresentation::Image {
+                format: ImageFormat::Png,
+                width: shot.width,
+                height: shot.height,
+                bytes: shot.png.clone(),
+            };
+            if clipboard::write(self.window, &paste::outputs(&[picture], false)) {
+                self.own_write = Some(clipboard::sequence());
+            }
         }
         let image = CapturedImage {
             format: ImageFormat::Png,
@@ -563,6 +573,12 @@ impl App {
                 if choice.paste {
                     // SAFETY: our own timer on our window.
                     unsafe { SetTimer(self.window, PASTE_TIMER, PASTE_DELAY_MS, None) };
+                }
+            }
+            Action::PinImage(png) => {
+                self.hide_history();
+                if let Some(pixels) = crate::image::decode_png(&png) {
+                    pins::open(&pixels, png, None, self.strings);
                 }
             }
             Action::Failed(reason) => message(self.strings.app_name, &reason, MB_ICONERROR),

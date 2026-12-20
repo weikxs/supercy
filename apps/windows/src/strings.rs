@@ -11,6 +11,10 @@ pub struct Strings {
     pub open_history: &'static str,
     /// Tray menu: take a screenshot.
     pub take_screenshot: &'static str,
+    /// A pin's menu: copy the image.
+    pub copy: &'static str,
+    /// A pin's menu: close it.
+    pub close: &'static str,
     /// Tray menu: pause for 15 minutes.
     pub pause_15: &'static str,
     /// Tray menu: pause for an hour.
@@ -63,6 +67,8 @@ const ENGLISH: Strings = Strings {
     app_name: "Supercy",
     open_history: "Open History",
     take_screenshot: "Take Screenshot",
+    copy: "Copy",
+    close: "Close",
     pause_15: "Pause for 15 Minutes",
     pause_60: "Pause for 1 Hour",
     pause_open: "Pause Until Resumed",
@@ -83,7 +89,7 @@ const ENGLISH: Strings = Strings {
     search: "Type to search",
     image: "Image",
     empty: "Nothing copied yet",
-    hints: "Enter paste · Shift+Enter plain · Ctrl+Enter copy · Alt+P pin · Alt+Backspace delete · Esc close",
+    hints: "Enter paste · Shift+Enter plain · Ctrl+Enter copy · Alt+P pin · Alt+T on screen · Alt+Backspace delete · Esc close",
     shortcut_taken: "The history shortcut is used by another app; Supercy uses {} instead.",
     open_failed: "Supercy could not open its history.",
 };
@@ -92,6 +98,8 @@ const CHINESE: Strings = Strings {
     app_name: "Supercy",
     open_history: "打开历史",
     take_screenshot: "截图",
+    copy: "复制",
+    close: "关闭",
     pause_15: "暂停 15 分钟",
     pause_60: "暂停 1 小时",
     pause_open: "暂停直到恢复",
@@ -112,7 +120,7 @@ const CHINESE: Strings = Strings {
     search: "输入以搜索",
     image: "图片",
     empty: "还没有复制过内容",
-    hints: "Enter 粘贴 · Shift+Enter 纯文本 · Ctrl+Enter 仅复制 · Alt+P 置顶 · Alt+Backspace 删除 · Esc 关闭",
+    hints: "Enter 粘贴 · Shift+Enter 纯文本 · Ctrl+Enter 仅复制 · Alt+P 置顶 · Alt+T 贴到屏幕 · Alt+Backspace 删除 · Esc 关闭",
     shortcut_taken: "历史快捷键已被其他应用占用，Supercy 改用 {}。",
     open_failed: "Supercy 无法打开历史记录。",
 };

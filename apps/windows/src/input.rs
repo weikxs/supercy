@@ -39,6 +39,8 @@ pub mod vk {
     pub const ONE: u32 = 0x31;
     /// The `P` key.
     pub const P: u32 = 0x50;
+    /// The `T` key.
+    pub const T: u32 = 0x54;
     /// The `V` key.
     pub const V: u32 = 0x56;
 }
@@ -148,6 +150,8 @@ pub enum Command {
     Number(usize),
     /// Pin or unpin the selected item.
     TogglePin,
+    /// Show the selected image on the screen, above other windows.
+    PinToScreen,
     /// Delete the selected item.
     Delete,
     /// Close the window.
@@ -183,6 +187,7 @@ pub fn command(key: u32, held: Held) -> Option<Command> {
             Some(Command::Delete)
         }
         vk::P if alt => Some(Command::TogglePin),
+        vk::T if alt => Some(Command::PinToScreen),
         key if ctrl && (vk::ONE..vk::ONE + 9).contains(&key) => {
             usize::try_from(key - vk::ONE + 1).ok().map(Command::Number)
         }
@@ -265,6 +270,7 @@ mod tests {
         );
         assert_eq!(command(vk::BACK, alt), Some(Command::Delete));
         assert_eq!(command(vk::P, alt), Some(Command::TogglePin));
+        assert_eq!(command(vk::T, alt), Some(Command::PinToScreen));
         assert_eq!(command(vk::ESCAPE, none), Some(Command::Close));
         assert_eq!(command(vk::NEXT, none), Some(Command::PageDown));
     }

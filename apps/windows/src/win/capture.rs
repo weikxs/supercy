@@ -60,7 +60,7 @@ pub fn grab() -> Option<Frozen> {
         return None;
     }
     let mut bgra = vec![0u8; bounds.width as usize * bounds.height as usize * 4];
-    let mut info = bitmap_info(bounds);
+    let mut info = bitmap_info(bounds.width, bounds.height);
     // SAFETY: every GDI object made here is selected out and deleted before returning; `bgra`
     // holds the full top-down 32-bit image `info` describes.
     let copied = unsafe {
@@ -97,14 +97,14 @@ pub fn grab() -> Option<Frozen> {
     copied.then_some(Frozen { bounds, bgra })
 }
 
-/// A 32-bit top-down bitmap of the screen's size.
-fn bitmap_info(bounds: Area) -> BITMAPINFO {
+/// A 32-bit top-down bitmap of `width` × `height` pixels.
+pub fn bitmap_info(width: i32, height: i32) -> BITMAPINFO {
     BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: bounds.width,
+            biWidth: width,
             // Negative: rows from the top.
-            biHeight: -bounds.height,
+            biHeight: -height,
             biPlanes: 1,
             biBitCount: 32,
             biCompression: 0,
@@ -118,6 +118,15 @@ fn bitmap_info(bounds: Area) -> BITMAPINFO {
     }
 }
 
+/// What the user chose: an area, to copy or (Shift held on release) to pin to the screen.
+pub struct Selected {
+    pub area: Area,
+    pub pin: bool,
+}
+
+/// `MK_SHIFT`: Shift was held with the mouse button.
+const MK_SHIFT: usize = 0x4;
+
 /// Where the selection stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Outcome {
@@ -125,6 +134,8 @@ enum Outcome {
     Selecting,
     /// This area was chosen.
     Taken(Area),
+    /// This area was chosen with Shift held: pin it.
+    Pinned(Area),
     /// Cancelled with Esc or a right click.
     Cancelled,
 }
@@ -138,7 +149,7 @@ struct Selecting<'a> {
 }
 
 /// Shows `frozen` full screen and lets the user drag out an area; `None` when cancelled.
-pub fn select(frozen: &Frozen) -> Option<Area> {
+pub fn select(frozen: &Frozen) -> Option<Selected> {
     let class = register();
     let state = RefCell::new(Selecting {
         frozen,
@@ -198,7 +209,8 @@ pub fn select(frozen: &Frozen) -> Option<Area> {
         DestroyWindow(window);
     }
     match state.into_inner().outcome {
-        Outcome::Taken(area) => Some(area),
+        Outcome::Taken(area) => Some(Selected { area, pin: false }),
+        Outcome::Pinned(area) => Some(Selected { area, pin: true }),
         Outcome::Selecting | Outcome::Cancelled => None,
     }
 }
@@ -277,7 +289,11 @@ fn handle(
             if let Some(start) = selecting.start.take() {
                 let area = Area::between(start, point_of(lparam, bounds), bounds);
                 if area.is_area() {
-                    selecting.outcome = Outcome::Taken(area);
+                    selecting.outcome = if wparam & MK_SHIFT == 0 {
+                        Outcome::Taken(area)
+                    } else {
+                        Outcome::Pinned(area)
+                    };
                 }
             }
             // SAFETY: plain call on our window.
@@ -294,7 +310,7 @@ fn handle(
 /// Draws the frozen screen and the area being dragged out.
 fn paint(selecting: &Selecting, window: HWND) {
     let bounds = selecting.frozen.bounds;
-    let info = bitmap_info(bounds);
+    let info = bitmap_info(bounds.width, bounds.height);
     let mut paint = PAINTSTRUCT::default();
     // SAFETY: painting our own window between BeginPaint and EndPaint; the pixels match `info`;
     // the pen is selected out and deleted before returning.
