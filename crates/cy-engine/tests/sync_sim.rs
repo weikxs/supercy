@@ -65,7 +65,7 @@ fn step(devices: &mut [Device], rng: &mut Rng, now: u64) {
         }
         7 => {
             if let Some((id, _)) = pick(&devices[d], rng) {
-                devices[d].engine.delete(id).unwrap();
+                devices[d].engine.delete(id, now).unwrap();
             }
         }
         8 => {
@@ -81,7 +81,7 @@ fn step(devices: &mut [Device], rng: &mut Rng, now: u64) {
             }
         }
         10 if rng.below(3) == 0 => {
-            devices[d].engine.clear(true).unwrap();
+            devices[d].engine.clear(true, now).unwrap();
         }
         _ => {
             let other = rng.index(devices.len());

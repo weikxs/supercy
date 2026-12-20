@@ -78,7 +78,7 @@ fn a_delete_soft_deletes_on_every_device_and_a_restore_brings_it_back() {
     let id = copied(&mut devices[0].engine, "deleted later", T0 + 1_000);
     assert_clean(&session(&mut devices, 0, 1, T0 + 2_000));
 
-    assert!(devices[0].engine.delete(id).unwrap());
+    assert!(devices[0].engine.delete(id, T0 + 2_500).unwrap());
     let own = devices[0].engine.recently_hidden().unwrap();
     assert_eq!(own.len(), 1);
     assert_eq!(own[0].deleted_by, None);
@@ -117,7 +117,7 @@ fn a_delete_soft_deletes_on_every_device_and_a_restore_brings_it_back() {
 fn copying_a_soft_deleted_item_again_shows_it_again() {
     let mut devices = devices(2, T0);
     let id = copied(&mut devices[0].engine, "copied twice", T0 + 1_000);
-    devices[0].engine.delete(id).unwrap();
+    devices[0].engine.delete(id, T0 + 1_500).unwrap();
     assert!(devices[0].engine.is_empty());
 
     assert_eq!(
@@ -142,7 +142,7 @@ fn a_clear_hides_unpinned_items_everywhere_and_keeps_pins() {
         .unwrap();
     assert_clean(&session(&mut devices, 0, 1, T0 + 4_000));
 
-    assert_eq!(devices[0].engine.clear(true).unwrap(), 1);
+    assert_eq!(devices[0].engine.clear(true, T0 + 4_500).unwrap(), 1);
     assert_clean(&session(&mut devices, 0, 1, T0 + 5_000));
 
     for device in &devices {
@@ -161,7 +161,7 @@ fn a_full_clear_deletes_pinned_items_on_the_other_devices_too() {
         .unwrap();
     assert_clean(&session(&mut devices, 0, 1, T0 + 3_000));
 
-    devices[0].engine.clear(false).unwrap();
+    devices[0].engine.clear(false, T0 + 3_500).unwrap();
     assert_clean(&session(&mut devices, 0, 1, T0 + 4_000));
 
     assert!(devices[1].engine.is_empty());
@@ -174,7 +174,7 @@ fn clears_stay_local_when_clear_sync_is_off() {
     assert_clean(&session(&mut devices, 0, 1, T0 + 2_000));
     devices[0].set(|s| s.sync_clear = false);
 
-    devices[0].engine.clear(true).unwrap();
+    devices[0].engine.clear(true, T0 + 2_500).unwrap();
     assert_clean(&session(&mut devices, 0, 1, T0 + 3_000));
 
     assert!(devices[0].engine.is_empty());
@@ -341,7 +341,7 @@ fn sync_set_up_needs_a_member_and_leaving_forgets_everything() {
 fn soft_deleted_items_are_purged_after_seven_days() {
     let mut devices = devices(2, T0);
     let id = copied(&mut devices[0].engine, "purged", T0 + 1_000);
-    devices[0].engine.delete(id).unwrap();
+    devices[0].engine.delete(id, T0 + 1_500).unwrap();
     let due = devices[0].engine.tick(T0 + 2_000).unwrap().unwrap();
     assert!(due > T0 + 6 * 24 * 60 * MINUTE);
 

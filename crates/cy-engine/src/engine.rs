@@ -157,17 +157,17 @@ impl Engine {
         Ok(())
     }
 
-    /// Deletes `id`; returns whether it existed. With sync set up the delete reaches the other
-    /// devices, and the item is soft-deleted here as there (restorable for 7 days).
+    /// Deletes `id` at `now_ms`; returns whether it existed. With sync set up the delete reaches
+    /// the other devices, and the item is soft-deleted here as there (restorable for 7 days).
     ///
     /// # Errors
     ///
     /// Storage failures.
-    pub fn delete(&mut self, id: ItemId) -> Result<bool, EngineError> {
+    pub fn delete(&mut self, id: ItemId, now_ms: u64) -> Result<bool, EngineError> {
         if self.sync.is_some()
             && let Some(row) = self.store.sync_row(id)?
         {
-            let at = self.stamp_now();
+            let at = self.stamp(now_ms);
             self.sync_delete(&row, at)?;
             return Ok(true);
         }
@@ -177,18 +177,19 @@ impl Engine {
         Ok(existed)
     }
 
-    /// Deletes everything, or everything but the pinned items; returns how many were deleted.
+    /// Deletes everything, or everything but the pinned items, at `now_ms`; returns how many were
+    /// deleted.
     /// With sync set up the clear reaches the other devices (when clears are synced), and the
     /// items are soft-deleted here as there (restorable for 7 days).
     ///
     /// # Errors
     ///
     /// Storage failures.
-    pub fn clear(&mut self, keep_pinned: bool) -> Result<usize, EngineError> {
+    pub fn clear(&mut self, keep_pinned: bool, now_ms: u64) -> Result<usize, EngineError> {
         if self.sync.is_some() {
             let mut rows = self.store.sync_rows()?;
             rows.retain(|row| row.hidden_until_ms.is_none() && (!keep_pinned || !row.pinned));
-            let at = self.stamp_now();
+            let at = self.stamp(now_ms);
             self.sync_clear(&rows, at)?;
             return Ok(rows.len());
         }

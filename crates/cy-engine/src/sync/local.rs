@@ -229,13 +229,6 @@ impl Engine {
         }
     }
 
-    /// A stamp for a change that has no time of its own (delete, clear): the clock's last wall
-    /// time, so it is later than everything this device has seen.
-    pub(crate) fn stamp_now(&mut self) -> Hlc {
-        let wall = self.clock.last().wall_ms();
-        self.stamp(wall)
-    }
-
     /// Whether `sensitivity` makes a copy of an item sensitive when it was not.
     pub(crate) const fn turned_sensitive(before: Sensitivity, after: Sensitivity) -> bool {
         matches!(
