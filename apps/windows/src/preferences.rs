@@ -50,7 +50,7 @@ impl Preference {
             Self::Language(language) => changed.language = language,
             Self::PasteAutomatically => changed.paste_automatically = !settings.paste_automatically,
             Self::PastePlainByDefault => {
-                changed.paste_plain_by_default = !settings.paste_plain_by_default
+                changed.paste_plain_by_default = !settings.paste_plain_by_default;
             }
             Self::Search(mode) => changed.search_mode = mode,
         }
