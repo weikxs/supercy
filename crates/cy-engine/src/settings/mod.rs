@@ -144,6 +144,8 @@ pub struct Settings {
     /// Keep pins across restarts (FR-13.10). Off by default: a pin is often temporary and may
     /// show something private, so it is written to disk (encrypted) only when asked for.
     pub restore_pins: bool,
+    /// Leave the desktop icons out of screenshots (FR-10.12).
+    pub hide_desktop_icons: bool,
     /// Interface language.
     pub language: Language,
 }
@@ -188,6 +190,7 @@ impl Default for Settings {
             title_length: DEFAULT_TITLE_LENGTH,
             capture_default: CaptureDefault::default(),
             restore_pins: false,
+            hide_desktop_icons: false,
             language: Language::default(),
         }
     }

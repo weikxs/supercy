@@ -34,5 +34,5 @@ public enum L10nKey: String, CaseIterable {
     case updateCheckFailed, rotateRight, rotateLeft
     case historySource, newGroup, renameGroup, deleteGroup, groupName, deleteGroupConfirm, snippetTitle
     case addedToGroup, snippetEditHints, noSnippets, snippetKeyHints, snippetNeedsGroup
-    case captureDefault, restorePins, restorePinsNote, titleLength, shortcutUnavailable
+    case captureDefault, restorePins, restorePinsNote, titleLength, shortcutUnavailable, hideDesktopIcons
 }

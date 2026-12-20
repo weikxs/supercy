@@ -142,3 +142,14 @@ final class CaptureWindowTests: XCTestCase {
         XCTAssertNil(CaptureWindow.window(at: CGPoint(x: 900, y: 50), in: windows))
     }
 }
+
+final class DesktopIconsTests: XCTestCase {
+    func testOnlyFindersWindowsAtTheIconLevelAreDesktopIcons() {
+        XCTAssertTrue(DesktopIcons.isIconWindow(bundleID: "com.apple.finder", layer: -2147483603, iconLayer: -2147483603))
+        XCTAssertFalse(DesktopIcons.isIconWindow(bundleID: "com.apple.finder", layer: 0, iconLayer: -2147483603),
+                       "a Finder window is kept")
+        XCTAssertFalse(DesktopIcons.isIconWindow(bundleID: "com.example.editor", layer: -2147483603,
+                                                 iconLayer: -2147483603))
+        XCTAssertFalse(DesktopIcons.isIconWindow(bundleID: nil, layer: -2147483603, iconLayer: -2147483603))
+    }
+}

@@ -21,7 +21,9 @@ enum ScreenCapturer {
     }
 
     /// Takes a screenshot of every display; calls back on the main thread.
-    static func captureDisplays(completion: @escaping (Result<[DisplayShot], Failure>) -> Void) {
+    /// With `hidingDesktopIcons`, Finder's desktop icon windows are left out.
+    static func captureDisplays(hidingDesktopIcons: Bool,
+                                completion: @escaping (Result<[DisplayShot], Failure>) -> Void) {
         let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
         let targets = NSScreen.screens.compactMap { screen -> Target? in
@@ -36,6 +38,11 @@ enum ScreenCapturer {
                 DispatchQueue.main.async { completion(.failure(.capture(error))) }
                 return
             }
+            let iconLayer = Int(CGWindowLevelForKey(.desktopIconWindow))
+            let hidden = hidingDesktopIcons ? content.windows.filter { window in
+                DesktopIcons.isIconWindow(bundleID: window.owningApplication?.bundleIdentifier,
+                                          layer: window.windowLayer, iconLayer: iconLayer)
+            } : []
             let group = DispatchGroup()
             let collected = ShotCollector()
             for target in targets {
@@ -45,7 +52,7 @@ enum ScreenCapturer {
                 }
 
                 let config = configuration(width: target.pixels.width, height: target.pixels.height)
-                let filter = SCContentFilter(display: display, excludingWindows: [])
+                let filter = SCContentFilter(display: display, excludingWindows: hidden)
                 group.enter()
                 SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) { image, error in
                     let shot = image.map { image in

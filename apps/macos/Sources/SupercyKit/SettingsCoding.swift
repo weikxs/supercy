@@ -20,7 +20,8 @@ public enum SettingsCoding {
             "showRecentInMenuBar": s.showRecentInMenuBar, "clearOnQuit": s.clearOnQuit,
             "visibleItems": s.visibleItems, "imagePreviewHeight": s.imagePreviewHeight,
             "titleLength": s.titleLength, "captureDefault": name(s.captureDefault, captureDefaults),
-            "restorePins": s.restorePins, "language": name(s.language, languages),
+            "restorePins": s.restorePins, "hideDesktopIcons": s.hideDesktopIcons,
+            "language": name(s.language, languages),
         ]
     }
 
@@ -106,7 +107,7 @@ public enum SettingsCoding {
                 showRecentInMenuBar: bool("showRecentInMenuBar"), clearOnQuit: bool("clearOnQuit"),
                 visibleItems: u32("visibleItems"), imagePreviewHeight: u32("imagePreviewHeight"),
                 titleLength: u32("titleLength"), captureDefault: captureDefault, restorePins: bool("restorePins"),
-                language: language
+                hideDesktopIcons: bool("hideDesktopIcons"), language: language
             )
         }
     }

@@ -8,6 +8,11 @@ final class CaptureOutput {
     /// The folder of the last save, this session only (no core setting yet).
     private var saveDirectory: URL?
     private var savePanel: NSSavePanel?
+    /// Whether screenshots leave the desktop icons out (FR-10.12).
+    var hidesDesktopIcons: Bool {
+        (try? controller.engine.settings())?.hideDesktopIcons ?? false
+    }
+
     /// What ⏎ does after choosing an area (FR-10.11).
     var returnAction: CaptureAction {
         switch (try? controller.engine.settings())?.captureDefault ?? .copy {

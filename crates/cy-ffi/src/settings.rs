@@ -195,6 +195,8 @@ pub struct Settings {
     pub capture_default: CaptureDefault,
     /// Keep pins across restarts (off by default; they are stored encrypted).
     pub restore_pins: bool,
+    /// Leave the desktop icons out of screenshots.
+    pub hide_desktop_icons: bool,
     /// Interface language.
     pub language: Language,
 }
@@ -247,6 +249,7 @@ impl From<engine::Settings> for Settings {
                 title_length,
                 capture_default,
                 restore_pins,
+                hide_desktop_icons,
                 language
             ]
         )
@@ -293,6 +296,7 @@ impl From<Settings> for engine::Settings {
                 title_length,
                 capture_default,
                 restore_pins,
+                hide_desktop_icons,
                 language
             ]
         )
@@ -314,6 +318,7 @@ mod tests {
             search_mode: engine::SearchModeSetting::Mixed,
             capture_default: engine::CaptureDefault::Annotate,
             restore_pins: true,
+            hide_desktop_icons: true,
             title_length: 60,
             ..engine::Settings::default()
         };
