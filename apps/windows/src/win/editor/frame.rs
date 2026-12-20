@@ -25,13 +25,12 @@ use windows_sys::Win32::Graphics::Gdi::SetStretchBltMode;
 use windows_sys::Win32::Graphics::Gdi::StretchDIBits;
 
 /// What `base` was drawn for; a different one means it is drawn again.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 pub(super) struct FrameKey {
     width: i32,
     height: i32,
-    left: i32,
-    top: i32,
-    scale: f32,
+    /// Where the image sits and how much it is shrunk.
+    view: View,
     /// Counts the renders of the document (`Editor::generation`).
     generation: u64,
 }
@@ -39,13 +38,10 @@ pub(super) struct FrameKey {
 impl FrameKey {
     pub(super) fn of(editor: &Editor, window: HWND) -> Self {
         let client = client_rect(window);
-        let view = view(editor, window);
         Self {
             width: client.right.max(1),
             height: client.bottom.max(1),
-            left: view.left,
-            top: view.top,
-            scale: view.scale,
+            view: view(editor, window),
             generation: editor.generation,
         }
     }
@@ -61,7 +57,7 @@ pub(super) struct Frame {
 impl Frame {
     /// The bitmaps for `key`, compatible with `dc`, with `base` drawn; `None` when Windows has no
     /// memory for them (nothing is kept then).
-    pub(super) fn make(editor: &Editor, window: HWND, dc: HDC, key: FrameKey) -> Option<Self> {
+    pub(super) fn make(editor: &Editor, dc: HDC, key: FrameKey) -> Option<Self> {
         // SAFETY: plain calls; a bitmap made here is deleted on every way out (by `Frame`'s drop
         // once both exist).
         let frame = unsafe {
@@ -77,16 +73,19 @@ impl Frame {
             }
             Self { key, base, back }
         };
-        frame.draw_base(editor, dc, view(editor, window));
+        frame.draw_base(editor, dc);
         Some(frame)
     }
 
     pub(super) fn fits(&self, key: FrameKey) -> bool {
-        self.key == key
+        let old = self.key;
+        (old.width, old.height, old.generation) == (key.width, key.height, key.generation)
+            && old.view == key.view
     }
 
     /// The background and the image scaled into place, as the editor always painted them.
-    fn draw_base(&self, editor: &Editor, dc: HDC, view: View) {
+    fn draw_base(&self, editor: &Editor, dc: HDC) {
+        let view = self.key.view;
         let client = RECT {
             left: 0,
             top: 0,

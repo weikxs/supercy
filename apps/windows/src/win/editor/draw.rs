@@ -66,7 +66,7 @@ pub(super) fn paint(editor: &Editor, window: HWND) {
         if !frame.as_ref().is_some_and(|frame| frame.fits(key)) {
             // The old bitmaps go first, so the two sets are never alive at once.
             *frame = None;
-            *frame = Frame::make(editor, window, dc, key);
+            *frame = Frame::make(editor, dc, key);
         }
         if let Some(frame) = frame.as_ref() {
             let area = paint.rcPaint;
