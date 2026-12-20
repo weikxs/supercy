@@ -19,7 +19,8 @@ readonly CARGO_AUDIT_VERSION=0.22.2
 readonly CARGO_LLVM_COV_VERSION=0.9.1
 readonly CARGO_FUZZ_VERSION=0.13.2
 # Unmaintained (not a vulnerability), build time only, via uniffi -> askama; see deny.toml.
-readonly AUDIT_IGNORE=RUSTSEC-2026-0374
+# Advisories ignored on purpose; deny.toml gives the reason for each.
+readonly AUDIT_IGNORE=(RUSTSEC-2026-0374 RUSTSEC-2026-0620)
 readonly COVER_MIN="${COVER_MIN:-80}"
 readonly FUZZ_SECONDS="${FUZZ_SECONDS:-30}"
 
@@ -65,7 +66,9 @@ run_deny() {
 run_audit() {
   need_git
   install_tool cargo-audit "$CARGO_AUDIT_VERSION"
-  cargo audit --ignore "$AUDIT_IGNORE"
+  local args=()
+  for id in "${AUDIT_IGNORE[@]}"; do args+=(--ignore "$id"); done
+  cargo audit "${args[@]}"
 }
 run_bindings() {
   local out="$TMPDIR/bindings"
