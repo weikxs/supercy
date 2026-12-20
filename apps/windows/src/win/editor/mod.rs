@@ -1,85 +1,140 @@
 //! The annotation editor: a window with a row of buttons over the image. A drag draws a shape
 //! with the chosen tool (Shift: squares, circles, 45° lines); the core keeps the document and
 //! renders the result after each edit, the window only shows it and outlines the shape under
-//! way. Keys: the tool letters, Ctrl+Z / Ctrl+Y, Ctrl+C copy, Ctrl+S save, Alt+T pin, Esc.
+//! way. The select tool moves a shape (Delete removes it), the text tool opens a box to type in
+//! (Ctrl+Enter keeps the text, Esc drops it), the eraser deletes what it passes over and the crop
+//! tool keeps the part dragged out. Keys: the tool letters, Ctrl+Z / Ctrl+Y, Ctrl+C copy, Ctrl+S
+//! save, Alt+T pin, Esc.
+//!
+//! `draw` paints the window, `text` runs the text box, `actions` handles the buttons and keys.
 
-use std::cell::RefCell;
-use std::ptr::{null, null_mut};
-use std::sync::Arc;
+mod actions;
+mod draw;
+mod text;
 
-use cy_ffi::{
-    AnnotationCommand, AnnotationDocument, AnnotationPoint, AnnotationRect, CapturedImage,
-    ExportImageFormat, ImageFormat, ImageOrigin, PasteRepresentation, SupercyEngine,
-};
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows_sys::Win32::Graphics::Gdi::{
-    BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreatePen, CreateSolidBrush,
-    DeleteDC, DeleteObject, Ellipse, EndPaint, FillRect, GetStockObject, InvalidateRect, LineTo,
-    MoveToEx, PAINTSTRUCT, Polyline, Rectangle, SelectObject, SetStretchBltMode, StretchDIBits,
-};
-use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus};
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetWindowLongPtrW, LoadCursorW,
-    MessageBoxW, MoveWindow, RegisterClassExW, SendMessageW, SetForegroundWindow,
-    SetWindowLongPtrW, ShowWindow, WNDCLASSEXW,
-};
-
-use super::capture::bitmap_info;
-use super::clipboard;
-use super::consts::{
-    GWLP_USERDATA, IDC_ARROW, MB_ICONERROR, SW_SHOW, WM_CLOSE, WM_COMMAND, WM_KEYDOWN,
-    WM_LBUTTONUP, WM_SETFONT, WM_SYSKEYDOWN, WS_CHILD, WS_VISIBLE,
-};
-use super::dialogs::{local_time, save_path};
-use super::pins;
-use super::system::{cursor, held_keys, instance, message, now_ms, work_area};
-use crate::annotate::{Palette, Tool, View, click_shape, drag_shape, stroke_shape};
-use crate::image::{self, Rgba};
-use crate::input::vk;
-use crate::paste;
-use crate::saving::screenshot_name;
+use super::consts::GWLP_USERDATA;
+use super::consts::IDC_ARROW;
+use super::consts::SW_SHOW;
+use super::consts::WM_CLOSE;
+use super::consts::WM_COMMAND;
+use super::consts::WM_KEYDOWN;
+use super::consts::WM_LBUTTONUP;
+use super::consts::WM_SETFONT;
+use super::consts::WM_SYSKEYDOWN;
+use super::consts::WS_CHILD;
+use super::consts::WS_VISIBLE;
+use super::system::cursor;
+use super::system::held_keys;
+use super::system::instance;
+use super::system::now_ms;
+use super::system::work_area;
+use crate::annotate::ERASER_RADIUS;
+use crate::annotate::FONT_CANDIDATES;
+use crate::annotate::Palette;
+use crate::annotate::Tool;
+use crate::annotate::View;
+use crate::annotate::click_shape;
+use crate::annotate::crop_box;
+use crate::annotate::drag_shape;
+use crate::annotate::stroke_shape;
+use crate::image;
+use crate::image::Rgba;
 use crate::strings::Strings;
 use crate::text::wide;
+use actions::{close, command, key};
+use cy_ffi::AnnotationCommand;
+use cy_ffi::AnnotationDocument;
+use cy_ffi::AnnotationPoint;
+use cy_ffi::AnnotationRect;
+use cy_ffi::CapturedImage;
+use cy_ffi::ExportImageFormat;
+use cy_ffi::ImageFormat;
+use cy_ffi::ImageOrigin;
+use cy_ffi::SupercyEngine;
+use draw::paint;
+use std::cell::RefCell;
+use std::ptr::null;
+use std::ptr::null_mut;
+use std::sync::Arc;
+use text::{TEXT_KEEP, WM_TEXT_DONE, commit_text, drop_text, open_text_box};
+use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::Foundation::LPARAM;
+use windows_sys::Win32::Foundation::LRESULT;
+use windows_sys::Win32::Foundation::RECT;
+use windows_sys::Win32::Foundation::WPARAM;
+use windows_sys::Win32::Graphics::Gdi::GetStockObject;
+use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetCapture;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows_sys::Win32::UI::WindowsAndMessaging::CreateWindowExW;
+use windows_sys::Win32::UI::WindowsAndMessaging::DefWindowProcW;
+use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
+use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW;
+use windows_sys::Win32::UI::WindowsAndMessaging::LoadCursorW;
+use windows_sys::Win32::UI::WindowsAndMessaging::MoveWindow;
+use windows_sys::Win32::UI::WindowsAndMessaging::RegisterClassExW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW;
+use windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow;
+use windows_sys::Win32::UI::WindowsAndMessaging::WNDCLASSEXW;
 
 const CLASS: &str = "SupercyEditor";
+
 const WM_PAINT: u32 = 0x000F;
+
 const WM_SIZE: u32 = 0x0005;
+
 const WM_ERASEBKGND: u32 = 0x0014;
+
 const WM_MOUSEMOVE: u32 = 0x0200;
+
 const WM_LBUTTONDOWN: u32 = 0x0201;
+
 const WM_NCDESTROY: u32 = 0x0082;
+
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000;
+
 const BS_PUSHBUTTON: u32 = 0;
+
 const BS_AUTORADIOBUTTON: u32 = 0x9;
+
 const BS_PUSHLIKE: u32 = 0x1000;
+
 const BM_SETCHECK: u32 = 0x00F1;
-const MB_YESNO: u32 = 0x4;
-const MB_ICONQUESTION: u32 = 0x20;
-const IDYES: i32 = 6;
-const SRCCOPY: u32 = 0x00CC_0020;
-const HALFTONE: i32 = 4;
-const DIB_RGB_COLORS: u32 = 0;
-const PS_SOLID: i32 = 0;
-const NULL_BRUSH: i32 = 5;
+
 const DEFAULT_GUI_FONT: i32 = 17;
-/// The window's background (COLORREF 0x00BBGGRR).
-const BACKGROUND: u32 = 0x00F3_F3F3;
+
 /// Sizes at 100 %, scaled to the window's DPI.
 const TOOLBAR: i32 = 40;
+
 const BUTTON_WIDTH: i32 = 76;
+
 const BUTTON_HEIGHT: i32 = 28;
+
 const GAP: i32 = 4;
+
 const SWATCH: i32 = 22;
+
 const BASE_DPI: i32 = 96;
+
 /// Button ids: the tools first, then the other buttons.
 const TOOL_ID: usize = 100;
+
 const COLOR_ID: usize = 200;
+
 const WIDTH_ID: usize = 201;
+
 const UNDO_ID: usize = 202;
+
 const REDO_ID: usize = 203;
+
 const COPY_ID: usize = 204;
+
 const SAVE_ID: usize = 205;
+
 const PIN_ID: usize = 206;
 
 /// A drag under way on the image.
@@ -87,6 +142,12 @@ struct Drag {
     start: AnnotationPoint,
     current: AnnotationPoint,
     points: Vec<AnnotationPoint>,
+}
+
+/// Text being typed: an edit control over the image, and where its first line starts.
+struct TextBox {
+    control: HWND,
+    origin: AnnotationPoint,
 }
 
 /// One open editor.
@@ -99,6 +160,10 @@ struct Editor {
     tool: Tool,
     palette: Palette,
     drag: Option<Drag>,
+    /// The shape chosen with the select tool.
+    selected: Option<u64>,
+    /// The text being typed with the text tool.
+    text_box: Option<TextBox>,
     /// Edits not yet copied, saved or pinned.
     edited: bool,
     tool_buttons: Vec<HWND>,
@@ -121,12 +186,15 @@ pub fn open(png: Vec<u8>, engine: Arc<SupercyEngine>, strings: &'static Strings)
         tool: Tool::Rect,
         palette: Palette::new(),
         drag: None,
+        selected: None,
+        text_box: None,
         edited: false,
         tool_buttons: Vec::new(),
         other_buttons: Vec::new(),
         engine,
         strings,
     };
+    load_font(&editor.document);
     editor.render();
     let class = register();
     let title = wide(strings.editor_title);
@@ -164,6 +232,21 @@ pub fn open(png: Vec<u8>, engine: Arc<SupercyEngine>, strings: &'static Strings)
         SetFocus(window);
     }
     true
+}
+
+/// Hands the core a Windows font that covers Chinese and Latin text, for text and step numbers.
+fn load_font(document: &AnnotationDocument) {
+    let Some(windows) = std::env::var_os("WINDIR") else {
+        return;
+    };
+    let fonts = std::path::Path::new(&windows).join("Fonts");
+    for (file, index) in FONT_CANDIDATES {
+        if let Ok(bytes) = std::fs::read(fonts.join(file))
+            && document.set_font(Some(bytes), index).is_ok()
+        {
+            return;
+        }
+    }
 }
 
 fn register() -> Vec<u16> {
@@ -335,6 +418,27 @@ impl Editor {
     fn finish_drag(&mut self, constrain: bool) {
         let Some(drag) = self.drag.take() else { return };
         let strength = self.palette.width();
+        let edit = match self.tool {
+            Tool::Select => self.selected.and_then(|id| {
+                let (dx, dy) = (drag.current.x - drag.start.x, drag.current.y - drag.start.y);
+                (dx.abs() >= 1.0 || dy.abs() >= 1.0).then_some(AnnotationCommand::Move {
+                    ids: vec![id],
+                    dx,
+                    dy,
+                })
+            }),
+            Tool::Eraser => Some(AnnotationCommand::Erase {
+                path: drag.points.clone(),
+                radius: ERASER_RADIUS,
+            }),
+            Tool::Crop => crop_box(drag.start, drag.current, self.width, self.height)
+                .map(|rect| AnnotationCommand::Crop { rect: Some(rect) }),
+            _ => None,
+        };
+        if let Some(command) = edit {
+            self.change(command);
+            return;
+        }
         let kind = if self.tool.is_stroke() {
             stroke_shape(self.tool, &drag.points)
         } else {
@@ -342,14 +446,25 @@ impl Editor {
                 .or_else(|| click_shape(self.tool, drag.start))
         };
         let Some(kind) = kind else { return };
-        let command = AnnotationCommand::Add {
-            kind,
-            style: self.palette.style(),
-        };
+        let style = self.palette.style();
+        self.change(AnnotationCommand::Add { kind, style });
+    }
+
+    /// Applies one edit and renders the result.
+    fn change(&mut self, command: AnnotationCommand) {
         if self.document.apply(command).is_ok() {
             self.edited = true;
             self.render();
         }
+    }
+
+    /// Chooses a tool: the text being typed is kept, and the selection goes with the select tool.
+    fn choose(&mut self, tool: Tool) {
+        if tool != Tool::Select {
+            self.selected = None;
+        }
+        self.tool = tool;
+        show_tool(self);
     }
 
     /// The finished image as PNG, with its pixels.
@@ -422,11 +537,22 @@ fn handle(
             Some(0)
         }
         WM_LBUTTONDOWN => {
+            // A click elsewhere ends the text being typed.
+            commit_text(cell, window);
             let mut editor = cell.try_borrow_mut().ok()?;
             let point = view(&editor, window).to_image(low(lparam), high(lparam));
             if point.y < 0.0 {
                 return None;
             }
+            match editor.tool {
+                Tool::Text => {
+                    open_text_box(&mut editor, window, (low(lparam), high(lparam)), point);
+                    return Some(0);
+                }
+                Tool::Select => editor.selected = editor.document.hit_test(point),
+                _ => {}
+            }
+            invalidate(window);
             editor.drag = Some(Drag {
                 start: point,
                 current: point,
@@ -463,6 +589,15 @@ fn handle(
             Some(0)
         }
         WM_KEYDOWN | WM_SYSKEYDOWN => key(cell, window, wparam as u32).then_some(0),
+        WM_TEXT_DONE => {
+            if wparam == TEXT_KEEP {
+                commit_text(cell, window);
+            } else {
+                drop_text(cell);
+            }
+            invalidate(window);
+            Some(0)
+        }
         WM_CLOSE => {
             close(cell, window);
             Some(0)
@@ -482,271 +617,4 @@ fn high(lparam: LPARAM) -> i32 {
 fn invalidate(window: HWND) {
     // SAFETY: plain call on our window.
     unsafe { InvalidateRect(window, null(), 0) };
-}
-
-/// The editor's keys; false for anything else.
-fn key(cell: &RefCell<Editor>, window: HWND, key: u32) -> bool {
-    let held = held_keys();
-    let id = match key {
-        vk::ESCAPE => {
-            close(cell, window);
-            return true;
-        }
-        0x5A if held.ctrl && held.shift => REDO_ID,
-        0x5A if held.ctrl => UNDO_ID,
-        0x59 if held.ctrl => REDO_ID,
-        0x43 if held.ctrl => COPY_ID,
-        0x53 if held.ctrl => SAVE_ID,
-        vk::T if held.alt => PIN_ID,
-        letter if !held.ctrl && !held.alt => {
-            let Some(tool) = char::from_u32(letter).and_then(Tool::from_key) else {
-                return false;
-            };
-            let Ok(mut editor) = cell.try_borrow_mut() else {
-                return false;
-            };
-            editor.tool = tool;
-            show_tool(&editor);
-            return true;
-        }
-        _ => return false,
-    };
-    command(cell, window, id);
-    true
-}
-
-/// A button or its key.
-fn command(cell: &RefCell<Editor>, window: HWND, id: usize) {
-    if let Some(index) = id
-        .checked_sub(TOOL_ID)
-        .filter(|index| *index < Tool::ALL.len())
-    {
-        if let Ok(mut editor) = cell.try_borrow_mut() {
-            editor.tool = Tool::ALL[index];
-            show_tool(&editor);
-        }
-        return;
-    }
-    match id {
-        COLOR_ID | WIDTH_ID | UNDO_ID | REDO_ID => {
-            let Ok(mut editor) = cell.try_borrow_mut() else {
-                return;
-            };
-            match id {
-                COLOR_ID => editor.palette = editor.palette.next_color(),
-                WIDTH_ID => editor.palette = editor.palette.next_width(),
-                UNDO_ID if editor.document.undo() => editor.render(),
-                REDO_ID if editor.document.redo() => editor.render(),
-                _ => {}
-            }
-            invalidate(window);
-        }
-        COPY_ID | PIN_ID => finish(cell, window, id == PIN_ID),
-        SAVE_ID => save(cell, window),
-        _ => {}
-    }
-}
-
-/// Copy (the history records the copy) or pin (recorded as an edited image), then close.
-fn finish(cell: &RefCell<Editor>, window: HWND, pin: bool) {
-    let Some((png, pixels, strings)) = cell.try_borrow_mut().ok().and_then(|mut editor| {
-        let (png, pixels) = editor.exported()?;
-        editor.edited = false;
-        if pin {
-            editor.record(png.clone(), &pixels);
-        }
-        Some((png, pixels, editor.strings))
-    }) else {
-        return;
-    };
-    if pin {
-        pins::open(&pixels, png, None, strings);
-    } else {
-        let picture = PasteRepresentation::Image {
-            format: ImageFormat::Png,
-            width: pixels.width,
-            height: pixels.height,
-            bytes: png,
-        };
-        clipboard::write(window, &paste::outputs(&[picture], false));
-    }
-    // SAFETY: our own window; nothing holds the editor now.
-    unsafe { DestroyWindow(window) };
-}
-
-/// Asks where to save the finished image and writes it there; it is kept in the history too.
-fn save(cell: &RefCell<Editor>, window: HWND) {
-    let Some((png, pixels, strings)) = cell.try_borrow().ok().and_then(|editor| {
-        editor
-            .exported()
-            .map(|(png, pixels)| (png, pixels, editor.strings))
-    }) else {
-        return;
-    };
-    // The dialog runs its own message loop: the editor is not held meanwhile.
-    let name = screenshot_name(local_time());
-    let Some(path) = save_path(window, &name, strings.png_image, "*.png", "png") else {
-        return;
-    };
-    match std::fs::write(&path, &png) {
-        Ok(()) => {
-            if let Ok(mut editor) = cell.try_borrow_mut() {
-                editor.edited = false;
-                editor.record(png, &pixels);
-            }
-        }
-        Err(error) => message(
-            strings.app_name,
-            &format!("{}\n\n{error}", strings.save_failed),
-            MB_ICONERROR,
-        ),
-    }
-}
-
-/// Closes the editor, asking first when there are edits not copied, saved or pinned.
-fn close(cell: &RefCell<Editor>, window: HWND) {
-    let Some((edited, strings)) = cell
-        .try_borrow()
-        .ok()
-        .map(|editor| (editor.edited, editor.strings))
-    else {
-        return;
-    };
-    if edited {
-        let (title, text) = (wide(strings.editor_title), wide(strings.discard_changes));
-        // SAFETY: both strings are NUL-terminated; the box is owned by our window.
-        let answer = unsafe {
-            MessageBoxW(
-                window,
-                text.as_ptr(),
-                title.as_ptr(),
-                MB_YESNO | MB_ICONQUESTION,
-            )
-        };
-        if answer != IDYES {
-            return;
-        }
-    }
-    // SAFETY: our own window.
-    unsafe { DestroyWindow(window) };
-}
-
-/// Draws the background, the image, the shape under way and the colour swatch, through a
-/// bitmap so nothing flickers.
-fn paint(editor: &Editor, window: HWND) {
-    let client = client_rect(window);
-    let view = view(editor, window);
-    let mut paint = PAINTSTRUCT::default();
-    let info = bitmap_info(editor.width as i32, editor.height as i32);
-    // SAFETY: drawing into a memory bitmap of the client's size, copied to the window between
-    // BeginPaint and EndPaint; every GDI object made here is selected out and deleted.
-    unsafe {
-        let dc = BeginPaint(window, &raw mut paint);
-        let memory = CreateCompatibleDC(dc);
-        let bitmap = CreateCompatibleBitmap(dc, client.right.max(1), client.bottom.max(1));
-        let previous_bitmap = SelectObject(memory, bitmap);
-        let background = CreateSolidBrush(BACKGROUND);
-        FillRect(memory, &raw const client, background);
-        DeleteObject(background);
-        if !editor.composite.is_empty() {
-            let (right, bottom) = view.to_window(AnnotationPoint {
-                x: editor.width as f32,
-                y: editor.height as f32,
-            });
-            SetStretchBltMode(memory, HALFTONE);
-            StretchDIBits(
-                memory,
-                view.left,
-                view.top,
-                right - view.left,
-                bottom - view.top,
-                0,
-                0,
-                editor.width as i32,
-                editor.height as i32,
-                editor.composite.as_ptr().cast(),
-                &raw const info,
-                DIB_RGB_COLORS,
-                SRCCOPY,
-            );
-        }
-        draw_gesture(editor, memory, view);
-        draw_swatch(editor, memory, window);
-        BitBlt(dc, 0, 0, client.right, client.bottom, memory, 0, 0, SRCCOPY);
-        SelectObject(memory, previous_bitmap);
-        DeleteObject(bitmap);
-        DeleteDC(memory);
-        EndPaint(window, &raw const paint);
-    }
-}
-
-/// Outlines the shape under way in the chosen colour (the core renders it once it is added).
-fn draw_gesture(editor: &Editor, dc: windows_sys::Win32::Graphics::Gdi::HDC, view: View) {
-    let Some(drag) = &editor.drag else { return };
-    let color = editor.palette.color();
-    let colorref = u32::from(color.r) | (u32::from(color.g) << 8) | (u32::from(color.b) << 16);
-    let width = ((editor.palette.width() * view.scale).round() as i32).max(1);
-    let (x0, y0) = view.to_window(drag.start);
-    let (x1, y1) = view.to_window(drag.current);
-    // SAFETY: the pen and brush are selected out and the pen deleted before returning.
-    unsafe {
-        let pen = CreatePen(PS_SOLID, width, colorref);
-        let old_pen = SelectObject(dc, pen);
-        let old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-        match editor.tool {
-            Tool::Rect | Tool::Mosaic | Tool::Blur => {
-                Rectangle(dc, x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1));
-            }
-            Tool::Ellipse => {
-                Ellipse(dc, x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1));
-            }
-            Tool::Line | Tool::Arrow => {
-                MoveToEx(dc, x0, y0, null_mut());
-                LineTo(dc, x1, y1);
-            }
-            Tool::Pen | Tool::Highlighter => {
-                let points: Vec<POINT> = drag
-                    .points
-                    .iter()
-                    .map(|point| {
-                        let (x, y) = view.to_window(*point);
-                        POINT { x, y }
-                    })
-                    .collect();
-                Polyline(
-                    dc,
-                    points.as_ptr(),
-                    i32::try_from(points.len()).unwrap_or(i32::MAX),
-                );
-            }
-            Tool::Step => {}
-        }
-        SelectObject(dc, old_brush);
-        SelectObject(dc, old_pen);
-        DeleteObject(pen);
-    }
-}
-
-/// A square of the chosen colour, with a border as thick as the chosen width, at the right end
-/// of the button rows.
-fn draw_swatch(editor: &Editor, dc: windows_sys::Win32::Graphics::Gdi::HDC, window: HWND) {
-    let scale = |size: i32| size * dpi(window) / BASE_DPI;
-    let client = client_rect(window);
-    let color = editor.palette.color();
-    let colorref = u32::from(color.r) | (u32::from(color.g) << 8) | (u32::from(color.b) << 16);
-    let side = scale(SWATCH);
-    let left = client.right - side - scale(GAP) * 2;
-    let top = scale(GAP) + (scale(BUTTON_HEIGHT) - side) / 2;
-    let square = RECT {
-        left,
-        top,
-        right: left + side,
-        bottom: top + side,
-    };
-    // SAFETY: the brush is deleted after use.
-    unsafe {
-        let brush = CreateSolidBrush(colorref);
-        FillRect(dc, &raw const square, brush);
-        DeleteObject(brush);
-    }
 }

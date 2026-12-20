@@ -17,7 +17,8 @@ Nothing has been released yet. This section records what exists on `main` so far
   as plain text, copy, pin or delete. Content password managers mark as hidden from clipboard monitors is never
   stored. The tray menu also takes screenshots (Ctrl+Alt+A: drag out an area; it is copied and kept in the
   history; hold Shift when releasing to pin it on the screen instead, Ctrl to copy the text in it, Alt to save it as a file, or Ctrl+Shift to annotate it), annotates images (rectangles, ellipses, lines,
-  arrows, pen, highlighter, numbered steps, mosaic and blur, with undo; Ctrl+E in the history), copies the text in
+  arrows, pen, highlighter, text, numbered steps, mosaic and blur; select to move or delete, eraser, crop, undo;
+  Ctrl+E in the history), copies the text in
   an image with Windows' own recognition (Ctrl+Shift+C in the history, or Copy Text on a pin), pins images from the history with Alt+T
   (drag to move, wheel to zoom, double-click or Esc to close, right-click to copy, copy its text or save it), keeps snippets (Alt+D adds the selected text to a group, Ctrl+[ and Ctrl+] switch between the history
   and the groups), exports and imports the pinned items, starts Supercy with Windows, and has a Settings submenu (language, pasting, search mode, shortcut);

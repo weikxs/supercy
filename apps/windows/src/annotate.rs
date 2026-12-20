@@ -17,6 +17,8 @@ const MAXIMUM_POINTS: usize = 10_000;
 /// What a drag or a click draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
+    /// Select a shape to move or delete it.
+    Select,
     /// A rectangle.
     Rect,
     /// An ellipse.
@@ -29,41 +31,55 @@ pub enum Tool {
     Pen,
     /// A highlighter stroke.
     Highlighter,
+    /// Text (click, then type).
+    Text,
     /// A numbered circle (click).
     Step,
     /// Pixelation.
     Mosaic,
     /// Blur.
     Blur,
+    /// Deletes the shapes it passes over.
+    Eraser,
+    /// The part of the image to keep.
+    Crop,
 }
 
 impl Tool {
     /// Every tool, in toolbar order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 13] = [
+        Self::Select,
         Self::Rect,
         Self::Ellipse,
         Self::Line,
         Self::Arrow,
         Self::Pen,
         Self::Highlighter,
+        Self::Text,
         Self::Step,
         Self::Mosaic,
         Self::Blur,
+        Self::Eraser,
+        Self::Crop,
     ];
 
     /// The key that chooses it (as on macOS).
     #[must_use]
     pub fn key(self) -> char {
         match self {
+            Self::Select => 'v',
             Self::Rect => 'r',
             Self::Ellipse => 'o',
             Self::Line => 'l',
             Self::Arrow => 'a',
             Self::Pen => 'p',
             Self::Highlighter => 'h',
+            Self::Text => 't',
             Self::Step => 'n',
             Self::Mosaic => 'm',
             Self::Blur => 'b',
+            Self::Eraser => 'e',
+            Self::Crop => 'c',
         }
     }
 
@@ -75,10 +91,11 @@ impl Tool {
             .find(|tool| tool.key() == key.to_ascii_lowercase())
     }
 
-    /// Whether it draws a freehand stroke rather than a shape between two corners.
+    /// Whether a drag with it follows the pointer's path (pen, highlighter, eraser) rather than
+    /// two corners.
     #[must_use]
     pub fn is_stroke(self) -> bool {
-        matches!(self, Self::Pen | Self::Highlighter)
+        matches!(self, Self::Pen | Self::Highlighter | Self::Eraser)
     }
 }
 
@@ -273,7 +290,13 @@ pub fn drag_shape(
             rect: free,
             radius: blur_radius(strength),
         }),
-        Tool::Pen | Tool::Highlighter | Tool::Step => None,
+        Tool::Pen
+        | Tool::Highlighter
+        | Tool::Step
+        | Tool::Select
+        | Tool::Text
+        | Tool::Eraser
+        | Tool::Crop => None,
     }
 }
 
@@ -289,6 +312,41 @@ pub fn stroke_shape(tool: Tool, points: &[AnnotationPoint]) -> Option<Annotation
         Tool::Highlighter => Some(AnnotationShapeKind::Highlighter { points: kept }),
         _ => None,
     }
+}
+
+/// Radius of the eraser, in points (as on macOS).
+pub const ERASER_RADIUS: f32 = 8.0;
+/// Size of new text, in points.
+pub const TEXT_SIZE: f32 = 20.0;
+
+/// Fonts in the Windows font folder that cover Chinese and Latin text, best first, with the face
+/// to use in a collection. The core ships no font (it draws text with the one it is given).
+pub const FONT_CANDIDATES: [(&str, u32); 3] =
+    [("msyh.ttc", 0), ("simsun.ttc", 0), ("segoeui.ttf", 0)];
+
+/// The crop box a drag makes, kept inside the image; `None` when it is too small.
+#[must_use]
+pub fn crop_box(
+    start: AnnotationPoint,
+    end: AnnotationPoint,
+    width: u32,
+    height: u32,
+) -> Option<AnnotationRect> {
+    let rect = box_between(start, end, false);
+    let left = rect.x.max(0.0);
+    let top = rect.y.max(0.0);
+    // Image sides are far below the range where f32 loses whole pixels.
+    #[allow(clippy::cast_precision_loss)]
+    let (right, bottom) = (
+        (rect.x + rect.width).min(width as f32),
+        (rect.y + rect.height).min(height as f32),
+    );
+    (right - left >= MINIMUM_DRAG && bottom - top >= MINIMUM_DRAG).then_some(AnnotationRect {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    })
 }
 
 /// What a click makes: a numbered circle with the step tool (the core numbers it).
@@ -424,6 +482,22 @@ mod tests {
         assert_eq!(stroke_shape(Tool::Highlighter, &[point(1.0, 1.0)]), None);
         assert!(click_shape(Tool::Step, point(3.0, 4.0)).is_some());
         assert!(click_shape(Tool::Rect, point(3.0, 4.0)).is_none());
+    }
+
+    #[test]
+    fn crop_boxes_stay_inside_the_image() {
+        assert_eq!(
+            crop_box(point(-20.0, -20.0), point(50.0, 60.0), 40, 100),
+            Some(AnnotationRect {
+                x: 0.0,
+                y: 0.0,
+                width: 40.0,
+                height: 60.0
+            })
+        );
+        assert_eq!(crop_box(point(50.0, 50.0), point(80.0, 80.0), 40, 40), None);
+        assert!(drag_shape(Tool::Crop, point(0.0, 0.0), point(30.0, 30.0), false, 4.0).is_none());
+        assert!(Tool::Eraser.is_stroke() && !Tool::Select.is_stroke());
     }
 
     #[test]
