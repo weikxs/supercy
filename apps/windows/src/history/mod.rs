@@ -35,6 +35,8 @@ pub enum Action {
     PinImage(Vec<u8>),
     /// Copy the text in this PNG image.
     ReadImage(Vec<u8>),
+    /// Annotate this PNG image.
+    EditImage(Vec<u8>),
     /// The selected text was added to the snippet group of this name.
     Added(String),
     /// The core refused; the message says why.
@@ -184,6 +186,9 @@ impl History {
             Command::CopyText => self
                 .selected_png()
                 .map_or(Action::Nothing, Action::ReadImage),
+            Command::Edit => self
+                .selected_png()
+                .map_or(Action::Nothing, Action::EditImage),
             Command::AddToSnippets => self.add_to_snippets(),
             Command::Delete => self.delete(),
             Command::Up
@@ -545,8 +550,9 @@ mod tests {
         );
         assert_eq!(
             history.apply(Command::CopyText, NOW),
-            Action::ReadImage(png)
+            Action::ReadImage(png.clone())
         );
+        assert_eq!(history.apply(Command::Edit, NOW), Action::EditImage(png));
     }
 
     #[test]

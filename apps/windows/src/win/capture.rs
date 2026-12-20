@@ -129,6 +129,8 @@ pub enum Intent {
     Read,
     /// Save it to a file (Alt).
     Save,
+    /// Annotate it (Ctrl and Shift).
+    Edit,
 }
 
 /// What the user chose.
@@ -300,7 +302,10 @@ fn handle(
             if let Some(start) = selecting.start.take() {
                 let area = Area::between(start, point_of(lparam, bounds), bounds);
                 if area.is_area() {
-                    let intent = if held_keys().alt {
+                    let both = MK_CONTROL | MK_SHIFT;
+                    let intent = if wparam & both == both {
+                        Intent::Edit
+                    } else if held_keys().alt {
                         Intent::Save
                     } else if wparam & MK_CONTROL != 0 {
                         Intent::Read

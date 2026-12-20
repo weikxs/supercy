@@ -41,6 +41,24 @@ pub struct Strings {
     pub pins_already_pinned: &'static str,
     /// Import results.
     pub pins_skipped: &'static str,
+    /// The annotation editor's title.
+    pub editor_title: &'static str,
+    /// The editor's tools, in `annotate::Tool::ALL` order.
+    pub tools: [&'static str; 9],
+    /// Editor buttons.
+    pub color: &'static str,
+    /// Editor buttons.
+    pub width: &'static str,
+    /// Editor buttons.
+    pub undo: &'static str,
+    /// Editor buttons.
+    pub redo: &'static str,
+    /// Editor buttons: pin the result to the screen.
+    pub pin_to_screen: &'static str,
+    /// Closing the editor with edits not copied, saved or pinned.
+    pub discard_changes: &'static str,
+    /// The image could not be opened in the editor.
+    pub editor_open_failed: &'static str,
     /// Tray menu: pause for 15 minutes.
     pub pause_15: &'static str,
     /// Tray menu: pause for an hour.
@@ -113,6 +131,25 @@ const ENGLISH: Strings = Strings {
     pins_pinned_existing: "Pinned from history",
     pins_already_pinned: "Already pinned",
     pins_skipped: "Empty, skipped",
+    editor_title: "Supercy Annotation",
+    tools: [
+        "Rectangle",
+        "Ellipse",
+        "Line",
+        "Arrow",
+        "Pen",
+        "Highlighter",
+        "Step",
+        "Mosaic",
+        "Blur",
+    ],
+    color: "Colour",
+    width: "Width",
+    undo: "Undo",
+    redo: "Redo",
+    pin_to_screen: "Pin",
+    discard_changes: "Close without keeping the changes?",
+    editor_open_failed: "The image could not be opened for annotation.",
     no_text_found: "No text was found in the image. Windows reads the languages installed under Settings → Time & language → Language.",
     pause_15: "Pause for 15 Minutes",
     pause_60: "Pause for 1 Hour",
@@ -160,6 +197,25 @@ const CHINESE: Strings = Strings {
     pins_pinned_existing: "从历史中置顶",
     pins_already_pinned: "原本已置顶",
     pins_skipped: "内容为空，已跳过",
+    editor_title: "Supercy 标注",
+    tools: [
+        "矩形",
+        "椭圆",
+        "直线",
+        "箭头",
+        "画笔",
+        "荧光笔",
+        "序号",
+        "马赛克",
+        "模糊",
+    ],
+    color: "颜色",
+    width: "粗细",
+    undo: "撤销",
+    redo: "重做",
+    pin_to_screen: "贴图",
+    discard_changes: "关闭并放弃这些修改吗？",
+    editor_open_failed: "无法打开这张图片进行标注。",
     no_text_found: "图片中没有找到文字。Windows 只识别“设置 → 时间和语言 → 语言”里已安装的语言。",
     pause_15: "暂停 15 分钟",
     pause_60: "暂停 1 小时",

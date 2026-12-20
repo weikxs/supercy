@@ -45,6 +45,8 @@ pub mod vk {
     pub const D: u32 = 0x44;
     /// The `C` key.
     pub const C: u32 = 0x43;
+    /// The `E` key.
+    pub const E: u32 = 0x45;
     /// `[` on a US keyboard (`VK_OEM_4`).
     pub const OPEN_BRACKET: u32 = 0xDB;
     /// `]` on a US keyboard (`VK_OEM_6`).
@@ -164,6 +166,8 @@ pub enum Command {
     AddToSnippets,
     /// Copy the text in the selected image.
     CopyText,
+    /// Annotate the selected image.
+    Edit,
     /// List the next of the history and the snippet groups.
     NextSource,
     /// List the previous of the history and the snippet groups.
@@ -206,6 +210,7 @@ pub fn command(key: u32, held: Held) -> Option<Command> {
         vk::T if alt => Some(Command::PinToScreen),
         vk::D if alt => Some(Command::AddToSnippets),
         vk::C if ctrl && shift => Some(Command::CopyText),
+        vk::E if ctrl => Some(Command::Edit),
         vk::CLOSE_BRACKET if ctrl => Some(Command::NextSource),
         vk::OPEN_BRACKET if ctrl => Some(Command::PreviousSource),
         key if ctrl && (vk::ONE..vk::ONE + 9).contains(&key) => {
@@ -298,6 +303,7 @@ mod tests {
             alt: false,
         };
         assert_eq!(command(vk::C, ctrl_shift), Some(Command::CopyText));
+        assert_eq!(command(vk::E, ctrl), Some(Command::Edit));
         assert_eq!(
             command(vk::C, ctrl),
             None,

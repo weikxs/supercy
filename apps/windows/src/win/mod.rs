@@ -8,6 +8,7 @@
 #![allow(
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
     clippy::cast_sign_loss
 )]
 
@@ -16,6 +17,7 @@ mod capture;
 mod clipboard;
 mod consts;
 mod dialogs;
+mod editor;
 mod keystore;
 mod ocr;
 mod pins;
