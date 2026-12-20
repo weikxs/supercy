@@ -6,7 +6,7 @@
 //! is closed, its peer goes silent, or it reaches its age or data limit for a new handshake.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::io::{ReadHalf, WriteHalf};
@@ -27,6 +27,10 @@ use crate::transport::BoxLink;
 const CONTROL_QUEUE: usize = 32;
 /// How long the closing record may take.
 const CLOSE_WAIT: Duration = Duration::from_millis(500);
+/// After closing, how long to keep reading (and discarding) until the other side closes too. Closing with
+/// unread data makes the system reset the connection, and the other side could lose the last records, such
+/// as the events that tell it it was removed.
+const LINGER: Duration = Duration::from_secs(1);
 
 type Reader = RecordReader<ReadHalf<BoxLink>>;
 type Writer = RecordWriter<WriteHalf<BoxLink>>;
@@ -56,6 +60,7 @@ pub(crate) async fn run(
     .unwrap_or(Err(EndReason::TimedOut));
     if let Err(reason) = started {
         close(&mut writer, reason).await;
+        drain(&mut reader).await;
         return;
     }
     let (data, data_queue) = mpsc::channel(SEND_QUEUE);
@@ -76,17 +81,21 @@ pub(crate) async fn run(
         Registered::Replaced(previous) => previous.close(EndReason::Duplicate),
         Registered::Lost => {
             close(&mut writer, EndReason::Duplicate).await;
+            drain(&mut reader).await;
             return;
         }
         Registered::Refused => {
             close(&mut writer, EndReason::Stopped).await;
+            drain(&mut reader).await;
             return;
         }
     }
+    let closing = Arc::new(AtomicBool::new(false));
     let receiving = {
         let task_shared = Arc::clone(shared);
+        let closing = Arc::clone(&closing);
         shared.spawn(async move {
-            read_loop(&task_shared, &mut reader, peer, &control).await;
+            read_loop(&task_shared, &mut reader, peer, &control, &closing).await;
         })
     };
     let mut loops = Loops {
@@ -96,8 +105,12 @@ pub(crate) async fn run(
         traffic,
     };
     let reason = write_loop(shared, &mut writer, &mut loops, peer).await;
-    receiving.abort();
+    closing.store(true, Ordering::SeqCst);
     close(&mut writer, reason).await;
+    if !receiving.is_finished() {
+        let _ = tokio::time::timeout(LINGER, reader_ended(&mut loops.control)).await;
+    }
+    receiving.abort();
     if shared.unregister(peer, id) {
         shared.deliver(Delivery::Down(peer, reason)).await;
     }
@@ -113,11 +126,26 @@ async fn close(writer: &mut Writer, reason: EndReason) {
     writer.shutdown().await;
 }
 
+/// Reads and discards until the other side closes, for at most [`LINGER`].
+async fn drain(reader: &mut Reader) {
+    let _ = tokio::time::timeout(LINGER, async { while reader.read().await.is_ok() {} }).await;
+}
+
+/// Waits until the receiving loop stops.
+async fn reader_ended(control: &mut mpsc::Receiver<Control>) {
+    while let Some(item) = control.recv().await {
+        if matches!(item, Control::ReaderEnded(_)) {
+            return;
+        }
+    }
+}
+
 async fn read_loop(
     shared: &Shared,
     reader: &mut Reader,
     peer: DeviceId,
     control: &mpsc::Sender<Control>,
+    closing: &AtomicBool,
 ) {
     let reason = loop {
         let record = match tokio::time::timeout(shared.timers.idle, reader.read()).await {
@@ -126,6 +154,10 @@ async fn read_loop(
             Ok(Err(_)) => break EndReason::Protocol,
             Ok(Ok(record)) => record,
         };
+        if closing.load(Ordering::SeqCst) {
+            // The session is ending: nothing more reaches the host.
+            continue;
+        }
         match record.kind {
             RecordKind::Data => {
                 if !shared.deliver(Delivery::Frame(peer, record.body)).await {

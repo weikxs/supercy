@@ -27,7 +27,7 @@ use supervisor::{Command, NetworkSettings, Supervisor, register};
 /// Commands waiting for the supervisor.
 const COMMAND_QUEUE: usize = 8;
 /// How long stopping waits for sessions to send their closing record.
-const STOP_LINGER: Duration = Duration::from_secs(1);
+const STOP_LINGER: Duration = Duration::from_secs(3);
 
 /// What a sync service needs.
 pub struct SyncConfig {
