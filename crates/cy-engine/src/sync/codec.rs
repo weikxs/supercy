@@ -153,7 +153,8 @@ pub(crate) fn op_record(op: &SignedOp, until_ms: u64) -> Record {
 }
 
 pub(crate) fn read_op(value: &SecretBytes) -> Result<SignedOp, EngineError> {
-    match Message::decode(value.expose()) {
+    // The log keeps whole operations; an image may be larger than one frame.
+    match Message::decode_whole(value.expose()) {
         Ok(Message::Op(op)) => Ok(op),
         _ => Err(EngineError::Store(StoreError::Corrupt)),
     }
