@@ -120,6 +120,17 @@ final class HistoryViewModelTests: XCTestCase {
         XCTAssertEqual(KeyCommand.from(keyCode: 126, modifiers: [.option, .command]), .movePinUp)
         XCTAssertEqual(KeyCommand.from(keyCode: 125, modifiers: [.option, .command]), .movePinDown)
     }
+
+    func testTheSettingsAreReadOnceAndAgainAfterTheyChanged() throws {
+        let (rig, model) = try filled([])
+        var changed = try rig.engine.settings()
+        changed.pastePlainByDefault = !(model.settings?.pastePlainByDefault ?? false)
+        _ = try rig.engine.updateSettings(settings: changed)
+
+        XCTAssertNotEqual(model.settings?.pastePlainByDefault, changed.pastePlainByDefault, "kept until reloaded")
+        model.reloadSettings()
+        XCTAssertEqual(model.settings?.pastePlainByDefault, changed.pastePlainByDefault)
+    }
 }
 
 final class KeyCommandTests: XCTestCase {
@@ -165,16 +176,5 @@ final class HistoryPagingTests: XCTestCase {
         model.selectedIndex = 198
         model.moveSelection(by: 1)
         XCTAssertEqual(model.items.count, 250, "moving to the last row fetches the next page")
-    }
-
-    func testTheSettingsAreReadOnceAndAgainAfterTheyChanged() throws {
-        let (rig, model) = try filled([])
-        var changed = try rig.engine.settings()
-        changed.pastePlainByDefault = !(model.settings?.pastePlainByDefault ?? false)
-        _ = try rig.engine.updateSettings(settings: changed)
-
-        XCTAssertNotEqual(model.settings?.pastePlainByDefault, changed.pastePlainByDefault, "kept until reloaded")
-        model.reloadSettings()
-        XCTAssertEqual(model.settings?.pastePlainByDefault, changed.pastePlainByDefault)
     }
 }
