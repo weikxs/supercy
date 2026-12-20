@@ -27,6 +27,8 @@ public struct SelectionState: Equatable {
     /// What a click would select now: the window under the pointer or the whole display.
     public let highlight: CGRect?
     private let hovered: CaptureWindow?
+    /// The interface element offered under the pointer, if any.
+    private let hoveredElement: CGRect?
 
     /// Points the arrow keys move a selection; ⌥ moves by `largeStep`.
     public static let step: CGFloat = 1
@@ -42,7 +44,8 @@ public struct SelectionState: Equatable {
     }
 
     private init(bounds: CGRect, windows: [CaptureWindow], phase: Phase, selection: CGRect?,
-                 selectedWindow: CaptureWindow?, highlight: CGRect?, hovered: CaptureWindow?) {
+                 selectedWindow: CaptureWindow?, highlight: CGRect?, hovered: CaptureWindow?,
+                 hoveredElement: CGRect? = nil) {
         self.bounds = bounds
         self.windows = windows
         self.phase = phase
@@ -50,13 +53,16 @@ public struct SelectionState: Equatable {
         self.selectedWindow = selectedWindow
         self.highlight = highlight
         self.hovered = hovered
+        self.hoveredElement = hoveredElement
     }
 
     private func with(phase: Phase? = nil, selection: CGRect?? = nil, selectedWindow: CaptureWindow?? = nil,
-                      highlight: CGRect?? = nil, hovered: CaptureWindow?? = nil) -> SelectionState {
+                      highlight: CGRect?? = nil, hovered: CaptureWindow?? = nil,
+                      hoveredElement: CGRect?? = nil) -> SelectionState {
         SelectionState(bounds: bounds, windows: windows, phase: phase ?? self.phase,
                        selection: selection ?? self.selection, selectedWindow: selectedWindow ?? self.selectedWindow,
-                       highlight: highlight ?? self.highlight, hovered: hovered ?? self.hovered)
+                       highlight: highlight ?? self.highlight, hovered: hovered ?? self.hovered,
+                       hoveredElement: hoveredElement ?? self.hoveredElement)
     }
 
     public var hasSelection: Bool { phase == .selected && selection != nil }
@@ -64,11 +70,13 @@ public struct SelectionState: Equatable {
     /// Whether the action bar should show: a finished selection, not while dragging.
     public var showsActions: Bool { hasSelection }
 
-    /// The pointer moved with no button down.
-    public func hovering(at point: CGPoint) -> SelectionState {
+    /// The pointer moved with no button down. `element` is the interface element under it, when
+    /// the app was asked (it is offered instead of its window when it fits, FR-10.3).
+    public func hovering(at point: CGPoint, element: CGRect? = nil) -> SelectionState {
         guard phase == .choosing else { return self }
         let window = CaptureWindow.window(at: point, in: windows)
-        return with(highlight: .some(area(of: window)), hovered: .some(window))
+        let part = CaptureWindow.element(element, in: window).flatMap { CaptureGeometry.snapped($0, in: bounds) }
+        return with(highlight: .some(part ?? area(of: window)), hovered: .some(window), hoveredElement: .some(part))
     }
 
     /// The part of `window` on this display, or the whole display without a window.
@@ -87,7 +95,13 @@ public struct SelectionState: Equatable {
         if let selection, let handle = handle(at: point) {
             return with(phase: .adjusting(handle: handle, start: point, original: selection))
         }
-        let base = (phase == .choosing ? self : cleared()).hovering(at: point)
+        // An element found by the hover is kept; otherwise what is under the pointer is looked up.
+        let base: SelectionState
+        if phase == .choosing {
+            base = hoveredElement == nil ? hovering(at: point) : self
+        } else {
+            base = cleared().hovering(at: point)
+        }
         return base.with(phase: .drawing(anchor: point), selection: .some(nil))
     }
 
@@ -97,7 +111,7 @@ public struct SelectionState: Equatable {
         case let .drawing(anchor):
             let spanned = CaptureGeometry.rect(from: anchor, to: point)
             guard max(spanned.width, spanned.height) >= CaptureGeometry.dragThreshold else {
-                return with(selection: .some(nil), highlight: .some(area(of: hovered)))
+                return with(selection: .some(nil), highlight: .some(hoveredElement ?? area(of: hovered)))
             }
             return with(selection: .some(CaptureGeometry.snapped(spanned, in: bounds)), highlight: .some(nil))
         case let .adjusting(handle, start, original):
@@ -117,6 +131,11 @@ public struct SelectionState: Equatable {
             let dragged = self.dragged(to: point)
             if let region = dragged.selection {
                 return dragged.with(phase: .selected, selection: .some(region), selectedWindow: .some(nil))
+            }
+            // A click takes the element under the pointer, or else its whole window (taken alone,
+            // without what covers it).
+            if let element = hoveredElement {
+                return with(phase: .selected, selection: .some(element), selectedWindow: .some(nil), highlight: .some(nil))
             }
             return with(phase: .selected, selection: .some(area(of: hovered)), selectedWindow: .some(hovered),
                         highlight: .some(nil))

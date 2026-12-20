@@ -22,6 +22,23 @@ final class SelectionStateTests: XCTestCase {
         XCTAssertEqual(state.hovering(at: point(50, 850)).highlight, display)
     }
 
+    func testAnInterfaceElementUnderThePointerIsOfferedAndClickedInsteadOfItsWindow() {
+        let button = CGRect(x: 150, y: 150, width: 80, height: 24)
+        let hovered = fresh().hovering(at: point(160, 160), element: button)
+        XCTAssertEqual(hovered.highlight, button)
+
+        let clicked = hovered.pressed(at: point(160, 160)).released(at: point(161, 160))
+        XCTAssertEqual(clicked.selection, button)
+        XCTAssertNil(clicked.selectedWindow, "an element is a region, not a window capture")
+
+        XCTAssertEqual(fresh().hovering(at: point(160, 160), element: editor.frame).highlight, editor.frame,
+                       "an element as large as its window offers the window")
+        XCTAssertEqual(fresh().hovering(at: point(160, 160), element: CGRect(x: 150, y: 150, width: 4, height: 4))
+            .highlight, editor.frame, "tiny elements are skipped")
+        XCTAssertEqual(fresh().hovering(at: point(160, 160), element: CGRect(x: 900, y: 50, width: 80, height: 24))
+            .highlight, editor.frame, "an element outside the window is ignored")
+    }
+
     func testClickingAWindowSelectsItAndRemembersWhichOne() {
         let state = fresh().hovering(at: point(200, 200)).pressed(at: point(200, 200)).released(at: point(201, 200))
 

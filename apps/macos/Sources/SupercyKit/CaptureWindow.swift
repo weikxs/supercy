@@ -7,10 +7,13 @@ public struct CaptureWindow: Equatable {
     public let id: UInt32
     /// The window's frame in display space (may extend past the display).
     public let frame: CGRect
+    /// The process that owns the window, to ask it for the interface element under the pointer.
+    public let pid: Int32
 
-    public init(id: UInt32, frame: CGRect) {
+    public init(id: UInt32, frame: CGRect, pid: Int32 = 0) {
         self.id = id
         self.frame = frame
+        self.pid = pid
     }
 
     /// Windows smaller than this (points, either side) are not offered for selection.
@@ -31,13 +34,28 @@ public struct CaptureWindow: Equatable {
                   frame.width >= minimumSide, frame.height >= minimumSide,
                   frame.intersects(displayBounds)
             else { return nil }
-            return CaptureWindow(id: number, frame: frame.offsetBy(dx: -displayBounds.minX, dy: -displayBounds.minY))
+            let pid = (info["kCGWindowOwnerPID"] as? NSNumber)?.int32Value ?? 0
+            return CaptureWindow(id: number, frame: frame.offsetBy(dx: -displayBounds.minX, dy: -displayBounds.minY),
+                                 pid: pid)
         }
     }
 
     /// The front-most window under `point` (display space).
     public static func window(at point: CGPoint, in windows: [CaptureWindow]) -> CaptureWindow? {
         windows.first { $0.frame.contains(point) }
+    }
+
+    /// Interface elements smaller than this (points, either side) are not offered.
+    public static let minimumElementSide: CGFloat = 8
+
+    /// The interface element to offer under the pointer (FR-10.3): `element` (display space) when
+    /// it lies in `window`, is not tiny, and is clearly smaller than the window (else the window
+    /// itself is the better choice).
+    public static func element(_ element: CGRect?, in window: CaptureWindow?) -> CGRect? {
+        guard let element, let window, element.width >= minimumElementSide, element.height >= minimumElementSide,
+              window.frame.insetBy(dx: -1, dy: -1).contains(element) else { return nil }
+        let share = (element.width * element.height) / max(window.frame.width * window.frame.height, 1)
+        return share < 0.9 ? element : nil
     }
 
     private static func rect(from bounds: [String: Any]) -> CGRect? {
