@@ -120,6 +120,7 @@ fn forged_forwarded_and_future_operations_close_the_session() {
 #[test]
 fn many_deletes_in_a_minute_pause_the_peer_until_resumed() {
     let mut devices = connected(2);
+    let ids = [devices[0].id, devices[1].id];
     let peer = devices[1].id;
     let author = identity(&devices[0], 1);
 
@@ -141,7 +142,7 @@ fn many_deletes_in_a_minute_pause_the_peer_until_resumed() {
         devices[0].engine.paused_peers(),
         vec![(peer, PauseReason::ManyDeletes)]
     );
-    let hello = devices[1].engine.sync_hello(devices[0].id).unwrap();
+    let hello = devices[1].engine.sync_hello(ids[0]).unwrap();
     let refused = receive(&mut devices[0], peer, &hello[0], T0 + 2_000);
     assert_eq!(
         refused.fault,

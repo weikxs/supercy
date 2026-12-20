@@ -272,16 +272,17 @@ fn state_survives_a_restart_and_nothing_arrives_twice() {
 #[test]
 fn a_missing_operation_is_fetched_with_a_catch_up_request() {
     let mut devices = devices(2, T0);
+    let ids = [devices[0].id, devices[1].id];
     let mut queue = open_session(&mut devices, 0, 1);
     assert_clean(&pump(&mut devices, 0, 1, &mut queue, T0 + 1_000));
     copied(&mut devices[0].engine, "first", T0 + 2_000);
     copied(&mut devices[0].engine, "second", T0 + 3_000);
 
-    let live = devices[0].engine.sync_outbox(devices[1].id).unwrap();
+    let live = devices[0].engine.sync_outbox(ids[1]).unwrap();
     assert_eq!(live.len(), 2);
     let report = devices[1]
         .engine
-        .receive_sync(devices[0].id, &live[1], T0 + 4_000)
+        .receive_sync(ids[0], &live[1], T0 + 4_000)
         .unwrap();
     assert!(report.added.is_empty());
     assert_eq!(report.replies.len(), 1);
@@ -363,24 +364,19 @@ fn soft_deleted_items_are_purged_after_seven_days() {
 #[test]
 fn copies_while_sync_is_off_are_never_synced_and_nothing_is_received() {
     let mut devices = devices(2, T0);
+    let ids = [devices[0].id, devices[1].id];
     devices[0].set(|s| s.sync_enabled = false);
     copied(&mut devices[0].engine, "while off", T0 + 1_000);
     devices[0].set(|s| s.sync_enabled = true);
     devices[1].set(|s| s.sync_enabled = false);
 
-    let hello = devices[0].engine.sync_hello(devices[1].id).unwrap();
+    let hello = devices[0].engine.sync_hello(ids[1]).unwrap();
     let report = devices[1]
         .engine
-        .receive_sync(devices[0].id, &hello[0], T0 + 2_000)
+        .receive_sync(ids[0], &hello[0], T0 + 2_000)
         .unwrap();
     assert_eq!(report.fault, Some(cy_engine::SyncFault::NotRunning));
-    assert!(
-        devices[1]
-            .engine
-            .sync_outbox(devices[0].id)
-            .unwrap()
-            .is_empty()
-    );
+    assert!(devices[1].engine.sync_outbox(ids[0]).unwrap().is_empty());
 
     devices[1].set(|s| s.sync_enabled = true);
     assert_clean(&session(&mut devices, 0, 1, T0 + 3_000));
