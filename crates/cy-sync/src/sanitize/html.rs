@@ -116,6 +116,9 @@ pub fn sanitize_html(html: &str) -> Option<String> {
     Some(out)
 }
 
+/// A tag's attributes: lower-case names and raw values.
+type Attributes<'a> = Vec<(String, &'a str)>;
+
 /// One piece of markup.
 #[derive(Debug, PartialEq, Eq)]
 enum Token<'a> {
@@ -126,7 +129,7 @@ enum Token<'a> {
     /// A start tag with its attributes (lower-case names) and whether it ends in `/>`.
     Start {
         name: String,
-        attributes: Vec<(String, &'a str)>,
+        attributes: Attributes<'a>,
         closed: bool,
     },
     /// An end tag.
@@ -280,7 +283,7 @@ fn markup(text: &str) -> Option<(Token<'_>, &str)> {
 
 /// Attributes up to and including the closing `>`: the attributes, whether the tag ends in
 /// `/>`, and the text after it.
-fn attributes(mut text: &str) -> Option<(Vec<(String, &str)>, bool, &str)> {
+fn attributes(mut text: &str) -> Option<(Attributes<'_>, bool, &str)> {
     let mut list = Vec::new();
     let mut closed = false;
     loop {
@@ -313,19 +316,16 @@ fn attributes(mut text: &str) -> Option<(Vec<(String, &str)>, bool, &str)> {
 
 /// A quoted or unquoted attribute value and the text after it.
 fn attribute_value(text: &str) -> Option<(&str, &str)> {
-    match text.chars().next()? {
-        quote @ ('"' | '\'') => {
-            let body = &text[1..];
-            let end = body.find(quote)?;
-            Some((&body[..end], &body[end + 1..]))
-        }
-        _ => {
-            let end = text
-                .find(|c: char| is_space(c) || c == '>')
-                .unwrap_or(text.len());
-            Some((&text[..end], &text[end..]))
-        }
+    let first = text.chars().next()?;
+    if first == '"' || first == '\'' {
+        let body = &text[1..];
+        let end = body.find(first)?;
+        return Some((&body[..end], &body[end + 1..]));
     }
+    let end = text
+        .find(|c: char| is_space(c) || c == '>')
+        .unwrap_or(text.len());
+    Some((&text[..end], &text[end..]))
 }
 
 #[cfg(test)]
