@@ -2,7 +2,7 @@
 //! the members it finds, and hands what arrives to a [`SessionHost`]; [`SyncNode::stop`] closes every session,
 //! withdraws the announcement and closes the listening sockets.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::mpsc;
@@ -90,7 +90,7 @@ fn system_now_ms() -> u64 {
 /// A running sync service. Dropping it ends every task; [`Self::stop`] ends them in order.
 pub struct SyncNode {
     shared: Arc<Shared>,
-    supervisor: Option<JoinHandle<()>>,
+    supervisor: Mutex<Option<JoinHandle<()>>>,
     delivery: JoinHandle<()>,
 }
 
@@ -140,7 +140,7 @@ impl SyncNode {
         });
         Ok(Self {
             shared,
-            supervisor: Some(supervisor),
+            supervisor: Mutex::new(Some(supervisor)),
             delivery,
         })
     }
@@ -170,6 +170,12 @@ impl SyncNode {
         self.shared
             .data_sender(peer)
             .map(|queue| PeerSender { peer, queue })
+    }
+
+    /// Closes the session with `peer`, if there is one, because the layer above refused it (for example, it
+    /// paused sync with the peer). The peer may connect again later; the layer above refuses it again.
+    pub fn close_session(&self, peer: DeviceId) {
+        self.shared.close_peer(peer);
     }
 
     /// The group as this service knows it.
@@ -206,9 +212,19 @@ impl SyncNode {
     /// Stops sync: closes every session, withdraws the announcement and closes the listening sockets. The
     /// host still hears about the sessions that end.
     pub async fn stop(&mut self) {
+        self.shutdown().await;
+    }
+
+    /// [`Self::stop`] through a shared reference, for a node the layer above keeps behind an [`Arc`].
+    pub async fn shutdown(&self) {
         self.shared.stop_sessions();
         self.shared.command(Command::Stop).await;
-        if let Some(supervisor) = self.supervisor.take() {
+        let supervisor = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(supervisor) = supervisor {
             let _ = supervisor.await;
         }
         self.shared.finish_tasks(STOP_LINGER).await;
@@ -217,7 +233,11 @@ impl SyncNode {
 
 impl Drop for SyncNode {
     fn drop(&mut self) {
-        if let Some(supervisor) = &self.supervisor {
+        let supervisor = self
+            .supervisor
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(supervisor) = supervisor {
             supervisor.abort();
         }
         self.shared.abort_tasks();

@@ -522,3 +522,23 @@ fn random_jitter_stays_within_its_bound() {
 
     assert!((0..200).all(|_| jitter() <= JITTER_MAX));
 }
+
+#[tokio::test]
+async fn the_host_can_refuse_a_session() {
+    let (group, founder, member) = two_members();
+    let (directory, clock) = (SyncDirectory::default(), clock());
+    let mut a = start(founder, &group, &directory, &clock).await;
+    let mut b = start(member, &group, &directory, &clock).await;
+    a.host.wait_for("a session", is_up(b.id)).await;
+
+    a.node.close_session(a.id); // no session with itself: nothing happens
+    a.node.close_session(b.id);
+
+    a.host
+        .wait_for("the refusal", |s| {
+            s.contains(&Seen::Down(b.id, EndReason::Refused))
+        })
+        .await;
+    a.node.stop().await;
+    b.node.stop().await;
+}

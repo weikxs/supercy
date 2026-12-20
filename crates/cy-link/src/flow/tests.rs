@@ -37,6 +37,8 @@ pub(super) fn quick() -> Timers {
 
 /// Groups handed to a listener.
 type Stored = Arc<Mutex<Vec<Group>>>;
+/// What the opener's person was told, other than check codes.
+type Told = Arc<Mutex<Vec<String>>>;
 
 /// An open pairing window on device "Demo-Mac".
 pub(super) struct Opened {
@@ -48,6 +50,7 @@ pub(super) struct Opened {
     pub(super) random: [u8; 16],
     pub(super) task: JoinHandle<PairOutcome>,
     pub(super) stored: Stored,
+    pub(super) told: Told,
 }
 
 /// Opens a window for `group` (founded by `founder`) on `acceptor`; the person answers the check code with
@@ -62,9 +65,15 @@ pub(super) fn open_with(
     let dx_public = founder.dx_public();
     let opener = PairOpener::new(founder, "Demo-Mac", wait_ms, quick()).unwrap();
     let (events, mut asks) = mpsc::channel(4);
+    let told: Told = Arc::default();
+    let heard = Arc::clone(&told);
     tokio::spawn(async move {
         let mut held = Vec::new();
-        while let Some(OpenerEvent::CheckCode { answer, .. }) = asks.recv().await {
+        while let Some(event) = asks.recv().await {
+            let OpenerEvent::CheckCode { answer, .. } = event else {
+                heard.lock().unwrap().push(format!("{event:?}"));
+                continue;
+            };
             match confirm {
                 Some(decision) => {
                     let _ = answer.send(decision);
@@ -92,6 +101,7 @@ pub(super) fn open_with(
         random,
         task: tokio::spawn(run_pair_window(opener, acceptor, host, events)),
         stored,
+        told,
     }
 }
 
@@ -259,6 +269,15 @@ async fn three_wrong_codes_close_the_window() {
         opened.task.await.unwrap(),
         PairOutcome::Closed(CloseReason::CodeLocked)
     ));
+    // The person hears of each connection and each wrong code (the last one may still be on its way).
+    let expected = ["Connected", "WrongCode"].repeat(3);
+    for _ in 0..200 {
+        if opened.told.lock().unwrap().len() >= expected.len() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(opened.told.lock().unwrap().as_slice(), expected.as_slice());
 }
 
 #[tokio::test]
