@@ -42,14 +42,17 @@ A way around any of these is a vulnerability; please report it as above.
 
 ## Release packages and macOS
 
-Supercy is released for macOS only. Every release publishes `checksums.txt` with the SHA-256 of its disk image; the
-install script refuses a disk image that does not match it. Packages are built by GitHub Actions from this
+Supercy is released for macOS and Windows. Every release publishes `checksums.txt` with the SHA-256 of its macOS
+disk image and its Windows zip; the install script refuses a disk image that does not match it. Packages are built by GitHub Actions from this
 repository's source, never on a developer's machine.
 
 The macOS app is not signed with an Apple Developer ID or notarized by Apple. `checksums.txt` lets you confirm a
 download is the released file. The Homebrew cask and the install script check the checksum, then remove the
 quarantine attribute from the installed `Supercy.app` (`xattr -dr com.apple.quarantine`); otherwise macOS would
 refuse to open it the first time.
+
+The Windows `supercy.exe` is not signed either, so SmartScreen warns the first time; check the zip against
+`checksums.txt` (`Get-FileHash` in PowerShell) before choosing **Run anyway**.
 
 If you install the disk image by hand:
 
