@@ -13,7 +13,7 @@ mod snapshot;
 
 pub(crate) use fingerprint::primary_rep;
 pub use fingerprint::{FINGERPRINT_LEN, Fingerprint, FingerprintKey};
-pub use hlc::{DeviceTag, Hlc, HlcClock};
+pub use hlc::{DeviceTag, Hlc, HlcClock, MAX_HLC_COUNTER};
 pub use id::{IdError, ItemId};
 pub use item::{Item, SensitiveReason, Sensitivity, SourceApp};
 pub use rep::{ImageFormat, PNG_SIGNATURE, RepKind, Representation};

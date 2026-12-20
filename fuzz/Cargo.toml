@@ -14,6 +14,7 @@ cy-filter = { path = "../crates/cy-filter" }
 cy-model = { path = "../crates/cy-model" }
 cy-search = { path = "../crates/cy-search" }
 cy-store = { path = "../crates/cy-store", features = ["fuzzing"] }
+cy-sync = { path = "../crates/cy-sync" }
 
 # Not part of the main workspace: fuzzing needs a nightly toolchain.
 [workspace]
@@ -46,6 +47,13 @@ bench = false
 [[bin]]
 name = "annotation_document"
 path = "fuzz_targets/annotation_document.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sync_message"
+path = "fuzz_targets/sync_message.rs"
 test = false
 doc = false
 bench = false
