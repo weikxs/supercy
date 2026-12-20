@@ -82,7 +82,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW;
 use windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::WNDCLASSEXW;
 
-const CLASS: &str = "SupercyEditor";
+/// The editor window's class, by which the screenshot run finds it.
+pub(crate) const CLASS: &str = "SupercyEditor";
 
 const WM_PAINT: u32 = 0x000F;
 
@@ -270,7 +271,7 @@ fn show(
 }
 
 /// Hands the core a Windows font that covers Chinese and Latin text, for text and step numbers.
-fn load_font(document: &AnnotationDocument) {
+pub(crate) fn load_font(document: &AnnotationDocument) {
     let Some(windows) = std::env::var_os("WINDIR") else {
         return;
     };

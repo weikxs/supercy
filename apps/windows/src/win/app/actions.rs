@@ -10,8 +10,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, Unregister
 use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, PostQuitMessage, SetTimer};
 
 use super::{
-    App, CAPTURE_DELAY_MS, CAPTURE_HOTKEY_ID, CAPTURE_TIMER, HOTKEY_ID, PASTE_TIMER, TICK_TIMER,
-    TRAY_TIMER,
+    App, CAPTURE_DELAY_MS, CAPTURE_HOTKEY_ID, CAPTURE_TIMER, HOTKEY_ID, PASTE_TIMER, PREVIEW_CHARS,
+    TICK_TIMER, TRAY_TIMER, fill_popup,
 };
 use crate::capture::Frozen;
 use crate::history::{Action, History};
@@ -43,10 +43,6 @@ const MAC_CAPTURE_SHORTCUT: &str = "shift+cmd+2";
 const PASTE_DELAY_MS: u32 = 60;
 /// A tray click this soon after the history hid is the click that hid it: it does not reopen it.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
-/// Characters of text shown in the preview.
-const PREVIEW_CHARS: usize = 4_000;
-/// Characters of a row title.
-const TITLE_CHARS: usize = 120;
 const MINUTE_MS: u64 = 60_000;
 
 impl App {
@@ -300,18 +296,9 @@ impl App {
     }
 
     fn refill(&self) {
-        let Some(history) = &self.history else { return };
-        let rows = history.titles(TITLE_CHARS, self.strings.image);
-        self.popup
-            .fill(&rows, history.selected(), self.strings.empty);
-        // The hints line says which snippet group is listed.
-        match history.source_name() {
-            Some(group) => self
-                .popup
-                .set_hints(&format!("{group} · {}", self.strings.snippet_hints)),
-            None => self.popup.set_hints(self.strings.hints),
+        if let Some(history) = &self.history {
+            fill_popup(&self.popup, history, self.strings);
         }
-        self.show_preview();
     }
 
     /// A notification from a control: typing in the search field, a click or double click in the list.

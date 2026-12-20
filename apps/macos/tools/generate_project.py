@@ -7,10 +7,14 @@ Swift file:
 
     python3 apps/macos/tools/generate_project.py
 
-Two targets:
+Three targets:
   * Supercy (app): SupercyKit + SupercyApp sources + the generated bindings.
   * SupercyKitTests (unit tests, no host app): SupercyKit sources + bindings + tests. The tests
     never compile the app's system-facing code (real pasteboard, keychain, key events).
+  * SupercyScreenshots (opt-in, a scheme of its own): the app's sources without main.swift, so its
+    real windows can be rendered offscreen with demo data for the README
+    (apps/macos/scripts/screenshots.sh). It writes nothing unless SUPERCY_SCREENSHOTS_DIR is set,
+    and `make macos-test` never runs it.
 """
 
 import hashlib
@@ -53,6 +57,11 @@ def render(value, indent: int) -> str:
 KIT = swift_files("Sources/SupercyKit")
 APP = swift_files("Sources/SupercyApp")
 TESTS = swift_files("Tests/SupercyKitTests")
+SCREENSHOTS = swift_files("Tests/SupercyScreenshots")
+# The app's sources the screenshots compile: all but the entry point.
+APP_LIBRARY = [path for path in APP if pathlib.Path(path).name != "main.swift"]
+# The fakes (front app, system integration, in-memory engine) the screenshots share with the tests.
+TEST_SUPPORT = "Tests/SupercyKitTests/TestSupport.swift"
 
 objects: dict[str, dict] = {}
 
@@ -64,7 +73,7 @@ def file_ref(path: str) -> str:
     return key
 
 
-refs = {path: file_ref(path) for path in KIT + APP + TESTS + [BINDINGS]}
+refs = {path: file_ref(path) for path in KIT + APP + TESTS + SCREENSHOTS + [BINDINGS]}
 ASSETS = "Resources/Assets.xcassets"
 refs[ASSETS] = oid("ref", ASSETS)
 objects[refs[ASSETS]] = {"isa": "PBXFileReference", "lastKnownFileType": "folder.assetcatalog",
@@ -99,12 +108,14 @@ def product(name: str, kind: str) -> str:
 
 APP_PRODUCT = product("Supercy.app", "wrapper.application")
 TEST_PRODUCT = product("SupercyKitTests.xctest", "wrapper.cfbundle")
-PRODUCTS = group("Products", [APP_PRODUCT, TEST_PRODUCT])
+SCREENSHOTS_PRODUCT = product("SupercyScreenshots.xctest", "wrapper.cfbundle")
+PRODUCTS = group("Products", [APP_PRODUCT, TEST_PRODUCT, SCREENSHOTS_PRODUCT])
 MAIN = group("Supercy", [
     group("SupercyKit", [refs[p] for p in KIT]),
     group("SupercyApp", [refs[p] for p in APP] + [refs[ASSETS], refs[INFOPLIST_STRINGS]]),
     group("Bindings", [refs[BINDINGS]]),
     group("SupercyKitTests", [refs[p] for p in TESTS]),
+    group("SupercyScreenshots", [refs[p] for p in SCREENSHOTS]),
     PRODUCTS,
 ])
 
@@ -174,6 +185,11 @@ TEST_SETTINGS = {
     "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE_ID + "Tests",
     "GENERATE_INFOPLIST_FILE": "YES",
 }
+SCREENSHOTS_SETTINGS = {
+    "PRODUCT_NAME": "SupercyScreenshots",
+    "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE_ID + "Screenshots",
+    "GENERATE_INFOPLIST_FILE": "YES",
+}
 
 
 def target(name: str, product_ref: str, kind: str, sources: list[str], settings: dict,
@@ -200,6 +216,8 @@ APP_TARGET = target("Supercy", APP_PRODUCT, "com.apple.product-type.application"
                     resources=[ASSETS, INFOPLIST_STRINGS])
 TEST_TARGET = target("SupercyKitTests", TEST_PRODUCT, "com.apple.product-type.bundle.unit-test",
                      KIT + TESTS + [BINDINGS], TEST_SETTINGS)
+SCREENSHOTS_TARGET = target("SupercyScreenshots", SCREENSHOTS_PRODUCT, "com.apple.product-type.bundle.unit-test",
+                            KIT + APP_LIBRARY + [TEST_SUPPORT] + SCREENSHOTS + [BINDINGS], SCREENSHOTS_SETTINGS)
 
 ROOT = oid("project", "Supercy")
 objects[ROOT] = {
@@ -214,7 +232,7 @@ objects[ROOT] = {
     "productRefGroup": PRODUCTS,
     "projectDirPath": "",
     "projectRoot": "",
-    "targets": [APP_TARGET, TEST_TARGET],
+    "targets": [APP_TARGET, TEST_TARGET, SCREENSHOTS_TARGET],
 }
 
 
@@ -257,13 +275,37 @@ SCHEME = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+# The screenshots' own scheme: it only builds and runs the SupercyScreenshots bundle.
+SCREENSHOTS_SCHEME = """<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion = "1500" version = "1.7">
+   <BuildAction parallelizeBuildables = "YES" buildImplicitDependencies = "YES">
+      <BuildActionEntries>
+         <BuildActionEntry buildForTesting = "YES" buildForRunning = "NO" buildForProfiling = "NO" buildForArchiving = "NO" buildForAnalyzing = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{shots}" BuildableName = "SupercyScreenshots.xctest" BlueprintName = "SupercyScreenshots" ReferencedContainer = "container:Supercy.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+      </BuildActionEntries>
+   </BuildAction>
+   <TestAction buildConfiguration = "Release" selectedDebuggerIdentifier = "" selectedLauncherIdentifier = "Xcode.IDEFoundation.Launcher.PosixSpawn" shouldUseLaunchSchemeArgsEnv = "YES">
+      <Testables>
+         <TestableReference skipped = "NO" parallelizable = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{shots}" BuildableName = "SupercyScreenshots.xctest" BlueprintName = "SupercyScreenshots" ReferencedContainer = "container:Supercy.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+      </Testables>
+   </TestAction>
+</Scheme>
+"""
+
+
 def write_scheme() -> None:
     folder = PROJECT / "xcshareddata" / "xcschemes"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "Supercy.xcscheme").write_text(SCHEME.replace("{app}", APP_TARGET).replace("{tests}", TEST_TARGET))
+    (folder / "SupercyScreenshots.xcscheme").write_text(SCREENSHOTS_SCHEME.replace("{shots}", SCREENSHOTS_TARGET))
 
 
 if __name__ == "__main__":
     write_project()
     write_scheme()
-    print(f"wrote {PROJECT.relative_to(APP_DIR.parent.parent)} ({len(KIT)} kit, {len(APP)} app, {len(TESTS)} test files)")
+    print(f"wrote {PROJECT.relative_to(APP_DIR.parent.parent)} ({len(KIT)} kit, {len(APP)} app, {len(TESTS)} test, {len(SCREENSHOTS)} screenshot files)")

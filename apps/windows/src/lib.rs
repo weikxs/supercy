@@ -7,6 +7,7 @@
 
 pub mod annotate;
 pub mod capture;
+pub mod demo;
 pub mod files;
 pub mod focus;
 pub mod history;

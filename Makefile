@@ -7,7 +7,7 @@
 RUN ?= scripts/docker-test.sh
 
 .PHONY: all check ci privacy xcode-project test fmt clippy deny audit bench cover fuzz format lock bindings golden \
-        hooks macos-project macos-test macos-measure macos-app macos-trial macos-trial-clean
+        hooks macos-project macos-test macos-screenshots macos-measure macos-app macos-trial macos-trial-clean
 
 all: check
 
@@ -74,6 +74,10 @@ macos-project:
 
 macos-test:
 	apps/macos/scripts/test.sh
+
+# The README's screenshots: the app's real windows with demo data, rendered offscreen into OUT.
+macos-screenshots:
+	apps/macos/scripts/screenshots.sh $(or $(OUT),/tmp/supercy-screenshots)
 
 # Idle memory and CPU of the app in --isolated mode (never reads the real clipboard).
 macos-measure:
