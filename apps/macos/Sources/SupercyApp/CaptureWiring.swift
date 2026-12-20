@@ -26,6 +26,7 @@ struct CaptureWiring {
         output.onEdit = { [weak editors] image, scale in editors?.open(image, scale: scale) }
         pins.onAnnotate = { [weak editors] image, scale in editors?.open(image, scale: scale) }
         panel.onAnnotateImage = { [weak editors] data in editors?.open(imageData: data) }
+        panel.onAnnotateSaved = { [weak editors] saved in editors?.open(saved: saved) }
         let capture = CaptureCoordinator(output: output, pins: pins)
         capture.onFinished = { AppDelegate.releaseFreedMemory() }
         panel.onPinImage = { [weak pins] data in pins?.pin(imageData: data) }

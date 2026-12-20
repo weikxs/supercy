@@ -7,7 +7,8 @@ mod snippets;
 use std::sync::Arc;
 
 use cy_ffi::{
-    ImageFormat, ItemKind, ItemSummary, PasteRepresentation, SearchMode, Snippet, SupercyEngine,
+    ImageFormat, ItemKind, ItemSummary, PasteRepresentation, SavedAnnotation, SearchMode, Snippet,
+    SupercyEngine,
 };
 
 use crate::input::Command;
@@ -19,7 +20,7 @@ pub const PAGE_SIZE: u32 = 200;
 pub const PAGE_ROWS: usize = 10;
 
 /// What the window does after a command.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum Action {
     /// Nothing to do (no row, or nothing changed).
     Nothing,
@@ -37,6 +38,8 @@ pub enum Action {
     ReadImage(Vec<u8>),
     /// Annotate this PNG image.
     EditImage(Vec<u8>),
+    /// Change the shapes of an image made in the editor (FR-11.15).
+    EditSaved(SavedAnnotation),
     /// Stop recording copies from this app (its id and name).
     IgnoreApp {
         /// The app's id, as the ignore list holds it.
@@ -193,9 +196,13 @@ impl History {
             Command::CopyText => self
                 .selected_png()
                 .map_or(Action::Nothing, Action::ReadImage),
-            Command::Edit => self
-                .selected_png()
-                .map_or(Action::Nothing, Action::EditImage),
+            Command::Edit => self.selected_annotation().map_or_else(
+                || {
+                    self.selected_png()
+                        .map_or(Action::Nothing, Action::EditImage)
+                },
+                Action::EditSaved,
+            ),
             Command::IgnoreSource => self.source_app(),
             Command::AddToSnippets => self.add_to_snippets(),
             Command::Delete => self.delete(),
@@ -262,6 +269,15 @@ impl History {
                 } => Some(bytes),
                 _ => None,
             })
+    }
+
+    /// The editor's source of the selected image, when it was made in the editor.
+    fn selected_annotation(&self) -> Option<SavedAnnotation> {
+        let item = self.items.get(self.selected)?;
+        if item.kind != ItemKind::Image {
+            return None;
+        }
+        self.engine.annotation(item.id.clone()).ok().flatten()
     }
 
     /// The app the selected item was copied from, to ignore it; nothing when it is not known.
@@ -575,6 +591,46 @@ mod tests {
             Action::ReadImage(png.clone())
         );
         assert_eq!(history.apply(Command::Edit, NOW), Action::EditImage(png));
+    }
+
+    #[test]
+    fn an_edited_image_opens_with_its_shapes() {
+        let (_dir, engine) = engine();
+        let base = crate::image::encode_png(&crate::image::Rgba {
+            width: 4,
+            height: 4,
+            pixels: vec![90; 64],
+        })
+        .unwrap();
+        let document = cy_ffi::AnnotationDocument::from_png(base.clone(), 1.0).unwrap();
+        let source = SavedAnnotation {
+            base_png: base.clone(),
+            scale: 1.0,
+            document: document.save().unwrap(),
+        };
+        let edited = crate::image::encode_png(&crate::image::Rgba {
+            width: 4,
+            height: 4,
+            pixels: vec![20; 64],
+        })
+        .unwrap();
+        engine
+            .ingest_image(
+                cy_ffi::CapturedImage {
+                    format: ImageFormat::Png,
+                    bytes: edited,
+                    width: 4,
+                    height: 4,
+                    thumbnail: None,
+                    origin: cy_ffi::ImageOrigin::Edited,
+                    annotation: Some(source.clone()),
+                },
+                NOW,
+            )
+            .unwrap();
+        let mut history = History::new(engine, "Snippets");
+
+        assert_eq!(history.apply(Command::Edit, NOW), Action::EditSaved(source));
     }
 
     #[test]

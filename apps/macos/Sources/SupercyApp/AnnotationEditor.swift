@@ -26,10 +26,28 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
     private static let minimumSize = NSSize(width: 760, height: 420)
     private static let jpegQuality: UInt8 = 90
 
+    /// The image under the shapes and its pixels per point, kept with every result so the
+    /// shapes can be edited again later (FR-11.15).
+    private let basePng: Data
+    private let scale: CGFloat
+
     /// Opens an editor over `png` (taken at `scale` pixels per point); `nil` when it cannot be read.
-    init?(png: Data, scale: CGFloat) {
-        guard let document = try? AnnotationDocument.fromPng(png: png, scale: Float(scale)),
-              let base = CaptureImage.decode(png) else { return nil }
+    convenience init?(png: Data, scale: CGFloat) {
+        guard let document = try? AnnotationDocument.fromPng(png: png, scale: Float(scale)) else { return nil }
+        self.init(document: document, basePng: png, scale: scale)
+    }
+
+    /// Opens an edited image with its shapes, to change them again; `nil` when it cannot be read.
+    convenience init?(saved: SavedAnnotation) {
+        guard let document = try? AnnotationDocument.fromSaved(png: saved.basePng, scale: saved.scale,
+                                                                saved: saved.document) else { return nil }
+        self.init(document: document, basePng: saved.basePng, scale: CGFloat(saved.scale))
+    }
+
+    private init?(document: AnnotationDocument, basePng png: Data, scale: CGFloat) {
+        guard let base = CaptureImage.decode(png) else { return nil }
+        basePng = png
+        self.scale = scale
         let font = AnnotationFont.load()
         if let font {
             do {
@@ -43,6 +61,13 @@ final class AnnotationEditor: NSObject, NSWindowDelegate, AnnotationCanvasDelega
         canvas.delegate = self
         self.canvas = canvas
         makeWindow(canvas: canvas, imagePixels: CGSize(width: base.width, height: base.height), scale: scale)
+    }
+
+    /// The base image, its scale and the shapes as they are now; `nil` when the document cannot
+    /// be saved (too large), and the result is then kept as an image only.
+    func savedSource() -> SavedAnnotation? {
+        guard let document = canvas?.document, let saved = try? document.save() else { return nil }
+        return SavedAnnotation(basePng: basePng, scale: Float(scale), document: saved)
     }
 
     func show() {

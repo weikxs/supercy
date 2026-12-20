@@ -21,6 +21,7 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
     var onCopyText: ((Data) -> Void)?
     /// Opens an image item in the editor (⌘E); `nil` where the editor is not available.
     var onAnnotateImage: ((Data) -> Void)?
+    var onAnnotateSaved: ((SavedAnnotation) -> Void)?
     /// Called after the panel closed and released its views (to hand memory back).
     var onClosed: (() -> Void)?
     /// Places the panel off screen (scripted measurements only).
@@ -56,6 +57,7 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
         model.onOpenURL = { url in NSWorkspace.shared.open(url) }
         if let onCopyText { model.onCopyText = onCopyText }
         if let onAnnotateImage { model.onAnnotateImage = onAnnotateImage }
+        if let onAnnotateSaved { model.onAnnotateSaved = onAnnotateSaved }
         let view = HistoryPanelView(model: model, isPaused: controller.isPaused, clock: clock)
         model.onEditText = { [weak view] text in view?.beginEditing(text) }
         model.onEditSnippet = { [weak view] snippet in view?.beginEditing(snippet: snippet) }

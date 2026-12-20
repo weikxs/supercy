@@ -44,8 +44,15 @@ extension HistoryViewModel {
     /// selection is not an image or the editor is not available (FR-11.13).
     @discardableResult
     public func annotateSelected() -> Bool {
+        // An image made in the editor opens with its shapes, to be changed again (FR-11.15).
+        if let item = selected, item.kind == .image, let onAnnotateSaved,
+           let saved = try? controller.engine.annotation(id: item.id) {
+            onClose?()
+            onAnnotateSaved(saved)
+            return true
+        }
         // The editor reads PNG only; JPEG and GIF copies are converted first.
-        handOffSelectedImage(to: onAnnotateImage, prepare: CaptureImage.asPNG)
+        return handOffSelectedImage(to: onAnnotateImage, prepare: CaptureImage.asPNG)
     }
 
     /// Edits the selected item: an image opens in the editor, a text in the panel's text editor.

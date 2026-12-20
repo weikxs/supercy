@@ -387,6 +387,12 @@ impl App {
                     self.notify(self.strings.editor_open_failed.to_owned(), true);
                 }
             }
+            Action::EditSaved(saved) => {
+                self.hide_history();
+                if !editor::open_saved(saved, Arc::clone(&self.engine), self.strings) {
+                    self.notify(self.strings.editor_open_failed.to_owned(), true);
+                }
+            }
             Action::ReadImage(png) => {
                 self.hide_history();
                 if let Some(pixels) = crate::image::decode_png(&png) {
