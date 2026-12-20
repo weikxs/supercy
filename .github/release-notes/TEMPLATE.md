@@ -83,16 +83,18 @@ Released on `YYYY-MM-DD`.
 
 - Script (fully automatic): `curl -fsSL https://raw.githubusercontent.com/weikxs/supercy/main/install.sh | sh`
 - Homebrew: `brew install --cask weikxs/tap/supercy`, or `brew upgrade --cask supercy`
-- The disk image below; check it against `checksums.txt`
+- The disk image or the Windows zip below; check it against `checksums.txt`
 
 | File | Platform |
 |---|---|
 | `supercy_X.Y.Z_darwin_universal.dmg` | macOS 14 (Sonoma) or newer, Apple silicon and Intel |
+| `supercy_X.Y.Z_windows_x64.zip` | Windows 10 and 11, 64-bit (unzip and start `supercy.exe`) |
 
 ## Compatibility
 
 - macOS 14 (Sonoma) or newer on Apple silicon and Intel.
-- Supercy is available for macOS only; there is no Windows or Linux version.
+- Windows 10 and 11, 64-bit: history, search and paste from the tray; screenshots and pins are macOS only for now.
+- There is no Linux version yet.
 - English and Simplified Chinese, following the system language.
 
 ## What's coming next
@@ -105,6 +107,7 @@ Released on `YYYY-MM-DD`.
   open the disk image by hand, open Supercy once, then choose **Open Anyway** in System Settings → Privacy &
   Security, or run `xattr -dr com.apple.quarantine /Applications/Supercy.app`. See
   [SECURITY.md](https://github.com/weikxs/supercy/blob/vX.Y.Z/SECURITY.md#release-packages-and-macos).
+- `supercy.exe` is not signed: SmartScreen warns the first time; choose **More info**, then **Run anyway**.
 - **Full changelog:** [vA.B.C...vX.Y.Z](https://github.com/weikxs/supercy/compare/vA.B.C...vX.Y.Z) ·
   [CHANGELOG.md](https://github.com/weikxs/supercy/blob/vX.Y.Z/CHANGELOG.md)
 - Documentation: [README](https://github.com/weikxs/supercy#readme) ·

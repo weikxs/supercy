@@ -206,7 +206,9 @@ the default history size; a change that breaks a budget needs a recorded decisio
   (Apple silicon and Intel) app and its disk image, installs it with `install.sh` and starts it on fresh Apple
   silicon and Intel machines, publishes it with `checksums.txt` and the notes, and updates the Homebrew cask when
   the `HOMEBREW_TAP_SSH_KEY` secret is set (a pre-release only on the tap's `rc/supercy` branch).
-- **macOS only:** Supercy is released for macOS only; there is no Windows or Linux version.
+- **Platforms:** Supercy is released for macOS (universal disk image) and Windows (64-bit zip with
+  `supercy.exe`); the release workflow builds, unpacks and starts both before publishing. There is no Linux
+  version yet.
 - **Not signed:** the macOS app is not signed with an Apple Developer ID or notarized by Apple. The README, the
   release notes and [SECURITY.md](../../SECURITY.md#release-packages-and-macos) say how to open it.
 

@@ -3,11 +3,12 @@ name: Release
 # A tag vX.Y.Z publishes a release; vX.Y.Z-rc.N publishes a pre-release for testing. Nothing else runs this
 # workflow: pushing commits or branches never does, and ci.yml only runs for pull requests.
 #
-# Supercy is released for macOS only: one universal (Apple silicon and Intel) disk image, not signed or
-# notarized by Apple. The package travels between jobs through a draft release, which only maintainers can
-# see: the draft is made once every check passed, the build machine attaches the disk image, fresh Apple
-# silicon and Intel machines download, install and start it, and only then is checksums.txt added and the
-# draft published. A failed run leaves the draft behind; running the workflow again replaces it.
+# Supercy is released for macOS, as one universal (Apple silicon and Intel) disk image not signed or
+# notarized by Apple, and for Windows, as a zip with supercy.exe (64-bit, not signed). The packages travel
+# between jobs through a draft release, which only maintainers can see: the draft is made once every check
+# passed, the build machines attach the packages, fresh machines download, install or unpack and start them,
+# and only then is checksums.txt added and the draft published. A failed run leaves the draft behind; running
+# the workflow again replaces it.
 on:
   push:
     tags: ["v*.*.*"]
@@ -62,9 +63,21 @@ jobs:
       - name: make macos-test
         run: make macos-test
 
+  windows-test:
+    name: clippy and tests (Windows)
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Clippy
+        run: cargo clippy -p supercy-windows --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test -p supercy-windows --locked
+
   draft:
     name: start the draft release
-    needs: [prepare, check, macos-test]
+    needs: [prepare, check, macos-test, windows-test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -104,6 +117,47 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$GITHUB_REF_NAME" dist/supercy_* --clobber
 
+  windows-build:
+    name: build (Windows x64)
+    needs: [prepare, draft]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build supercy.exe and its zip
+        shell: pwsh
+        run: |
+          cargo build -p supercy-windows --release --locked
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $zip = "dist/supercy_${{ needs.prepare.outputs.version }}_windows_x64.zip"
+          Compress-Archive -Path target/release/supercy.exe -DestinationPath $zip
+      - name: Attach the zip to the draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$env:GITHUB_REF_NAME" (Get-ChildItem dist/supercy_*.zip).FullName --clobber
+
+  windows-verify:
+    name: unpack and start (Windows)
+    needs: [prepare, windows-build]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download, unpack and start supercy.exe; it must still run after a few seconds
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "$env:GITHUB_REF_NAME" --pattern "supercy_*_windows_x64.zip" --dir dist
+          Expand-Archive -Path (Get-ChildItem dist/*.zip).FullName -DestinationPath app
+          $process = Start-Process -FilePath app/supercy.exe -PassThru
+          Start-Sleep -Seconds 8
+          if ($process.HasExited) { Write-Error "supercy.exe exited with code $($process.ExitCode)"; exit 1 }
+          Stop-Process -Id $process.Id
+          Write-Output "supercy.exe started and kept running"
+
   verify:
     name: install and start (${{ matrix.name }})
     needs: [prepare, build]
@@ -129,7 +183,7 @@ jobs:
 
   publish:
     name: publish the GitHub release
-    needs: [prepare, verify]
+    needs: [prepare, verify, windows-verify]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -141,7 +195,7 @@ jobs:
           gh release download "$GITHUB_REF_NAME" --pattern 'supercy_*' --dir dist
           cd dist
           set -- supercy_*
-          test "$#" -eq 1 || { echo "expected 1 package, found $#: $*"; exit 1; }
+          test "$#" -eq 2 || { echo "expected 2 packages (macOS, Windows), found $#: $*"; exit 1; }
           sha256sum supercy_* > checksums.txt
           cat checksums.txt
           gh release upload "$GITHUB_REF_NAME" checksums.txt --clobber

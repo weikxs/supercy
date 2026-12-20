@@ -42,15 +42,16 @@
 
 ## Platforms
 
-macOS first. Windows and Linux follow; mobile comes last and can only send and receive by hand, because iOS and
-Android do not let apps read the clipboard in the background.
+macOS first, then Windows (a first tray app: history, search and paste; no screenshots yet). Linux follows; mobile
+comes last and can only send and receive by hand, because iOS and Android do not let apps read the clipboard in
+the background.
 
 ## Install
 
 No release has been published yet; until then, build Supercy from source as in [Development](#development).
 Releases will be published on the [Releases page](https://github.com/weikxs/supercy/releases), built by GitHub
-Actions from this repository, for macOS only: one disk image for Apple silicon and Intel Macs with macOS 14
-(Sonoma) or newer. There is no Windows or Linux version.
+Actions from this repository: one disk image for Apple silicon and Intel Macs with macOS 14 (Sonoma) or newer, and
+a zip with `supercy.exe` for 64-bit Windows 10 and 11. There is no Linux version yet.
 
 ### Install script, fully automatic
 
@@ -87,6 +88,18 @@ open it again — or run `xattr -dr com.apple.quarantine /Applications/Supercy.a
 
 To paste straight into the app you were using, Supercy asks for Accessibility permission (System Settings →
 Privacy & Security → Accessibility).
+
+### Windows
+
+1. Download `supercy_<version>_windows_x64.zip` and check it in PowerShell:
+   `Get-FileHash supercy_<version>_windows_x64.zip` must match its line in `checksums.txt`.
+2. Unzip it anywhere (for example `%LOCALAPPDATA%\Programs\Supercy`) and start `supercy.exe`. It is not signed:
+   when SmartScreen says it protected your PC, choose **More info**, then **Run anyway**.
+3. Supercy sits in the notification area. Win+Shift+V opens the history (Ctrl+Alt+V when another app has that
+   shortcut); the tray menu turns on **Start with Windows**.
+
+The history is stored encrypted in `%APPDATA%\Supercy`; its key is in Windows Credential Manager as
+`Supercy/...`. To remove Supercy, turn off Start with Windows, quit it, and delete the folder and those entries.
 
 ### Uninstall
 
