@@ -21,7 +21,8 @@ public enum SettingsCoding {
             "visibleItems": s.visibleItems, "imagePreviewHeight": s.imagePreviewHeight,
             "titleLength": s.titleLength, "captureDefault": name(s.captureDefault, captureDefaults),
             "restorePins": s.restorePins, "hideDesktopIcons": s.hideDesktopIcons,
-            "language": name(s.language, languages),
+            "language": name(s.language, languages), "syncEnabled": s.syncEnabled, "syncPaused": s.syncPaused,
+            "syncWriteToClipboard": s.syncWriteToClipboard, "syncClear": s.syncClear,
         ]
     }
 
@@ -107,7 +108,9 @@ public enum SettingsCoding {
                 showRecentInMenuBar: bool("showRecentInMenuBar"), clearOnQuit: bool("clearOnQuit"),
                 visibleItems: u32("visibleItems"), imagePreviewHeight: u32("imagePreviewHeight"),
                 titleLength: u32("titleLength"), captureDefault: captureDefault, restorePins: bool("restorePins"),
-                hideDesktopIcons: bool("hideDesktopIcons"), language: language
+                hideDesktopIcons: bool("hideDesktopIcons"), language: language,
+                syncEnabled: bool("syncEnabled"), syncPaused: bool("syncPaused"),
+                syncWriteToClipboard: bool("syncWriteToClipboard"), syncClear: bool("syncClear")
             )
         }
     }

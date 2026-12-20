@@ -148,6 +148,16 @@ pub struct Settings {
     pub hide_desktop_icons: bool,
     /// Interface language.
     pub language: Language,
+    /// Sync the history with paired devices. Off until the user turns it on.
+    pub sync_enabled: bool,
+    /// Sync is paused: nothing is sent or received, and items copied meanwhile are never synced.
+    pub sync_paused: bool,
+    /// Write items received from other devices to this device's clipboard (Q7). Off by default:
+    /// they are only added to the history.
+    pub sync_write_to_clipboard: bool,
+    /// Clearing the history clears it on the other devices too (unpinned items only, restorable
+    /// for 7 days there), and their clears apply here.
+    pub sync_clear: bool,
 }
 
 impl Default for Settings {
@@ -192,6 +202,10 @@ impl Default for Settings {
             restore_pins: false,
             hide_desktop_icons: false,
             language: Language::default(),
+            sync_enabled: false,
+            sync_paused: false,
+            sync_write_to_clipboard: false,
+            sync_clear: true,
         }
     }
 }
@@ -229,6 +243,34 @@ mod tests {
         assert_eq!(settings.limits().max_items, 500);
         assert_eq!(settings.list_order(), ListOrder::default());
         assert_eq!(settings.menu_icon, MenuIcon::Clipboard);
+        assert!(!settings.sync_enabled && !settings.sync_paused);
+        assert!(!settings.sync_write_to_clipboard && settings.sync_clear);
+    }
+
+    #[test]
+    fn settings_stored_before_sync_read_with_the_sync_defaults() {
+        #[derive(Serialize)]
+        struct Older {
+            max_items: u32,
+            restore_pins: bool,
+        }
+        let mut stored = Vec::new();
+        ciborium::into_writer(
+            &Older {
+                max_items: 80,
+                restore_pins: true,
+            },
+            &mut stored,
+        )
+        .unwrap();
+
+        let settings: Settings = ciborium::from_reader(stored.as_slice()).unwrap();
+
+        assert_eq!(settings.max_items, 80);
+        assert!(settings.restore_pins);
+        assert!(!settings.sync_enabled && !settings.sync_paused);
+        assert!(!settings.sync_write_to_clipboard && settings.sync_clear);
+        assert_eq!(settings.validate(), Ok(()));
     }
 
     #[test]

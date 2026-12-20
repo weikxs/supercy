@@ -9,7 +9,7 @@ use crate::{EngineError, Settings};
 /// Meta record holding the settings.
 pub(crate) const SETTINGS_KEY: &str = "settings";
 /// Meta record holding this device's tag.
-const DEVICE_KEY: &str = "device-tag";
+pub(crate) const DEVICE_KEY: &str = "device-tag";
 
 /// A new random id.
 pub(crate) fn new_id() -> Result<ItemId, EngineError> {

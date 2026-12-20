@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use cy_engine::Engine;
 use cy_model::ItemId;
+use cy_platform::{Clock, SystemClock};
 
 use crate::convert::{to_u32, to_usize};
 use crate::keystore::ShellKeystore;
@@ -142,22 +143,25 @@ impl SupercyEngine {
         Ok(self.engine()?.mark_used(parse_id(&id)?, now_ms)?)
     }
 
-    /// Deletes an item; returns whether it existed.
+    /// Deletes an item now; returns whether it existed.
     ///
     /// # Errors
     ///
     /// `InvalidId` or `Internal`.
     pub fn delete(&self, id: String) -> Result<bool, SupercyError> {
-        Ok(self.engine()?.delete(parse_id(&id)?)?)
+        Ok(self
+            .engine()?
+            .delete(parse_id(&id)?, SystemClock.now_ms())?)
     }
 
-    /// Deletes the history (optionally keeping pinned items); returns how many items were deleted.
+    /// Deletes the history now (optionally keeping pinned items); returns how many items were
+    /// deleted.
     ///
     /// # Errors
     ///
     /// `Internal` when storage fails.
     pub fn clear(&self, keep_pinned: bool) -> Result<u64, SupercyError> {
-        Ok(self.engine()?.clear(keep_pinned)? as u64)
+        Ok(self.engine()?.clear(keep_pinned, SystemClock.now_ms())? as u64)
     }
 
     /// Deletes expired sensitive items; returns when to call again, if ever. Call it at the time

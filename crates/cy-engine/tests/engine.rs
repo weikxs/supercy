@@ -269,9 +269,9 @@ fn pins_lead_the_list_and_survive_clearing() {
     engine.set_pinned(pinned, true, T0 + 2).unwrap();
 
     assert_eq!(previews(&engine), vec!["pinned", "other"]);
-    assert_eq!(engine.clear(true).unwrap(), 1);
+    assert_eq!(engine.clear(true, T0 + 3).unwrap(), 1);
     assert_eq!(previews(&engine), vec!["pinned"]);
-    assert_eq!(engine.clear(false).unwrap(), 1);
+    assert_eq!(engine.clear(false, T0 + 4).unwrap(), 1);
     assert!(engine.is_empty());
     assert_eq!(engine.search("pinned", MatchMode::Fuzzy, None, 10), vec![]);
 }
@@ -282,8 +282,8 @@ fn delete_removes_from_list_and_search() {
     let mut engine = fixture.open(T0);
     let id = stored(&mut engine, "demo", T0);
 
-    assert!(engine.delete(id).unwrap());
-    assert!(!engine.delete(id).unwrap());
+    assert!(engine.delete(id, T0 + 1).unwrap());
+    assert!(!engine.delete(id, T0 + 2).unwrap());
     assert!(engine.search("demo", MatchMode::Fuzzy, None, 10).is_empty());
 }
 

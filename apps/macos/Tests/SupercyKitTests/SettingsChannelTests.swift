@@ -11,6 +11,7 @@ final class SettingsChannelTests: XCTestCase {
         s.showSpecialChars = true; s.menuIcon = .scissors; s.showRecentInMenuBar = true; s.clearOnQuit = true
         s.visibleItems = 30; s.imagePreviewHeight = 64; s.language = .simplifiedChinese
         s.titleLength = 60; s.captureDefault = .annotate; s.restorePins = true; s.hideDesktopIcons = true
+        s.syncEnabled = true; s.syncPaused = true; s.syncWriteToClipboard = true; s.syncClear = false
         return s
     }
 

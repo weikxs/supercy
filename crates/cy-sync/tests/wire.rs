@@ -196,8 +196,23 @@ fn large_messages_travel_in_chunks() {
     }
 
     assert_eq!(frames.len(), 3);
-    assert_eq!(whole, Some(message));
+    assert_eq!(whole, Some(message.clone()));
     assert!(format!("{reassembler:?}").contains("received: 0"));
+
+    // Kept whole (an operation log), it is read back in one piece; as a frame it is refused.
+    let encoded = message.encode();
+    assert_eq!(Message::decode(&encoded), Err(DecodeError::TooLarge));
+    assert_eq!(Message::decode_whole(&encoded).unwrap(), message);
+}
+
+#[test]
+fn whole_messages_have_the_message_limit() {
+    let too_big = vec![0u8; MAX_MESSAGE_BYTES + 1];
+    assert_eq!(Message::decode_whole(&too_big), Err(DecodeError::TooLarge));
+    assert!(
+        Message::decode_whole(&[0xA0]).is_err(),
+        "an empty map is not a message"
+    );
 }
 
 #[test]

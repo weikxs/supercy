@@ -199,6 +199,14 @@ pub struct Settings {
     pub hide_desktop_icons: bool,
     /// Interface language.
     pub language: Language,
+    /// Sync the history with paired devices (off by default).
+    pub sync_enabled: bool,
+    /// Sync is paused; items copied meanwhile are never synced.
+    pub sync_paused: bool,
+    /// Write items received from other devices to the clipboard (off by default).
+    pub sync_write_to_clipboard: bool,
+    /// Clearing the history clears unpinned items on the other devices too (on by default).
+    pub sync_clear: bool,
 }
 
 /// Copies every field between two structs with the same field names, converting each.
@@ -250,7 +258,11 @@ impl From<engine::Settings> for Settings {
                 capture_default,
                 restore_pins,
                 hide_desktop_icons,
-                language
+                language,
+                sync_enabled,
+                sync_paused,
+                sync_write_to_clipboard,
+                sync_clear
             ]
         )
     }
@@ -297,7 +309,11 @@ impl From<Settings> for engine::Settings {
                 capture_default,
                 restore_pins,
                 hide_desktop_icons,
-                language
+                language,
+                sync_enabled,
+                sync_paused,
+                sync_write_to_clipboard,
+                sync_clear
             ]
         )
     }
@@ -320,6 +336,10 @@ mod tests {
             restore_pins: true,
             hide_desktop_icons: true,
             title_length: 60,
+            sync_enabled: true,
+            sync_paused: true,
+            sync_write_to_clipboard: true,
+            sync_clear: false,
             ..engine::Settings::default()
         };
 

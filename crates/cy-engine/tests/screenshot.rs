@@ -345,7 +345,7 @@ fn deleting_an_edited_item_deletes_its_annotation_source() {
         T0,
     );
 
-    engine.delete(id).unwrap();
+    engine.delete(id, T0 + 1).unwrap();
 
     assert_eq!(engine.annotation(id).unwrap(), None);
 }

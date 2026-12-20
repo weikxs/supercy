@@ -239,6 +239,21 @@ impl Message {
         }
         decode_bytes(frame)
     }
+
+    /// Reads a whole message kept by this device (such as its own operation log), which may be
+    /// larger than one frame: up to [`MAX_MESSAGE_BYTES`], with every other check of
+    /// [`Message::decode`]. Never use it for bytes from the network; those arrive as frames.
+    ///
+    /// # Errors
+    ///
+    /// [`DecodeError`] as for [`Message::decode`], and [`DecodeError::TooLarge`] above
+    /// [`MAX_MESSAGE_BYTES`].
+    pub fn decode_whole(bytes: &[u8]) -> Result<Self, DecodeError> {
+        if bytes.len() > MAX_MESSAGE_BYTES {
+            return Err(DecodeError::TooLarge);
+        }
+        decode_bytes(bytes)
+    }
 }
 
 /// The canonical CBOR of an operation's body, which its signature covers.

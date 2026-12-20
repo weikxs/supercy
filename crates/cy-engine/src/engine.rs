@@ -8,11 +8,13 @@ use cy_filter::FilterPolicy;
 use cy_model::{DeviceTag, Hlc, HlcClock, Item, ItemId};
 use cy_platform::KeyStore;
 use cy_search::{IndexDoc, SearchIndex};
-use cy_store::Store;
+use cy_store::{Enforce, Store, SyncWrite};
+use cy_sync::limits::TOMBSTONE_RETENTION_MS;
 
 use crate::pause::PauseState;
 use crate::persist::{load_or_create_device, load_settings, save_settings};
 use crate::snippets::SnippetBook;
+use crate::sync::{SyncState, load_sync};
 use crate::{EngineError, ItemSummary, Settings};
 
 /// One open history. Methods that change it take `&mut self`; wrap it in a mutex to share it.
@@ -20,7 +22,9 @@ pub struct Engine {
     pub(crate) store: Store,
     pub(crate) index: SearchIndex,
     pub(crate) summaries: HashMap<ItemId, ItemSummary>,
-    clock: HlcClock,
+    /// Soft-deleted items and when they are purged; not in the index or the summaries.
+    pub(crate) hidden: HashMap<ItemId, u64>,
+    pub(crate) clock: HlcClock,
     settings: Settings,
     pub(crate) policy: FilterPolicy,
     pub(crate) pause: PauseState,
@@ -31,6 +35,8 @@ pub struct Engine {
     /// The settings record could not be read: the defaults apply, the record is left untouched
     /// and changes are refused.
     settings_damaged: bool,
+    /// Sync, once it is set up.
+    pub(crate) sync: Option<Box<SyncState>>,
 }
 
 impl std::fmt::Debug for Engine {
@@ -54,10 +60,16 @@ impl Engine {
         store.expire(now_ms)?;
         let loaded = Loaded::from_store(&store)?;
         let snippets = SnippetBook::load(&store)?;
+        let sync = load_sync(&store, keystore, now_ms)?.map(Box::new);
+        let hidden = store
+            .hidden_rows()?
+            .into_iter()
+            .map(|row| (row.id, row.until_ms))
+            .collect();
         let clock = HlcClock::resume(loaded.newest.map_or(Hlc::new(0, 0, device), |h| {
             Hlc::new(h.wall_ms(), h.counter(), device)
         }));
-        Ok(Self {
+        let mut engine = Self {
             index: loaded.index,
             summaries: loaded.summaries,
             store,
@@ -69,7 +81,11 @@ impl Engine {
             snippets_damaged: snippets.is_none(),
             settings_damaged: loaded_settings.damaged,
             snippets: snippets.unwrap_or_default(),
-        })
+            hidden,
+            sync,
+        };
+        engine.purge_sync(now_ms)?;
+        Ok(engine)
     }
 
     /// This device's tag, stamped on the items it copies.
@@ -116,7 +132,8 @@ impl Engine {
                 (true, None) => changed.with_pin_key(free_key),
                 _ => changed,
             }
-        })
+        })?;
+        self.sync_pinned(id, pinned, at)
     }
 
     /// Records that `id` was pasted, moving it to the top.
@@ -126,7 +143,8 @@ impl Engine {
     /// [`EngineError::NotFound`] for an unknown id; storage failures.
     pub fn mark_used(&mut self, id: ItemId, now_ms: u64) -> Result<(), EngineError> {
         let at = self.stamp(now_ms);
-        self.update(id, |item| item.touched(at))
+        self.update(id, |item| item.touched(at))?;
+        self.sync_used(id, at, false)
     }
 
     pub(crate) fn update(
@@ -139,27 +157,52 @@ impl Engine {
         Ok(())
     }
 
-    /// Deletes `id`; returns whether it existed.
+    /// Deletes `id` at `now_ms`; returns whether it existed. With sync set up the delete reaches
+    /// the other devices, and the item is soft-deleted here as there (restorable for 7 days).
     ///
     /// # Errors
     ///
     /// Storage failures.
-    pub fn delete(&mut self, id: ItemId) -> Result<bool, EngineError> {
+    pub fn delete(&mut self, id: ItemId, now_ms: u64) -> Result<bool, EngineError> {
+        if self.sync.is_some()
+            && let Some(row) = self.store.sync_row(id)?
+        {
+            let at = self.stamp(now_ms);
+            self.sync_delete(&row, at)?;
+            return Ok(true);
+        }
         let existed = self.store.delete(id)?;
+        self.hidden.remove(&id);
         self.forget(&[id]);
         Ok(existed)
     }
 
-    /// Deletes everything, or everything but the pinned items; returns how many were deleted.
+    /// Deletes everything, or everything but the pinned items, at `now_ms`; returns how many were
+    /// deleted.
+    /// With sync set up the clear reaches the other devices (when clears are synced), and the
+    /// items are soft-deleted here as there (restorable for 7 days).
     ///
     /// # Errors
     ///
     /// Storage failures.
-    pub fn clear(&mut self, keep_pinned: bool) -> Result<usize, EngineError> {
+    pub fn clear(&mut self, keep_pinned: bool, now_ms: u64) -> Result<usize, EngineError> {
+        if self.sync.is_some() {
+            let mut rows = self.store.sync_rows()?;
+            rows.retain(|row| row.hidden_until_ms.is_none() && (!keep_pinned || !row.pinned));
+            let at = self.stamp(now_ms);
+            self.sync_clear(&rows, at)?;
+            return Ok(rows.len());
+        }
         let deleted = self.store.clear(keep_pinned)?;
         let loaded = Loaded::from_store(&self.store)?;
         self.index = loaded.index;
         self.summaries = loaded.summaries;
+        self.hidden = self
+            .store
+            .hidden_rows()?
+            .into_iter()
+            .map(|row| (row.id, row.until_ms))
+            .collect();
         Ok(deleted)
     }
 
@@ -173,14 +216,21 @@ impl Engine {
         if self.next_expiry().is_some_and(|at| at <= now_ms) {
             let expired = self.store.expire(now_ms)?;
             self.forget(&expired);
+            for id in &expired {
+                self.hidden.remove(id);
+            }
+        }
+        if self.next_purge().is_some_and(|at| at <= now_ms) {
+            self.purge_sync(now_ms)?;
         }
         self.pause = self.pause.settled(now_ms);
         Ok(self.next_tick())
     }
 
-    /// The next time something is due: a sensitive item expires or a timed pause ends.
+    /// The next time something is due: a sensitive item expires, a timed pause ends or a
+    /// soft-deleted item is purged.
     pub(crate) fn next_tick(&self) -> Option<u64> {
-        [self.next_expiry(), self.pause.wake_at()]
+        [self.next_expiry(), self.pause.wake_at(), self.next_purge()]
             .into_iter()
             .flatten()
             .min()
@@ -204,7 +254,7 @@ impl Engine {
     pub fn update_settings(&mut self, settings: Settings) -> Result<&Settings, EngineError> {
         let policy = settings.validated_policy()?;
         save_settings(&mut self.store, &settings, self.settings_damaged)?;
-        let removed = self.store.apply_limits(&settings.limits())?;
+        let removed = self.enforce(Vec::new(), &settings)?;
         self.forget(&removed);
         if self.settings.restore_pins && !settings.restore_pins {
             self.forget_saved_pins()?;
@@ -236,10 +286,52 @@ impl Engine {
     /// Saves `item`, applies the limits and updates the in-memory state; returns the items the
     /// limits removed (which may include `item` itself).
     pub(crate) fn persist(&mut self, item: &Item) -> Result<Vec<ItemId>, EngineError> {
-        let evicted = self.store.save(item, &self.settings.limits())?;
+        let limits = self.settings.limits();
+        let remember_until_ms = self.remember_evicted_until();
+        let evicted: Vec<ItemId> = self
+            .store
+            .save_enforcing(
+                item,
+                Enforce {
+                    limits: &limits,
+                    remember_until_ms,
+                },
+            )?
+            .into_iter()
+            .map(|e| e.id)
+            .collect();
         self.remember(item);
         self.forget(&evicted);
         Ok(evicted)
+    }
+
+    /// Applies `writes` and the limits of `settings` in one transaction; returns the evicted
+    /// items. With sync set up they are remembered as evicted, so sync does not bring them back.
+    fn enforce(
+        &mut self,
+        writes: Vec<SyncWrite>,
+        settings: &Settings,
+    ) -> Result<Vec<ItemId>, EngineError> {
+        let limits = settings.limits();
+        let remember_until_ms = self.remember_evicted_until();
+        let evicted = self.store.apply_sync(
+            writes,
+            Some(Enforce {
+                limits: &limits,
+                remember_until_ms,
+            }),
+        )?;
+        Ok(evicted.into_iter().map(|e| e.id).collect())
+    }
+
+    /// Until when evicted items are remembered: with sync set up, as long as tombstones are kept.
+    fn remember_evicted_until(&self) -> Option<u64> {
+        self.sync.is_some().then(|| {
+            self.clock
+                .last()
+                .wall_ms()
+                .saturating_add(TOMBSTONE_RETENTION_MS)
+        })
     }
 
     pub(crate) fn remember(&mut self, item: &Item) {

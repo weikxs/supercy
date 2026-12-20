@@ -532,7 +532,7 @@ mod tests {
         let mut engine = engine(dir.path(), &keys);
         let group = engine.create_snippet_group("Kept").unwrap();
         engine.add_snippet(group, "", "kept").unwrap();
-        engine.clear(false).unwrap();
+        engine.clear(false, 2_000).unwrap();
         assert_eq!(engine.snippets(group).unwrap().len(), 1);
     }
 
