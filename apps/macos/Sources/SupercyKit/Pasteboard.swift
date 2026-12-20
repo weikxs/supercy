@@ -25,12 +25,21 @@ public protocol PasteboardReading: AnyObject {
 public protocol PasteboardWriting: AnyObject {
     /// Replaces the pasteboard's content with `items`.
     func write(items: [[PasteboardEntry]])
+    /// Replaces the pasteboard's content with `items` that stay on this Mac (never handed to
+    /// Universal Clipboard).
+    func writeLocalOnly(items: [[PasteboardEntry]])
+}
+
+extension PasteboardWriting {
+    public func writeLocalOnly(items: [[PasteboardEntry]]) { write(items: items) }
 }
 
 /// A pasteboard in memory.
 public final class InMemoryPasteboard: PasteboardReading, PasteboardWriting {
     public private(set) var changeCount = 0
     private var items: [[PasteboardEntry]] = []
+    /// The last write was meant for this Mac only.
+    public private(set) var isLocalOnly = false
 
     public init() {}
 
@@ -38,7 +47,13 @@ public final class InMemoryPasteboard: PasteboardReading, PasteboardWriting {
 
     public func write(items: [[PasteboardEntry]]) {
         self.items = items
+        isLocalOnly = false
         changeCount += 1
+    }
+
+    public func writeLocalOnly(items: [[PasteboardEntry]]) {
+        write(items: items)
+        isLocalOnly = true
     }
 }
 

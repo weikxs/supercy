@@ -20,6 +20,8 @@ public enum LaunchMode: Equatable {
     public var allowsScreenCapture: Bool { self != .isolated }
     /// Checking for updates: never in the isolated mode, which makes no network requests.
     public var allowsUpdateCheck: Bool { self != .isolated }
+    /// Sync with paired devices: never in the isolated mode, which makes no network requests.
+    public var allowsSync: Bool { self != .isolated }
 }
 
 /// The parsed launch arguments and environment.

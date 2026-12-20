@@ -48,13 +48,17 @@ public struct SettingsChannelError: Error, Equatable {
 ///     main → settings   {"type":"exported","count":3}      or   an error
 ///     settings → main   {"type":"importPins","path":"…"}
 ///     main → settings   {"type":"imported","added":2,"pinnedExisting":0,"alreadyPinned":1,"skipped":0}
+///     settings → main   {"type":"sync","request":{…}}           (see `SyncRequest`)
+///     main → settings   {"type":"synced","reply":{…}}           or   an error
 ///
+/// The `open` message says whether the main process takes sync requests (`"sync":true`).
 /// The settings process shows the file dialogs; only the chosen path crosses the pipe, and the
 /// main process reads or writes the file.
 /// Closing the pipe to the settings process asks it to quit.
 public enum SettingsChannel {
-    public static func openMessage(_ settings: Settings, language: UILanguage) -> String {
-        line(["type": "open", "language": language == .chinese ? "zh" : "en", "settings": SettingsCoding.encode(settings)])
+    public static func openMessage(_ settings: Settings, language: UILanguage, sync: Bool = false) -> String {
+        line(["type": "open", "language": language == .chinese ? "zh" : "en", "settings": SettingsCoding.encode(settings),
+              "sync": sync])
     }
 
     public static func saveMessage(_ settings: Settings) -> String {
@@ -62,11 +66,11 @@ public enum SettingsChannel {
     }
 
     /// Parses an `open` message.
-    public static func parseOpen(_ text: String) -> (settings: Settings, language: UILanguage)? {
+    public static func parseOpen(_ text: String) -> (settings: Settings, language: UILanguage, sync: Bool)? {
         guard let object = object(text), object["type"] as? String == "open",
               let fields = object["settings"] as? [String: Any], let settings = SettingsCoding.decode(fields)
         else { return nil }
-        return (settings, object["language"] as? String == "zh" ? .chinese : .english)
+        return (settings, object["language"] as? String == "zh" ? .chinese : .english, object["sync"] as? Bool == true)
     }
 
     public static func exportPinsMessage(path: String) -> String { line(["type": "exportPins", "path": path]) }
@@ -75,8 +79,9 @@ public enum SettingsChannel {
 
     /// The main process's answer to a line from the settings process: saves settings or moves
     /// pinned items through `store` and replies (an `error` reply for anything unreadable).
-    /// `saved` receives saved settings.
-    public static func handle(_ text: String, store: SettingsStore, saved: (Settings) -> Void) -> String {
+    /// `saved` receives saved settings. Sync requests go to `sync` (refused without one).
+    public static func handle(_ text: String, store: SettingsStore, sync: SyncControl? = nil,
+                              saved: (Settings) -> Void) -> String {
         let unreadable = line(["type": "error", "message": "unreadable settings message"])
         guard let object = object(text) else { return unreadable }
         do {
@@ -89,6 +94,9 @@ public enum SettingsChannel {
                 return line(["type": "saved", "settings": SettingsCoding.encode(result)])
             case let ("exportPins", path?):
                 return line(["type": "exported", "count": try store.exportPins(to: path)])
+            case ("sync", _):
+                guard let sync else { return unreadable }
+                return try handleSync(object, sync: sync)
             case let ("importPins", path?):
                 let report = try store.importPins(from: path)
                 return line(["type": "imported", "added": report.added, "pinnedExisting": report.pinnedExisting,

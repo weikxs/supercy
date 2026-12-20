@@ -179,6 +179,17 @@ public final class ClipboardController {
         return pasteIfAllowed(paste)
     }
 
+    /// Puts an item another device sent on the pasteboard (M3, T13): only on this Mac (never
+    /// Universal Clipboard), marked transient and concealed so clipboard tools skip it, and not
+    /// recorded again by Supercy (it is in the history already).
+    public func writeReceived(id: String) {
+        guard let representations = try? engine.payload(id: id) else { return }
+        let items = PasteboardWriter.items(for: representations, plainText: false)
+            .map { $0 + PasteboardWriter.receivedMarkers }
+        pasteboard.writeLocalOnly(items: items)
+        watcher.resync()
+    }
+
     /// Puts `items` on the pasteboard without the watcher recording them again.
     private func writeOwn(_ items: [[PasteboardEntry]]) {
         pasteboard.write(items: items)

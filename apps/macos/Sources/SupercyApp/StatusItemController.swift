@@ -19,6 +19,10 @@ final class StatusItemController: NSObject {
     var capture: CaptureCoordinator?
     /// The screenshot shortcut, shown next to its menu item.
     var captureShortcut: Shortcut?
+    /// Sync's state, shown in the menu once this Mac is paired.
+    var syncState: SyncStateName = .notSetUp
+    /// Opens the Devices tab of the settings; `nil` where sync is not available.
+    var onOpenDevices: (() -> Void)?
 
     init(controller: ClipboardController, panel: HistoryPanelController) {
         self.controller = controller
@@ -101,6 +105,11 @@ final class StatusItemController: NSObject {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(.clearHistory, action: #selector(clearHistory), target: self))
         menu.addItem(NSMenuItem(.settings, action: #selector(openSettings), target: self))
+        if onOpenDevices != nil, let title = SyncFormat.menuTitle(syncState) {
+            let sync = NSMenuItem(title: title, action: #selector(openDevices), keyEquivalent: "")
+            sync.target = self
+            menu.addItem(sync)
+        }
         if onCheckForUpdates != nil { menu.addItem(NSMenuItem(.checkForUpdates, action: #selector(checkForUpdates), target: self)) }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(.quit, action: #selector(quit), target: self))
@@ -154,6 +163,7 @@ final class StatusItemController: NSObject {
         refresh()
     }
     @objc private func openSettings() { onOpenSettings?() }
+    @objc private func openDevices() { onOpenDevices?() }
     @objc private func checkForUpdates() { onCheckForUpdates?() }
     @objc private func captureScreen() { capture?.start(fromMenu: true) }
     @objc private func captureDelayed(_ sender: NSMenuItem) { capture?.start(delay: sender.tag, fromMenu: true) }

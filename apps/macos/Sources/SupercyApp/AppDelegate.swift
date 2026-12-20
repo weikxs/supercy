@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var capture: CaptureCoordinator?
     private var editors: AnnotationEditors?
     private var settingsPresenter: SettingsPresenter?
+    /// Sync with paired devices (not in the isolated mode).
+    private var sync: SyncCoordinator?
     private var system: SystemIntegration = MacSystemIntegration()
     private let clock = SystemClock()
     private var measurement: MeasurementScript?
@@ -90,7 +92,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.controller = controller
         self.panel = panel
         self.statusItem = statusItem
+        let sync = mode.allowsSync ? SyncCoordinator(engine: engine, clock: clock) : nil
+        self.sync = sync
         settingsPresenter = SettingsPresenter(engine: engine, system: system, launchMode: mode, inProcess: baseline,
+                                              sync: sync?.control,
                                               onSaved: { [weak self] settings in self?.settingsChanged(settings) })
         if mode.allowsScreenCapture {
             let wiring = CaptureWiring(controller: controller, panel: panel, statusItem: statusItem,
@@ -111,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.captureShortcut = Shortcut(text: settings.captureShortcut)
         statusItem.apply(settings)
         controller.start()
+        if let sync { startSync(sync, settings: settings) }
         if mode == .isolated, let scenario = ProcessInfo.processInfo.environment["SUPERCY_MEASURE"]
             .flatMap(MeasurementScript.Scenario.init(rawValue:)),
            let memory = pasteboard as? InMemoryPasteboard {
@@ -121,6 +127,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             measurement = script
             script.run(scenario)
         }
+    }
+
+    /// Wires sync to the clipboard, the history panel and the menu, then starts it.
+    private func startSync(_ sync: SyncCoordinator, settings: Settings) {
+        sync.onItemsReceived = { [weak self] toWrite in
+            if let toWrite { self?.controller?.writeReceived(id: toWrite) }
+            self?.statusItem?.refresh()
+            self?.panel?.refreshIfShown()
+        }
+        sync.onStateChanged = { [weak self] state in self?.statusItem?.syncState = state }
+        sync.onOpenDevices = { [weak self] in self?.openSettings(tab: .devices) }
+        statusItem?.onOpenDevices = { [weak self] in self?.openSettings(tab: .devices) }
+        sync.start(settings: settings)
     }
 
     private func scheduleSavePins() {
@@ -157,6 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         savePins()
         settingsPresenter?.close()
+        sync?.stop()
         controller?.stop()
         guard let controller, (try? controller.engine.settings().clearOnQuit) == true else { return }
         do {
@@ -190,8 +210,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         malloc_zone_pressure_relief(nil, 0)
     }
 
-    private func openSettings(offscreen: Bool = false) {
-        settingsPresenter?.open(offscreen: offscreen)
+    private func openSettings(offscreen: Bool = false, tab: SettingsTab = .general) {
+        settingsPresenter?.open(offscreen: offscreen, tab: tab)
     }
 
     private func settingsChanged(_ settings: Settings) {
@@ -202,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let hotKey { register(hotKey, settings.historyShortcut) }
         if let captureHotKey { register(captureHotKey, settings.captureShortcut) }
         statusItem?.captureShortcut = Shortcut(text: settings.captureShortcut)
+        sync?.settingsChanged(settings)
     }
 
     /// Registers a global shortcut; says so when another app already has it.

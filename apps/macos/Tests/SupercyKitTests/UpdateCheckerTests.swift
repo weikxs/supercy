@@ -16,7 +16,7 @@ private final class FakeFetcher: ReleaseFetching {
     }
 }
 
-private func release(_ tag: String, page: String = "https://github.com/weikxs/supercy/releases/tag/v9") -> Data {
+private func releaseJSON(_ tag: String, page: String = "https://github.com/weikxs/supercy/releases/tag/v9") -> Data {
     Data(#"{"tag_name": "\#(tag)", "html_url": "\#(page)", "name": "demo"}"#.utf8)
 }
 
@@ -32,20 +32,20 @@ final class UpdateCheckerTests: XCTestCase {
     }
 
     func testAnswersAreReadIntoResults() {
-        XCTAssertEqual(UpdateChecker.result(data: release("v0.3.0"), status: 200, current: "0.2.0"),
+        XCTAssertEqual(UpdateChecker.result(data: releaseJSON("v0.3.0"), status: 200, current: "0.2.0"),
                        .available(ReleaseInfo(version: "0.3.0",
                                               page: URL(string: "https://github.com/weikxs/supercy/releases/tag/v9")!)))
-        XCTAssertEqual(UpdateChecker.result(data: release("v0.2.0"), status: 200, current: "0.2.0"),
+        XCTAssertEqual(UpdateChecker.result(data: releaseJSON("v0.2.0"), status: 200, current: "0.2.0"),
                        .upToDate(current: "0.2.0"))
         XCTAssertEqual(UpdateChecker.result(data: Data(), status: 404, current: "0.2.0"), .noRelease)
         XCTAssertEqual(UpdateChecker.result(data: Data("{}".utf8), status: 200, current: "0.2.0"), .failed)
-        XCTAssertEqual(UpdateChecker.result(data: release("v1.0.0"), status: 500, current: "0.2.0"), .failed)
+        XCTAssertEqual(UpdateChecker.result(data: releaseJSON("v1.0.0"), status: 500, current: "0.2.0"), .failed)
     }
 
     func testOnlyGitHubReleasePagesAreOpened() {
-        XCTAssertEqual(UpdateChecker.result(data: release("v9.0.0", page: "https://example.com/x"), status: 200,
+        XCTAssertEqual(UpdateChecker.result(data: releaseJSON("v9.0.0", page: "https://example.com/x"), status: 200,
                                             current: "0.2.0"), .failed)
-        XCTAssertEqual(UpdateChecker.result(data: release("v9.0.0", page: "http://github.com/x"), status: 200,
+        XCTAssertEqual(UpdateChecker.result(data: releaseJSON("v9.0.0", page: "http://github.com/x"), status: 200,
                                             current: "0.2.0"), .failed)
     }
 

@@ -35,4 +35,22 @@ public enum L10nKey: String, CaseIterable {
     case historySource, newGroup, renameGroup, deleteGroup, groupName, deleteGroupConfirm, snippetTitle
     case addedToGroup, snippetEditHints, noSnippets, snippetKeyHints, snippetNeedsGroup
     case captureDefault, restorePins, restorePinsNote, titleLength, shortcutUnavailable, hideDesktopIcons
+    // Sync (L10n+Sync.swift)
+    case tabDevices, syncIntro, syncEnabled, syncPause, syncWriteToClipboard, syncWriteRisk, syncClear
+    case syncTurnOnHint, currentNetwork, noNetwork, networkApproved, networkNotApproved, networkUnidentified
+    case approveNetwork, forgetNetwork, forgetAllNetworks, devices, addDevice, joinDevice, thisDevice, online
+    case notSeenYet, lastSeen, justNow, minutesAgo, hoursAgo, daysAgo, joinedOn, foundedGroup, addedBy
+    case anotherDevice, unnamedDevice, otherPlatform, quarantinedNote, confirmDevice, pausedManyDeletes
+    case pausedEvicts, resumeDevice, removeDeviceConfirm, removeDeviceDetail, deviceName, rename
+    case deviceNameInvalid, recentlyDeleted, deletedOn, restorableUntil, restore, leaveSync, leaveSyncConfirm
+    case leaveSyncDetail, syncNotSetUp, syncStateOff, syncStatePaused, syncStateRemoved, syncStateNoNetwork
+    case syncStateRunning, menuSyncOn, menuSyncPaused, menuSyncOff, pairingAddTitle, pairingJoinTitle
+    case pairingShowCode, pairingCode, pairingClosesIn, qrCode, pairingPeerConnected, pairingWrongCodes
+    case pairingCodeField, join, pairingConnecting, pairingCheckTitle, pairingCheckNote, pairingCheckCode
+    case fingerprint, theyMatch, theyDontMatch, pairingWaitingOther, pairingChoose, pairingPaired
+    case pairingPairedNote, pairingEnded, done, pairingExpired, pairingTooManyWrongCodes, pairingWrongCode
+    case pairingMismatch, pairingConfirmTimeout, pairingTimeout, pairingBusy, pairingUnreachable
+    case pairingSeveralWindows, pairingDeviceRemoved, pairingAlreadyMember, pairingGroupFull
+    case pairingVersionMismatch, pairingWrongDevice, pairingCancelled, pairingFailed, deviceJoinedTitle
+    case devicePausedTitle, removedFromSyncTitle, removedFromSyncDetail, openDevices
 }

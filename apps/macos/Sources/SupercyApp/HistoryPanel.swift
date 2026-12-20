@@ -86,6 +86,11 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
         installKeyMonitor()
     }
 
+    /// Shows the history again when it changed while the panel is open (items from other devices).
+    func refreshIfShown() {
+        model?.refresh()
+    }
+
     func close() {
         if let panel { lastOrigin = panel.frame.origin }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }

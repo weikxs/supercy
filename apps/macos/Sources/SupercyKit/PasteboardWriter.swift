@@ -17,6 +17,13 @@ public enum PasteboardWriter {
         return [representations.flatMap(entries)]
     }
 
+    /// Marker types added to every item received from another device: clipboard tools that honour
+    /// them (nspasteboard.org) neither record nor show it.
+    public static let receivedMarkers = [
+        PasteboardEntry(type: PasteboardType.transient, data: Data()),
+        PasteboardEntry(type: PasteboardType.concealed, data: Data()),
+    ]
+
     /// The plain text of an item, if it has any.
     public static func plainTextOf(_ representations: [PasteRepresentation]) -> String? {
         for rep in representations {
