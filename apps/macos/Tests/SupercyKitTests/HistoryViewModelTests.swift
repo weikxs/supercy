@@ -73,6 +73,7 @@ final class HistoryViewModelTests: XCTestCase {
         var settings = try rig.engine.settings()
         settings.searchMode = .regex
         _ = try rig.engine.updateSettings(settings: settings)
+        model.reloadSettings() // as the app does after settings are saved
 
         model.query = "("
         XCTAssertNotNil(model.queryProblem)
