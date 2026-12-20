@@ -314,7 +314,7 @@ fn handle(
         WM_RBUTTONUP => selecting.outcome = Outcome::Cancelled,
         WM_KEYDOWN if wparam as u32 == vk::ESCAPE => selecting.outcome = Outcome::Cancelled,
         WM_KEYDOWN if wparam as u32 == vk::RETURN => {
-            selecting.outcome = Outcome::Taken(bounds, Intent::Copy)
+            selecting.outcome = Outcome::Taken(bounds, Intent::Copy);
         }
         _ => return None,
     }
