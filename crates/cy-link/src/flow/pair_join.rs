@@ -256,11 +256,11 @@ async fn exchange(
     let PairData::Admitted(events) = receive_data(channel).await? else {
         return Err(ErrorCode::Protocol);
     };
-    let joined = group.merged(&events, now_ms());
-    if !joined.members().is_member(identity.device_id()) {
+    let with_join = group.merged(&events, now_ms());
+    if !with_join.members().is_member(identity.device_id()) {
         return Err(ErrorCode::Protocol);
     }
-    let named = joined
+    let named = with_join
         .rename(&identity, &joiner.name, now_ms())
         .map_err(|_| ErrorCode::Protocol)?;
     if let Some(name) = named.events().last() {

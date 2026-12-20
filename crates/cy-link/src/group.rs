@@ -83,7 +83,7 @@ pub fn is_valid_device_name(name: &str) -> bool {
 /// The devices that pair with each other.
 #[derive(Clone, PartialEq)]
 pub struct Group {
-    group_id: GroupId,
+    id: GroupId,
     founder: DeviceId,
     tag_key: Zeroizing<[u8; 32]>,
     events: Vec<MemberEvent>,
@@ -121,7 +121,7 @@ impl Group {
             .into_identity(&group_id);
         let me = identity.device_id();
         let empty = Self {
-            group_id,
+            id: group_id,
             founder: me,
             tag_key,
             events: Vec::new(),
@@ -143,7 +143,7 @@ impl Group {
     /// The group's id.
     #[must_use]
     pub fn group_id(&self) -> &GroupId {
-        &self.group_id
+        &self.id
     }
 
     /// The device that created the group.
@@ -175,7 +175,7 @@ impl Group {
     #[must_use]
     pub fn merged(&self, theirs: &[MemberEvent], now_ms: u64) -> Self {
         Self {
-            events: merge_events(&self.group_id, &self.events, theirs, now_ms),
+            events: merge_events(&self.id, &self.events, theirs, now_ms),
             ..self.clone()
         }
     }
@@ -208,7 +208,7 @@ impl Group {
         if members.is_full() {
             return Err(GroupError::Full);
         }
-        if !verify_dx_cert(device, &self.group_id, &dx_public, dx_cert) {
+        if !verify_dx_cert(device, &self.id, &dx_public, dx_cert) {
             return Err(GroupError::BadCertificate);
         }
         let join = MemberKind::Join {
@@ -282,7 +282,7 @@ impl Group {
     #[must_use]
     pub fn to_bytes(&self) -> Zeroizing<Vec<u8>> {
         let mut value = Value::Map(vec![
-            (int(KEY_GROUP_ID), Value::Bytes(self.group_id.to_vec())),
+            (int(KEY_GROUP_ID), Value::Bytes(self.id.to_vec())),
             (int(KEY_FOUNDER), Value::Bytes(self.founder.0.to_vec())),
             (int(KEY_TAG_KEY), Value::Bytes(self.tag_key.to_vec())),
             (
@@ -328,7 +328,7 @@ impl Group {
     fn signed(&self, me: &Identity, kind: MemberKind, now_ms: u64) -> Self {
         let stamp = self.next_stamp(me.device_id(), now_ms);
         let mut events = self.events.clone();
-        events.push(sign_event(me, &self.group_id, kind, stamp));
+        events.push(sign_event(me, &self.id, kind, stamp));
         Self {
             events,
             ..self.clone()
@@ -361,7 +361,7 @@ fn decode(value: &Value) -> Result<Group, GroupError> {
         return Err(GroupError::Damaged);
     }
     Ok(Group {
-        group_id: fixed(field(pairs, KEY_GROUP_ID)?)?,
+        id: fixed(field(pairs, KEY_GROUP_ID)?)?,
         founder: DeviceId(fixed(field(pairs, KEY_FOUNDER)?)?),
         tag_key: Zeroizing::new(fixed(field(pairs, KEY_TAG_KEY)?)?),
         events: events

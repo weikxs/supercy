@@ -228,9 +228,10 @@ async fn a_peer_that_skips_the_code_check_is_refused() {
     let ((mut opener, _), (mut joiner, _)) = connected().await;
     let bogus = super::message::Message::Confirm { mac: [0; 32] };
 
+    let bytes = bogus.encode();
     let (o, sent) = tokio::join!(
         confirm_code(&mut opener, opener_check()),
-        joiner.send(&bogus.encode())
+        joiner.send(&bytes)
     );
 
     sent.unwrap();
@@ -278,9 +279,10 @@ fn malformed_handshake_payloads_are_refused() {
 async fn a_busy_window_says_so_before_any_handshake() {
     let (a, b) = duplex(1 << 16);
 
+    let (probe, hello) = (key(2), Hello::ours());
     let (refusal, outcome) = tokio::join!(
         refuse_busy(a),
-        connect_noise(b, Purpose::Pair, &WINDOW, &key(2), &Hello::ours())
+        connect_noise(b, Purpose::Pair, &WINDOW, &probe, &hello)
     );
 
     refusal.unwrap();

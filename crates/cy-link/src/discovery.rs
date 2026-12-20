@@ -59,7 +59,9 @@ pub struct WindowDirectory(Arc<Mutex<Vec<FoundWindow>>>);
 /// Keeps a window announced while alive.
 enum Announced {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-    System(crate::lan::mdns::Advertiser),
+    System {
+        _advertiser: crate::lan::mdns::Advertiser,
+    },
     Memory(WindowDirectory, [u8; 16]),
 }
 
@@ -232,7 +234,9 @@ fn system_announce(
     announcement: &Announcement,
 ) -> Result<Announced, LinkError> {
     crate::lan::mdns::Advertiser::start(addrs, port, announcement)
-        .map(Announced::System)
+        .map(|advertiser| Announced::System {
+            _advertiser: advertiser,
+        })
         .map_err(|error| LinkError::no_interface(error.to_string()))
 }
 

@@ -100,7 +100,8 @@ mod tests {
         fn any_bytes_survive_a_round_trip(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
             let text = encode(&bytes);
 
-            prop_assert_eq!(decode(&text).unwrap().as_slice(), bytes.as_slice());
+            let decoded = decode(&text).unwrap();
+            prop_assert_eq!(decoded.as_slice(), bytes.as_slice());
         }
     }
 }

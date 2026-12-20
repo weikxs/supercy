@@ -33,9 +33,9 @@ pub fn membership(founder: DeviceId, events: &[MemberEvent]) -> Membership {
             continue;
         };
         match vouched.get(device) {
-            Some(voucher) => {
+            Some(by) => {
                 let member = Member {
-                    vouched_by: *voucher,
+                    vouched_by: *by,
                     ..member
                 };
                 state.members.insert(*device, member);

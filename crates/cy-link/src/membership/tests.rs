@@ -222,37 +222,41 @@ fn events_stamped_before_their_authors_join_count_for_nothing() {
 
 #[test]
 fn devices_added_by_a_later_removed_device_wait_for_a_confirmation() {
-    let (a, b, c, d, e) = (device(1), device(2), device(3), device(4), device(5));
+    let (a, b, c) = (device(1), device(2), device(3));
+    let (phone, tablet) = (device(4), device(5));
     let mut events = vec![
         join(&a, &a, 1),
         join(&a, &b, 2),
         join(&a, &c, 2),
-        join(&b, &d, 3),
-        join(&d, &e, 4),
+        join(&b, &phone, 3),
+        join(&phone, &tablet, 4),
         remove(&a, &b, 6),
         // A quarantined device cannot vouch for another.
-        confirm(&d, &e, 7),
+        confirm(&phone, &tablet, 7),
     ];
 
     let before = table(&events);
-    events.push(confirm(&c, &d, 8));
+    events.push(confirm(&c, &phone, 8));
     let after = table(&events);
 
     assert_eq!(
         before.quarantined.keys().copied().collect::<Vec<_>>(),
-        ids(&[&d, &e])
+        ids(&[&phone, &tablet])
     );
-    assert_eq!(before.quarantined[&d.device_id()].added_by, b.device_id());
-    assert!(!before.is_member(d.device_id()) && before.is_quarantined(d.device_id()));
-    assert!(after.is_member(d.device_id()));
     assert_eq!(
-        after.members[&d.device_id()].vouched_by,
+        before.quarantined[&phone.device_id()].added_by,
+        b.device_id()
+    );
+    assert!(!before.is_member(phone.device_id()) && before.is_quarantined(phone.device_id()));
+    assert!(after.is_member(phone.device_id()));
+    assert_eq!(
+        after.members[&phone.device_id()].vouched_by,
         Some(c.device_id())
     );
-    assert_eq!(after.members[&d.device_id()].added_by, b.device_id());
+    assert_eq!(after.members[&phone.device_id()].added_by, b.device_id());
     assert!(
-        after.is_member(e.device_id()),
-        "D's join of E counts once D is a member"
+        after.is_member(tablet.device_id()),
+        "the phone's join of the tablet counts once the phone is a member"
     );
     assert!(after.quarantined.is_empty());
 }
