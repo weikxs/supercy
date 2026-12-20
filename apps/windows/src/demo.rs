@@ -302,12 +302,11 @@ pub fn opaque_rgba(
         for x in left..right {
             let at = usize::try_from((u64::from(y) * u64::from(width) + u64::from(x)) * 4)
                 .unwrap_or(usize::MAX);
-            match bgra.get(at..at.saturating_add(4)) {
-                Some([blue, green, red, _]) => {
-                    pixels.extend_from_slice(&[*red, *green, *blue, 255])
-                }
-                _ => pixels.extend_from_slice(&[0, 0, 0, 255]),
-            }
+            let pixel = match bgra.get(at..at.saturating_add(4)) {
+                Some([blue, green, red, _]) => [*red, *green, *blue, 255],
+                _ => [0, 0, 0, 255],
+            };
+            pixels.extend_from_slice(&pixel);
         }
     }
     Rgba {
