@@ -10,8 +10,8 @@ enum DemoContent {
     /// What is copied, oldest first, and from where.
     static let copies: [(text: String, source: SourceApp)] = [
         ("demo@example.com", editor),
-        ("会议纪要：周五下午三点，评审 Supercy 的新版本。\n1. 截图与标注\n2. 拼音搜索\n3. 片段分组", notes),
-        ("let greeting = \"Hello from Supercy\"\nprint(greeting)", editor),
+        ("会议纪要：周五下午三点评审新版本", notes),
+        ("let greeting = \"Hello from Supercy\"", editor),
         ("https://example.com/demo", browser),
         ("Hello from Supercy", notes),
     ]
@@ -66,14 +66,14 @@ enum DemoContent {
             AnnotationRect(x: x * w, y: y * h, width: width * w, height: height * h)
         }
         return [
-            .add(kind: .rect(rect: rect(0.1, 0.17, 0.4, 0.3), filled: false), style: style(0, 4)),
-            .add(kind: .arrow(from: point(0.8, 0.12), to: point(0.53, 0.25)), style: style(0, 4)),
-            .add(kind: .step(center: point(0.1, 0.17), number: 1), style: style(4, 4)),
-            .add(kind: .step(center: point(0.56, 0.62), number: 2), style: style(4, 4)),
-            .add(kind: .text(origin: point(0.6, 0.58), text: "Hello from Supercy", fontSize: 20), style: style(0, 4)),
-            .add(kind: .highlighter(points: [point(0.14, 0.72), point(0.44, 0.72)]), style: style(2, 8)),
-            .add(kind: .ellipse(rect: rect(0.7, 0.7, 0.18, 0.14), filled: false), style: style(3, 4)),
-            .add(kind: .mosaic(rect: rect(0.14, 0.52, 0.3, 0.08), block: 8), style: style(0, 4)),
+            .add(kind: .rect(rect: rect(0.097, 0.208, 0.336, 0.292), filled: false), style: style(0, 4)),
+            .add(kind: .step(center: point(0.433, 0.208), number: 1), style: style(4, 4)),
+            .add(kind: .arrow(from: point(0.83, 0.12), to: point(0.45, 0.27)), style: style(0, 4)),
+            .add(kind: .mosaic(rect: rect(0.11, 0.315, 0.25, 0.075), block: 8), style: style(0, 4)),
+            .add(kind: .highlighter(points: [point(0.11, 0.472), point(0.335, 0.472)]), style: style(2, 8)),
+            .add(kind: .step(center: point(0.495, 0.39), number: 2), style: style(4, 4)),
+            .add(kind: .text(origin: point(0.52, 0.36), text: "Hello from Supercy", fontSize: 20), style: style(0, 4)),
+            .add(kind: .ellipse(rect: rect(0.6, 0.47, 0.1, 0.12), filled: false), style: style(3, 4)),
         ]
     }
 }

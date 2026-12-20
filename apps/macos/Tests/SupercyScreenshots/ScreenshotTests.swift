@@ -47,6 +47,7 @@ final class ScreenshotTests: XCTestCase {
             view.model.selectedIndex = view.model.items.firstIndex { $0.preview.hasPrefix("会议") } ?? 0
             WindowRenderer.settle(1.5)
             try write(window, "macos-history-\(name)")
+            view.searchField.stringValue = DemoContent.pinyinQuery
             panel.scriptSearch(DemoContent.pinyinQuery)
             WindowRenderer.settle()
             try write(window, "macos-history-search-\(name)")
@@ -61,8 +62,9 @@ final class ScreenshotTests: XCTestCase {
             let model = try SettingsModel(engine: try makeEngine(self), system: FakeSystem())
             let window = SettingsWindow.make()
             window.isReleasedWhenClosed = false
-            SettingsWindow.show(model, in: window, offscreen: true)
-            WindowRenderer.settle(1)
+            // On screen and in front: the tabs are toolbar items, laid out only for a shown window.
+            SettingsWindow.show(model, in: window, offscreen: false)
+            WindowRenderer.settle(2)
             try write(window, "macos-settings-\(name)")
             window.orderOut(nil)
         }

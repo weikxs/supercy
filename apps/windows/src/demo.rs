@@ -231,59 +231,59 @@ pub fn shapes() -> Vec<AnnotationCommand> {
     vec![
         add(
             AnnotationShapeKind::Rect {
-                rect: rect(80.0, 82.0, 320.0, 144.0),
+                rect: rect(92.0, 100.0, 270.0, 212.0),
                 filled: false,
             },
             style(0, 4.0),
         ),
         add(
-            AnnotationShapeKind::Arrow {
-                from: point(640.0, 58.0),
-                to: point(424.0, 120.0),
-            },
-            style(0, 4.0),
-        ),
-        add(
             AnnotationShapeKind::Step {
-                center: point(80.0, 82.0),
+                center: point(362.0, 100.0),
                 number: 1,
             },
             style(4, 4.0),
         ),
         add(
+            AnnotationShapeKind::Arrow {
+                from: point(640.0, 50.0),
+                to: point(380.0, 140.0),
+            },
+            style(0, 4.0),
+        ),
+        add(
+            AnnotationShapeKind::Mosaic {
+                rect: rect(100.0, 178.0, 180.0, 58.0),
+                block: 8,
+            },
+            style(0, 4.0),
+        ),
+        add(
+            AnnotationShapeKind::Highlighter {
+                points: vec![point(100.0, 292.0), point(280.0, 292.0)],
+            },
+            style(2, 8.0),
+        ),
+        add(
             AnnotationShapeKind::Step {
-                center: point(448.0, 298.0),
+                center: point(402.0, 182.0),
                 number: 2,
             },
             style(4, 4.0),
         ),
         add(
             AnnotationShapeKind::Text {
-                origin: point(480.0, 278.0),
+                origin: point(420.0, 168.0),
                 text: "Hello from Supercy".to_owned(),
                 font_size: 24.0,
             },
             style(0, 4.0),
         ),
         add(
-            AnnotationShapeKind::Highlighter {
-                points: vec![point(112.0, 346.0), point(352.0, 346.0)],
-            },
-            style(2, 8.0),
-        ),
-        add(
             AnnotationShapeKind::Ellipse {
-                rect: rect(560.0, 336.0, 144.0, 68.0),
+                rect: rect(530.0, 214.0, 100.0, 56.0),
                 filled: false,
             },
             style(3, 4.0),
-        ),
-        add(
-            AnnotationShapeKind::Mosaic {
-                rect: rect(112.0, 250.0, 240.0, 40.0),
-                block: 8,
-            },
-            style(0, 4.0),
         ),
     ]
 }
