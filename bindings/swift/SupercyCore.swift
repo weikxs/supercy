@@ -4443,6 +4443,10 @@ public struct Settings {
      */
     public var restorePins: Bool
     /**
+     * Leave the desktop icons out of screenshots.
+     */
+    public var hideDesktopIcons: Bool
+    /**
      * Interface language.
      */
     public var language: Language
@@ -4553,6 +4557,9 @@ public struct Settings {
          * Keep pins across restarts (off by default; they are stored encrypted).
          */restorePins: Bool, 
         /**
+         * Leave the desktop icons out of screenshots.
+         */hideDesktopIcons: Bool, 
+        /**
          * Interface language.
          */language: Language) {
         self.maxItems = maxItems
@@ -4589,6 +4596,7 @@ public struct Settings {
         self.titleLength = titleLength
         self.captureDefault = captureDefault
         self.restorePins = restorePins
+        self.hideDesktopIcons = hideDesktopIcons
         self.language = language
     }
 }
@@ -4702,6 +4710,9 @@ extension Settings: Equatable, Hashable {
         if lhs.restorePins != rhs.restorePins {
             return false
         }
+        if lhs.hideDesktopIcons != rhs.hideDesktopIcons {
+            return false
+        }
         if lhs.language != rhs.language {
             return false
         }
@@ -4743,6 +4754,7 @@ extension Settings: Equatable, Hashable {
         hasher.combine(titleLength)
         hasher.combine(captureDefault)
         hasher.combine(restorePins)
+        hasher.combine(hideDesktopIcons)
         hasher.combine(language)
     }
 }
@@ -4790,6 +4802,7 @@ public struct FfiConverterTypeSettings: FfiConverterRustBuffer {
                 titleLength: FfiConverterUInt32.read(from: &buf), 
                 captureDefault: FfiConverterTypeCaptureDefault.read(from: &buf), 
                 restorePins: FfiConverterBool.read(from: &buf), 
+                hideDesktopIcons: FfiConverterBool.read(from: &buf), 
                 language: FfiConverterTypeLanguage.read(from: &buf)
         )
     }
@@ -4829,6 +4842,7 @@ public struct FfiConverterTypeSettings: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.titleLength, into: &buf)
         FfiConverterTypeCaptureDefault.write(value.captureDefault, into: &buf)
         FfiConverterBool.write(value.restorePins, into: &buf)
+        FfiConverterBool.write(value.hideDesktopIcons, into: &buf)
         FfiConverterTypeLanguage.write(value.language, into: &buf)
     }
 }
