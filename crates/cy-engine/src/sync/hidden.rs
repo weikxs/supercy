@@ -88,20 +88,14 @@ impl Engine {
     /// Soft-deleted item `id` as listed, reading what it shows the first time; `None` when it is
     /// not soft-deleted or cannot be read.
     fn hidden_item(&mut self, id: ItemId) -> Option<HiddenItem> {
-        let known = self.hidden.get(&id)?.summary.clone();
-        let summary = match known {
-            Some(summary) => summary,
-            None => {
-                let Ok(Some(item)) = self.store.get(id) else {
-                    return None;
-                };
-                let summary = ItemSummary::of(&item);
-                let hidden = self.hidden.get_mut(&id)?;
-                hidden.summary = Some(summary.clone());
-                summary
-            }
-        };
+        if self.hidden.get(&id)?.summary.is_none() {
+            let Ok(Some(item)) = self.store.get(id) else {
+                return None;
+            };
+            self.hidden.get_mut(&id)?.summary = Some(ItemSummary::of(&item));
+        }
         let hidden = self.hidden.get(&id)?;
+        let summary = hidden.summary.clone()?;
         Some(HiddenItem {
             summary,
             restorable_until_ms: hidden.until_ms,
