@@ -272,6 +272,55 @@ typedef void (*UniffiCallbackInterfaceKeystoreMethod2)(uint64_t, RustBuffer, voi
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_PAIRING_OBSERVER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_PAIRING_OBSERVER_METHOD0
+typedef void (*UniffiCallbackInterfacePairingObserverMethod0)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD0
+typedef void (*UniffiCallbackInterfaceSyncObserverMethod0)(uint64_t, RustBuffer, RustBuffer, int8_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD1
+typedef void (*UniffiCallbackInterfaceSyncObserverMethod1)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD2
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD2
+typedef void (*UniffiCallbackInterfaceSyncObserverMethod2)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD3
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD3
+typedef void (*UniffiCallbackInterfaceSyncObserverMethod3)(uint64_t, RustBuffer, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD4
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD4
+typedef void (*UniffiCallbackInterfaceSyncObserverMethod4)(uint64_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD5
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_OBSERVER_METHOD5
+typedef void (*UniffiCallbackInterfaceSyncObserverMethod5)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_KEYSTORE
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_KEYSTORE
 typedef struct UniffiVTableCallbackInterfaceKeystore {
@@ -280,6 +329,27 @@ typedef struct UniffiVTableCallbackInterfaceKeystore {
     UniffiCallbackInterfaceKeystoreMethod2 _Nonnull delete;
     UniffiCallbackInterfaceFree _Nonnull uniffiFree;
 } UniffiVTableCallbackInterfaceKeystore;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PAIRING_OBSERVER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_PAIRING_OBSERVER
+typedef struct UniffiVTableCallbackInterfacePairingObserver {
+    UniffiCallbackInterfacePairingObserverMethod0 _Nonnull pairingEvent;
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+} UniffiVTableCallbackInterfacePairingObserver;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_SYNC_OBSERVER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_SYNC_OBSERVER
+typedef struct UniffiVTableCallbackInterfaceSyncObserver {
+    UniffiCallbackInterfaceSyncObserverMethod0 _Nonnull itemsReceived;
+    UniffiCallbackInterfaceSyncObserverMethod1 _Nonnull memberJoined;
+    UniffiCallbackInterfaceSyncObserverMethod2 _Nonnull thisDeviceRemoved;
+    UniffiCallbackInterfaceSyncObserverMethod3 _Nonnull peerPaused;
+    UniffiCallbackInterfaceSyncObserverMethod4 _Nonnull devicesChanged;
+    UniffiCallbackInterfaceSyncObserverMethod5 _Nonnull syncStateChanged;
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+} UniffiVTableCallbackInterfaceSyncObserver;
 
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_CLONE_ANNOTATIONDOCUMENT
@@ -427,6 +497,26 @@ void uniffi_cy_ffi_fn_method_keystore_write(void*_Nonnull ptr, RustBuffer accoun
 void uniffi_cy_ffi_fn_method_keystore_delete(void*_Nonnull ptr, RustBuffer account, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_CLONE_PAIRINGOBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_CLONE_PAIRINGOBSERVER
+void*_Nonnull uniffi_cy_ffi_fn_clone_pairingobserver(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FREE_PAIRINGOBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FREE_PAIRINGOBSERVER
+void uniffi_cy_ffi_fn_free_pairingobserver(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_INIT_CALLBACK_VTABLE_PAIRINGOBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_INIT_CALLBACK_VTABLE_PAIRINGOBSERVER
+void uniffi_cy_ffi_fn_init_callback_vtable_pairingobserver(const UniffiVTableCallbackInterfacePairingObserver* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_PAIRINGOBSERVER_PAIRING_EVENT
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_PAIRINGOBSERVER_PAIRING_EVENT
+void uniffi_cy_ffi_fn_method_pairingobserver_pairing_event(void*_Nonnull ptr, RustBuffer event, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_CLONE_SUPERCYENGINE
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_CLONE_SUPERCYENGINE
 void*_Nonnull uniffi_cy_ffi_fn_clone_supercyengine(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
@@ -452,9 +542,34 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_add_snippet(void*_Nonnull ptr, 
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_annotation(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_APPROVE_CURRENT_NETWORKS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_APPROVE_CURRENT_NETWORKS
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_approve_current_networks(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CANCEL_PAIRING
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CANCEL_PAIRING
+void uniffi_cy_ffi_fn_method_supercyengine_cancel_pairing(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CLEAR
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CLEAR
 uint64_t uniffi_cy_ffi_fn_method_supercyengine_clear(void*_Nonnull ptr, int8_t keep_pinned, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CLEAR_SYNC_OBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CLEAR_SYNC_OBSERVER
+void uniffi_cy_ffi_fn_method_supercyengine_clear_sync_observer(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CONFIRM_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CONFIRM_DEVICE
+void uniffi_cy_ffi_fn_method_supercyengine_confirm_device(void*_Nonnull ptr, RustBuffer device_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CONFIRM_PAIRING
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CONFIRM_PAIRING
+void uniffi_cy_ffi_fn_method_supercyengine_confirm_pairing(void*_Nonnull ptr, int8_t matches, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CREATE_SNIPPET_GROUP
@@ -482,6 +597,16 @@ void uniffi_cy_ffi_fn_method_supercyengine_delete_snippet_group(void*_Nonnull pt
 uint32_t uniffi_cy_ffi_fn_method_supercyengine_export_pins(void*_Nonnull ptr, RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_FORGET_ALL_NETWORKS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_FORGET_ALL_NETWORKS
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_forget_all_networks(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_FORGET_CURRENT_NETWORKS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_FORGET_CURRENT_NETWORKS
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_forget_current_networks(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_IMPORT_PINS
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_IMPORT_PINS
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_import_pins(void*_Nonnull ptr, RustBuffer path, uint64_t now_ms, RustCallStatus *_Nonnull out_status
@@ -505,6 +630,16 @@ uint64_t uniffi_cy_ffi_fn_method_supercyengine_item_count(void*_Nonnull ptr, Rus
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_ITEM_FOR_PIN_KEY
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_ITEM_FOR_PIN_KEY
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_item_for_pin_key(void*_Nonnull ptr, RustBuffer key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_JOIN_PAIRING
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_JOIN_PAIRING
+void uniffi_cy_ffi_fn_method_supercyengine_join_pairing(void*_Nonnull ptr, RustBuffer device_name, RustBuffer code_or_qr, RustBuffer window, void*_Nonnull observer, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_LEAVE_SYNC
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_LEAVE_SYNC
+void uniffi_cy_ffi_fn_method_supercyengine_leave_sync(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_LIST
@@ -532,6 +667,16 @@ void uniffi_cy_ffi_fn_method_supercyengine_move_snippet(void*_Nonnull ptr, RustB
 void uniffi_cy_ffi_fn_method_supercyengine_move_snippet_group(void*_Nonnull ptr, RustBuffer id, uint32_t to_index, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_NETWORKS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_NETWORKS
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_networks(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_OPEN_PAIRING_WINDOW
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_OPEN_PAIRING_WINDOW
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_open_pairing_window(void*_Nonnull ptr, RustBuffer device_name, uint32_t wait_seconds, void*_Nonnull observer, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_PAUSE
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_PAUSE
 void uniffi_cy_ffi_fn_method_supercyengine_pause(void*_Nonnull ptr, RustBuffer until_ms, RustCallStatus *_Nonnull out_status
@@ -547,14 +692,39 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_pause_status(void*_Nonnull ptr,
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_payload(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RECENTLY_HIDDEN
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RECENTLY_HIDDEN
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_recently_hidden(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_REMOVE_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_REMOVE_DEVICE
+void uniffi_cy_ffi_fn_method_supercyengine_remove_device(void*_Nonnull ptr, RustBuffer device_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RENAME_SNIPPET_GROUP
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RENAME_SNIPPET_GROUP
 void uniffi_cy_ffi_fn_method_supercyengine_rename_snippet_group(void*_Nonnull ptr, RustBuffer id, RustBuffer name, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RENAME_THIS_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RENAME_THIS_DEVICE
+void uniffi_cy_ffi_fn_method_supercyengine_rename_this_device(void*_Nonnull ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RESTORE_HIDDEN
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RESTORE_HIDDEN
+void uniffi_cy_ffi_fn_method_supercyengine_restore_hidden(void*_Nonnull ptr, RustBuffer id, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RESUME
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RESUME
 void uniffi_cy_ffi_fn_method_supercyengine_resume(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RESUME_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_RESUME_DEVICE
+void uniffi_cy_ffi_fn_method_supercyengine_resume_device(void*_Nonnull ptr, RustBuffer device_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SAVE_PINS
@@ -577,6 +747,11 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_search(void*_Nonnull ptr, RustB
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_search_snippets(void*_Nonnull ptr, RustBuffer query, RustBuffer mode, RustBuffer group_id, uint32_t limit, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_NETWORKS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_NETWORKS
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_set_networks(void*_Nonnull ptr, RustBuffer observations, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_PIN_KEY
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_PIN_KEY
 void uniffi_cy_ffi_fn_method_supercyengine_set_pin_key(void*_Nonnull ptr, RustBuffer id, RustBuffer key, RustCallStatus *_Nonnull out_status
@@ -585,6 +760,21 @@ void uniffi_cy_ffi_fn_method_supercyengine_set_pin_key(void*_Nonnull ptr, RustBu
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_PINNED
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_PINNED
 void uniffi_cy_ffi_fn_method_supercyengine_set_pinned(void*_Nonnull ptr, RustBuffer id, int8_t pinned, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_SYNC_ENABLED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_SYNC_ENABLED
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_set_sync_enabled(void*_Nonnull ptr, int8_t enabled, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_SYNC_OBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_SYNC_OBSERVER
+void uniffi_cy_ffi_fn_method_supercyengine_set_sync_observer(void*_Nonnull ptr, void*_Nonnull observer, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_SYNC_PAUSED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_SYNC_PAUSED
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_set_sync_paused(void*_Nonnull ptr, int8_t paused, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SETTINGS
@@ -607,6 +797,16 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_snippet_groups(void*_Nonnull pt
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_snippets(void*_Nonnull ptr, RustBuffer group_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SYNC_DEVICES
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SYNC_DEVICES
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_sync_devices(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SYNC_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SYNC_STATUS
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_sync_status(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_THUMBNAIL
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_THUMBNAIL
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_thumbnail(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
@@ -625,6 +825,51 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_update_settings(void*_Nonnull p
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_UPDATE_SNIPPET
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_UPDATE_SNIPPET
 void uniffi_cy_ffi_fn_method_supercyengine_update_snippet(void*_Nonnull ptr, RustBuffer id, RustBuffer title, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_CLONE_SYNCOBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_CLONE_SYNCOBSERVER
+void*_Nonnull uniffi_cy_ffi_fn_clone_syncobserver(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FREE_SYNCOBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FREE_SYNCOBSERVER
+void uniffi_cy_ffi_fn_free_syncobserver(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_INIT_CALLBACK_VTABLE_SYNCOBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_INIT_CALLBACK_VTABLE_SYNCOBSERVER
+void uniffi_cy_ffi_fn_init_callback_vtable_syncobserver(const UniffiVTableCallbackInterfaceSyncObserver* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_ITEMS_RECEIVED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_ITEMS_RECEIVED
+void uniffi_cy_ffi_fn_method_syncobserver_items_received(void*_Nonnull ptr, RustBuffer added, RustBuffer changed, int8_t write_to_clipboard, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_MEMBER_JOINED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_MEMBER_JOINED
+void uniffi_cy_ffi_fn_method_syncobserver_member_joined(void*_Nonnull ptr, RustBuffer device, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_THIS_DEVICE_REMOVED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_THIS_DEVICE_REMOVED
+void uniffi_cy_ffi_fn_method_syncobserver_this_device_removed(void*_Nonnull ptr, RustBuffer removed_by, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_PEER_PAUSED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_PEER_PAUSED
+void uniffi_cy_ffi_fn_method_syncobserver_peer_paused(void*_Nonnull ptr, RustBuffer device, RustBuffer reason, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_DEVICES_CHANGED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_DEVICES_CHANGED
+void uniffi_cy_ffi_fn_method_syncobserver_devices_changed(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_SYNC_STATE_CHANGED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SYNCOBSERVER_SYNC_STATE_CHANGED
+void uniffi_cy_ffi_fn_method_syncobserver_sync_state_changed(void*_Nonnull ptr, RustBuffer status, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_ANNOTATION_FILE_NAME
@@ -1167,6 +1412,12 @@ uint16_t uniffi_cy_ffi_checksum_method_keystore_delete(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_PAIRINGOBSERVER_PAIRING_EVENT
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_PAIRINGOBSERVER_PAIRING_EVENT
+uint16_t uniffi_cy_ffi_checksum_method_pairingobserver_pairing_event(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_ADD_SNIPPET
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_ADD_SNIPPET
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_add_snippet(void
@@ -1179,9 +1430,39 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_annotation(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_APPROVE_CURRENT_NETWORKS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_APPROVE_CURRENT_NETWORKS
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_approve_current_networks(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CANCEL_PAIRING
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CANCEL_PAIRING
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_cancel_pairing(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CLEAR
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CLEAR
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_clear(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CLEAR_SYNC_OBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CLEAR_SYNC_OBSERVER
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_clear_sync_observer(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CONFIRM_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CONFIRM_DEVICE
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_confirm_device(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CONFIRM_PAIRING
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_CONFIRM_PAIRING
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_confirm_pairing(void
     
 );
 #endif
@@ -1215,6 +1496,18 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_export_pins(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_FORGET_ALL_NETWORKS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_FORGET_ALL_NETWORKS
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_forget_all_networks(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_FORGET_CURRENT_NETWORKS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_FORGET_CURRENT_NETWORKS
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_forget_current_networks(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_IMPORT_PINS
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_IMPORT_PINS
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_import_pins(void
@@ -1242,6 +1535,18 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_item_count(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_ITEM_FOR_PIN_KEY
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_ITEM_FOR_PIN_KEY
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_item_for_pin_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_JOIN_PAIRING
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_JOIN_PAIRING
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_join_pairing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_LEAVE_SYNC
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_LEAVE_SYNC
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_leave_sync(void
     
 );
 #endif
@@ -1275,6 +1580,18 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_move_snippet_group(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_NETWORKS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_NETWORKS
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_networks(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_OPEN_PAIRING_WINDOW
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_OPEN_PAIRING_WINDOW
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_open_pairing_window(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_PAUSE
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_PAUSE
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_pause(void
@@ -1293,15 +1610,45 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_payload(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RECENTLY_HIDDEN
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RECENTLY_HIDDEN
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_recently_hidden(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_REMOVE_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_REMOVE_DEVICE
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_remove_device(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RENAME_SNIPPET_GROUP
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RENAME_SNIPPET_GROUP
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_rename_snippet_group(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RENAME_THIS_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RENAME_THIS_DEVICE
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_rename_this_device(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RESTORE_HIDDEN
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RESTORE_HIDDEN
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_restore_hidden(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RESUME
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RESUME
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_resume(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RESUME_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_RESUME_DEVICE
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_resume_device(void
     
 );
 #endif
@@ -1329,6 +1676,12 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_search_snippets(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_NETWORKS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_NETWORKS
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_set_networks(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_PIN_KEY
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_PIN_KEY
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_set_pin_key(void
@@ -1338,6 +1691,24 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_set_pin_key(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_PINNED
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_PINNED
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_set_pinned(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_SYNC_ENABLED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_SYNC_ENABLED
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_set_sync_enabled(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_SYNC_OBSERVER
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_SYNC_OBSERVER
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_set_sync_observer(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_SYNC_PAUSED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_SYNC_PAUSED
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_set_sync_paused(void
     
 );
 #endif
@@ -1365,6 +1736,18 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_snippets(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SYNC_DEVICES
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SYNC_DEVICES
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_sync_devices(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SYNC_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SYNC_STATUS
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_sync_status(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_THUMBNAIL
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_THUMBNAIL
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_thumbnail(void
@@ -1386,6 +1769,42 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_update_settings(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_UPDATE_SNIPPET
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_UPDATE_SNIPPET
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_update_snippet(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_ITEMS_RECEIVED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_ITEMS_RECEIVED
+uint16_t uniffi_cy_ffi_checksum_method_syncobserver_items_received(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_MEMBER_JOINED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_MEMBER_JOINED
+uint16_t uniffi_cy_ffi_checksum_method_syncobserver_member_joined(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_THIS_DEVICE_REMOVED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_THIS_DEVICE_REMOVED
+uint16_t uniffi_cy_ffi_checksum_method_syncobserver_this_device_removed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_PEER_PAUSED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_PEER_PAUSED
+uint16_t uniffi_cy_ffi_checksum_method_syncobserver_peer_paused(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_DEVICES_CHANGED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_DEVICES_CHANGED
+uint16_t uniffi_cy_ffi_checksum_method_syncobserver_devices_changed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_SYNC_STATE_CHANGED
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SYNCOBSERVER_SYNC_STATE_CHANGED
+uint16_t uniffi_cy_ffi_checksum_method_syncobserver_sync_state_changed(void
     
 );
 #endif
