@@ -5,10 +5,10 @@ use rusqlite::Connection;
 use crate::StoreError;
 
 /// The newest schema this build reads and writes.
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 7;
 
 /// Migration `n` (0-based) moves the schema from version `n` to `n + 1`.
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6, V7];
 
 const V1: &str = "
 CREATE TABLE items (
@@ -81,6 +81,17 @@ CREATE INDEX sync_records_link ON sync_records(space, link) WHERE link IS NOT NU
 CREATE INDEX sync_records_until ON sync_records(until) WHERE until IS NOT NULL;
 ";
 
+/// Version 7: the two queries that enforce the limits after every save read only these partial
+/// indexes. Without them each save read every unpinned row, past its sealed body to the columns
+/// added in version 6, which grew with the history (about 9 ms per query at 10 000 items). `kind
+/// = 4` is the image kind ([`cy_model::RepKind::Image`]); a test checks the code.
+const V7: &str = "
+CREATE INDEX items_kept ON items(last_used, id, remote)
+    WHERE pinned = 0 AND hidden_until IS NULL;
+CREATE INDEX items_kept_images ON items(last_used, id, size, remote)
+    WHERE pinned = 0 AND hidden_until IS NULL AND kind = 4;
+";
+
 /// The schema version stored in the database.
 pub(crate) fn version(conn: &Connection) -> Result<i64, StoreError> {
     conn.pragma_query_value(None, "user_version", |row| row.get(0))
@@ -116,5 +127,11 @@ mod tests {
     #[test]
     fn every_version_has_a_migration() {
         assert_eq!(i64::try_from(MIGRATIONS.len()).unwrap(), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn the_image_index_uses_the_image_kind() {
+        assert_eq!(cy_model::RepKind::Image.code(), 4);
+        assert!(V7.contains("kind = 4"));
     }
 }
