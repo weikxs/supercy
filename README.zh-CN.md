@@ -14,13 +14,13 @@
 ![Swift](https://img.shields.io/badge/macOS%20应用-Swift-F05138?logo=swift&logoColor=white)
 ![许可证](https://img.shields.io/badge/许可证-待定-lightgrey)
 
-[功能](#功能) · [工作原理](#工作原理) · [快捷键](#快捷键) · [安装](#安装) · [开发](#开发) ·
+[功能](#功能) · [截图](#截图) · [工作原理](#工作原理) · [快捷键](#快捷键) · [安装](#安装) · [开发](#开发) ·
 [参与贡献](#参与贡献) · [反馈问题](#反馈问题) · [English](README.md)
 
 </div>
 
 > [!NOTE]
-> Supercy 处于**早期开发**阶段，还没有可下载的版本。macOS 应用（剪贴板历史、截图、标注、贴图与识别文字）和具备其中大部分功能的 Windows 托盘应用都能从源码构建，并通过了 CI 里的自动测试；首个版本发布前两者都还要人工试用。设备间同步尚未开始做。应用截图会在用真实构建拍摄后补到这里。
+> Supercy 处于**早期开发**阶段，还没有可下载的版本。macOS 应用（剪贴板历史、截图、标注、贴图与识别文字）和具备其中大部分功能的 Windows 托盘应用都能从源码构建，并通过了 CI 里的自动测试；首个版本发布前两者都还要人工试用。设备间同步尚未开始做。
 
 ## 功能
 
@@ -39,6 +39,68 @@
 | 🔄 **同步（计划中）** | 在局域网内你自己的设备之间同步，端到端加密，用二维码或一次性码配对。默认不需要服务器。 |
 
 Supercy 唯一的联网请求是你自己点 **检查更新** 时发出的那一次。
+
+## 截图
+
+由 CI 用应用的真实窗口渲染，只用演示数据（手动运行的 **Screenshots** 工作流）；macOS 截图随你的浅色或深色外观切换。
+
+### macOS
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-history-dark.png">
+  <img src="docs/images/macos-history-light.png" alt="macOS 历史面板，含演示条目">
+</picture>
+
+历史面板：带字母键的置顶条目、链接、带缩略图的图片，以及所选条目的详情。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-search-dark.png">
+  <img src="docs/images/macos-search-light.png" alt="在 macOS 历史中按拼音首字母搜索">
+</picture>
+
+模糊搜索支持拼音：输入 `hyjy` 找到「会议纪要」。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-editor-dark.png">
+  <img src="docs/images/macos-editor-light.png" alt="macOS 标注编辑器，含演示图形">
+</picture>
+
+标注编辑器：矩形、箭头、序号、文字、荧光笔、椭圆和马赛克，都可以继续修改。
+
+<table>
+  <tr>
+    <td width="50%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-settings-dark.png">
+  <img src="docs/images/macos-settings-light.png" alt="macOS 设置的通用页">
+</picture></td>
+    <td width="50%"><img src="docs/images/macos-pin.png" alt="贴在屏幕上的文字卡片"></td>
+  </tr>
+  <tr>
+    <td>设置的通用页。</td>
+    <td>把文字贴到屏幕上成为卡片。</td>
+  </tr>
+</table>
+
+### Windows
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/windows-history.png" alt="Windows 历史窗口，含演示条目"></td>
+    <td width="50%"><img src="docs/images/windows-search.png" alt="在 Windows 历史中按拼音首字母搜索"></td>
+  </tr>
+  <tr>
+    <td>Windows 历史窗口，列表旁显示所选条目的文字。</td>
+    <td>Windows 上同样的拼音搜索。</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/windows-editor.png" alt="Windows 标注编辑器，含演示图形"></td>
+    <td><img src="docs/images/windows-pin.png" alt="在 Windows 上贴到屏幕的标注图片"></td>
+  </tr>
+  <tr>
+    <td>Windows 上的标注编辑器。</td>
+    <td>标注后的图片贴在屏幕上。</td>
+  </tr>
+</table>
 
 ## 工作原理
 
@@ -197,6 +259,7 @@ macOS 应用（`apps/macos`，Xcode 工程由 `make macos-project` 生成）在 
 
 ```sh
 make macos-test      # 构建 Rust 库和应用，运行单元测试
+make macos-screenshots   # README 截图：真实窗口、演示数据，输出到 OUT（/tmp/supercy-screenshots）
 make macos-measure   # 空闲内存与 CPU，使用内存中的剪贴板（不会读取你的剪贴板）
 make macos-app       # 把 Supercy.app 构建到 /tmp/supercy-build
 ```
@@ -208,7 +271,7 @@ make macos-trial         # 需要时先构建，然后启动试用（每次启�
 make macos-trial-clean   # 退出试用并删除 /tmp/supercy
 ```
 
-Windows 应用（`apps/windows`，Rust 与 Win32）直接使用核心。与平台无关的部分由 `make test` 测试；Windows 上的构建、Clippy 和测试在 CI 的 `windows` 任务中运行。
+Windows 应用（`apps/windows`，Rust 与 Win32）直接使用核心。与平台无关的部分由 `make test` 测试；Windows 上的构建、Clippy 和测试在 CI 的 `windows` 任务中运行。`supercy.exe --screenshots <目录>` 会在临时的演示历史上把各个窗口画成 PNG 文件后退出，不碰你的数据、剪贴板和凭据管理器。
 
 图标以 SVG 绘制在 `design/icons`，在容器中渲染（`scripts/docker-test.sh icons`），说明见 [docs/design/icons.md](docs/design/icons.md)。
 
@@ -217,6 +280,7 @@ Windows 应用（`apps/windows`，Rust 与 Win32）直接使用核心。与平�
 - **拉取请求：** CI 的 `check` 任务在 Linux 上直接运行 `make ci`，所用的 `scripts/check.sh` 与你电脑上容器里运行的是同一个脚本；`windows` 任务在 Windows 上构建并测试 Windows 应用。只改文档时只运行隐私检查。
 - **`main` 受保护：** 只能通过拉取请求合入，以 squash 方式合并，且 `check` 任务必须通过。任何人都不能绕过，维护者也一样。
 - **完整运行**（Actions → Full → Run workflow，发布前手动启动）：CI 的全部检查、性能预算、模糊测试、macOS 应用的构建与单元测试，以及通用版发布构建的安装与启动。
+- **截图**（Actions → Screenshots → Run workflow）：用演示数据渲染两个应用的窗口，PNG 文件保存为 `readme-screenshots` 构件，供 `docs/images` 使用。修改截图代码的拉取请求也会运行它；它不是必需检查。
 - **发布：** 推送标签 `vX.Y.Z` 后，先检查版本号和发布说明（`.github/release-notes/vX.Y.Z.md`），运行全部检查，构建通用版磁盘映像，在全新的 Apple 芯片和 Intel Mac 上安装并启动，构建 Windows zip 并在 Windows 上启动，全部通过后才连同 `checksums.txt` 一起发布。
 
 参与开发前请先阅读 [docs/development/standards.md](docs/development/standards.md)（英文）。

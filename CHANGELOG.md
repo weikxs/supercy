@@ -11,6 +11,9 @@ Nothing has been released yet. This section records what exists on `main` so far
 
 ### Added
 
+- Screenshots of both apps in the README, rendered by the manual Screenshots workflow from the real windows with
+  demo data: an opt-in macOS test bundle (`make macos-screenshots`) and `supercy.exe --screenshots <folder>` on
+  Windows, neither of which touches the user's data, clipboard or keystore.
 - An image made in the annotation editor keeps its shapes: editing it again from the history (⌘E on macOS,
   Ctrl+E on Windows) reopens the original image with every shape still movable and changeable.
 - A setting leaves the desktop icons out of macOS screenshots.

@@ -123,6 +123,11 @@ impl Popup {
         window == self.window || unsafe { IsChild(self.window, window) } != 0
     }
 
+    /// The window itself (the screenshot run draws it).
+    pub fn window(&self) -> HWND {
+        self.window
+    }
+
     /// Whether the window is the given one.
     pub fn is(&self, window: HWND) -> bool {
         window == self.window
@@ -223,7 +228,8 @@ impl Popup {
         unsafe { SetWindowTextW(self.hints, text.as_ptr()) };
     }
 
-    fn set_search(&self, text: &str) {
+    /// Puts `text` in the search field (the app only empties it; the screenshot run types).
+    pub fn set_search(&self, text: &str) {
         let text = wide(text);
         // SAFETY: `text` is NUL-terminated.
         unsafe { SetWindowTextW(self.search, text.as_ptr()) };

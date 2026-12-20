@@ -8,6 +8,7 @@
 //! shown once its handler returned.
 
 mod actions;
+mod screenshots;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -42,6 +43,7 @@ use super::system::{
     claim_single_instance, held_keys, instance, message, now_ms, system_is_chinese, wake_running,
 };
 use super::tray::{self, Chosen, MenuItem, MenuState};
+use crate::demo;
 use crate::history::History;
 use crate::input;
 use crate::saving::{pins_name, screenshot_name};
@@ -61,6 +63,10 @@ const TRAY_TIMER: usize = 4;
 const CAPTURE_DELAY_MS: u32 = 250;
 /// How often the tray icon is tried again while the taskbar is not ready (at sign-in).
 const TRAY_RETRY_MS: u32 = 2_000;
+/// Characters of text shown in the preview.
+const PREVIEW_CHARS: usize = 4_000;
+/// Characters of a row title.
+const TITLE_CHARS: usize = 120;
 
 /// A message to show once the handler that queued it has returned.
 struct Notice {
@@ -95,6 +101,11 @@ struct App {
 pub fn run() -> ExitCode {
     // SAFETY: called once, before any window exists.
     unsafe { SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2 as *mut core::ffi::c_void) };
+    // `--screenshots <folder>`: the README's screenshots with demo data, then quit (no tray, no
+    // clipboard, no shortcut, and none of the user's data).
+    if let Some(folder) = demo::screenshots_folder(std::env::args_os().skip(1)) {
+        return screenshots::run(&folder);
+    }
     let class = wide_class();
     // One Supercy per Windows session: starting it again opens the running one's history.
     let Some(_lock) = claim_single_instance() else {
@@ -429,6 +440,18 @@ fn save_png(cell: &RefCell<Option<App>>, png: &[u8], strings: &'static Strings) 
     {
         app.notify(format!("{}\n\n{error}", strings.save_failed), true);
     }
+}
+
+/// Lists `history` in `popup` with the key hints (naming a listed snippet group) and the
+/// selected row's preview.
+fn fill_popup(popup: &Popup, history: &History, strings: &Strings) {
+    let rows = history.titles(TITLE_CHARS, strings.image);
+    popup.fill(&rows, history.selected(), strings.empty);
+    match history.source_name() {
+        Some(group) => popup.set_hints(&format!("{group} · {}", strings.snippet_hints)),
+        None => popup.set_hints(strings.hints),
+    }
+    popup.set_preview(&history.preview(PREVIEW_CHARS, strings.image));
 }
 
 /// Shows the notices the app queued, while it is not borrowed.

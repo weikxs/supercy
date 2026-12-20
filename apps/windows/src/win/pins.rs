@@ -33,7 +33,8 @@ use crate::saving::screenshot_name;
 use crate::strings::Strings;
 use crate::text::wide;
 
-const CLASS: &str = "SupercyPin";
+/// The pin windows' class, by which the screenshot run finds one.
+pub(crate) const CLASS: &str = "SupercyPin";
 const WM_PAINT: u32 = 0x000F;
 const WM_ERASEBKGND: u32 = 0x0014;
 const WM_NCDESTROY: u32 = 0x0082;
