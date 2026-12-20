@@ -112,27 +112,34 @@ final class CaptureOutput {
     }
 
     /// Records a screenshot through the core's screenshot path (kept while paused, up to 20 MB).
-    private func record(_ encoded: Encoded?, of image: CGImage, copy: Bool, origin: ImageOrigin = .screenshot) {
+    private func record(_ encoded: Encoded?, of image: CGImage, copy: Bool, origin: ImageOrigin = .screenshot,
+                        annotation: SavedAnnotation? = nil) {
         guard let encoded else { return }
         controller.recordImage(png: encoded.png, width: image.width, height: image.height, origin: origin, copy: copy,
-                               thumbnail: encoded.thumbnail)
+                               thumbnail: encoded.thumbnail, annotation: annotation)
     }
 
     // MARK: Edited images
 
     /// Copies an image exported from the editor; it goes into the history as a new item (FR-11.14).
-    func copyEdited(_ png: Data, image: CGImage) {
-        thumbnail(of: png) { [weak self] encoded in self?.record(encoded, of: image, copy: true, origin: .edited) }
+    func copyEdited(_ png: Data, image: CGImage, annotation: SavedAnnotation?) {
+        thumbnail(of: png) { [weak self] encoded in
+            self?.record(encoded, of: image, copy: true, origin: .edited, annotation: annotation)
+        }
     }
 
     /// Records an image the editor saved as PNG.
-    func recordEdited(png: Data, image: CGImage) {
-        thumbnail(of: png) { [weak self] encoded in self?.record(encoded, of: image, copy: false, origin: .edited) }
+    func recordEdited(png: Data, image: CGImage, annotation: SavedAnnotation?) {
+        thumbnail(of: png) { [weak self] encoded in
+            self?.record(encoded, of: image, copy: false, origin: .edited, annotation: annotation)
+        }
     }
 
     /// Records an image the editor saved to a file or pinned (always as PNG in the history).
-    func recordEdited(_ image: CGImage) {
-        encode(image) { [weak self] encoded in self?.record(encoded, of: image, copy: false, origin: .edited) }
+    func recordEdited(_ image: CGImage, annotation: SavedAnnotation?) {
+        encode(image) { [weak self] encoded in
+            self?.record(encoded, of: image, copy: false, origin: .edited, annotation: annotation)
+        }
     }
 
     /// An image as the history keeps it: PNG and the small PNG listed for it.

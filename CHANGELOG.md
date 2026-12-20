@@ -11,6 +11,8 @@ Nothing has been released yet. This section records what exists on `main` so far
 
 ### Added
 
+- An image made in the annotation editor keeps its shapes: editing it again from the history (⌘E on macOS,
+  Ctrl+E on Windows) reopens the original image with every shape still movable and changeable.
 - A setting leaves the desktop icons out of macOS screenshots.
 - Taking a screenshot on macOS offers the interface element under the pointer (a button, a field, a list) as
   well as whole windows, when Supercy may use Accessibility; a click selects it.

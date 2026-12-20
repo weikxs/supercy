@@ -46,6 +46,8 @@ public final class HistoryViewModel: ObservableObject {
     /// Called with an image item's encoded image to open it in the editor (⌘E); `nil` when the
     /// editor is not available.
     public var onAnnotateImage: ((Data) -> Void)?
+    /// Called with the saved annotation of an edited image, to edit its shapes again (FR-11.15).
+    public var onAnnotateSaved: ((SavedAnnotation) -> Void)?
     /// Called with a text item and its text to edit it before pasting (⌘E, FR-9.6); `nil`
     /// where editing is not available.
     public var onEditText: ((String) -> Void)?

@@ -30,8 +30,17 @@ final class AnnotationEditors: AnnotationEditorDelegate {
         open(png: imageData, scale: NSScreen.underPointer?.backingScaleFactor ?? 2)
     }
 
+    /// Opens an edited image with its shapes, to change them again (FR-11.15).
+    func open(saved: SavedAnnotation) {
+        show(AnnotationEditor(saved: saved))
+    }
+
     private func open(png: Data, scale: CGFloat) {
-        guard let editor = AnnotationEditor(png: png, scale: scale) else {
+        show(AnnotationEditor(png: png, scale: scale))
+    }
+
+    private func show(_ editor: AnnotationEditor?) {
+        guard let editor else {
             Alerts.inform(.editorOpenFailed)
             return
         }
@@ -43,17 +52,22 @@ final class AnnotationEditors: AnnotationEditorDelegate {
     // MARK: AnnotationEditorDelegate
 
     func editor(_ editor: AnnotationEditor, copy png: Data, image: CGImage) {
-        output.copyEdited(png, image: image)
+        output.copyEdited(png, image: image, annotation: editor.savedSource())
     }
 
     func editor(_ editor: AnnotationEditor, save data: Data, image: CGImage, format: ExportImageFormat) {
         // The history keeps PNG: a PNG export is used as it is, a JPEG one is encoded again.
-        if case .png = format { output.recordEdited(png: data, image: image) } else { output.recordEdited(image) }
+        let source = editor.savedSource()
+        if case .png = format {
+            output.recordEdited(png: data, image: image, annotation: source)
+        } else {
+            output.recordEdited(image, annotation: source)
+        }
     }
 
     func editor(_ editor: AnnotationEditor, pin image: CGImage, scale: CGFloat) {
         pins.pinCentered(image, scale: scale)
-        output.recordEdited(image)
+        output.recordEdited(image, annotation: editor.savedSource())
     }
 
     func editor(_ editor: AnnotationEditor, copyTextIn image: CGImage) {

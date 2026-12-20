@@ -50,6 +50,7 @@ use cy_ffi::CapturedImage;
 use cy_ffi::ExportImageFormat;
 use cy_ffi::ImageFormat;
 use cy_ffi::ImageOrigin;
+use cy_ffi::SavedAnnotation;
 use cy_ffi::SupercyEngine;
 use draw::paint;
 use std::cell::RefCell;
@@ -153,6 +154,10 @@ struct TextBox {
 /// One open editor.
 struct Editor {
     document: Arc<AnnotationDocument>,
+    /// The image under the shapes and its pixels per pixel of the screen, kept with every result
+    /// so the shapes can be changed again later (FR-11.15).
+    base_png: Vec<u8>,
+    scale: f32,
     /// The rendered document, top-down BGRA.
     composite: Vec<u8>,
     width: u32,
@@ -174,12 +179,42 @@ struct Editor {
 
 /// Opens an editor on `png`; false when the image cannot be read (the caller says so).
 pub fn open(png: Vec<u8>, engine: Arc<SupercyEngine>, strings: &'static Strings) -> bool {
-    let Ok(document) = AnnotationDocument::from_png(png, 1.0) else {
+    let Ok(document) = AnnotationDocument::from_png(png.clone(), 1.0) else {
         return false;
     };
+    show(document, png, 1.0, engine, strings)
+}
+
+/// Opens an image made in the editor with its shapes, to change them again; false when it
+/// cannot be read.
+pub fn open_saved(
+    saved: SavedAnnotation,
+    engine: Arc<SupercyEngine>,
+    strings: &'static Strings,
+) -> bool {
+    let SavedAnnotation {
+        base_png,
+        scale,
+        document,
+    } = saved;
+    let Ok(document) = AnnotationDocument::from_saved(base_png.clone(), scale, document) else {
+        return false;
+    };
+    show(document, base_png, scale, engine, strings)
+}
+
+fn show(
+    document: Arc<AnnotationDocument>,
+    base_png: Vec<u8>,
+    scale: f32,
+    engine: Arc<SupercyEngine>,
+    strings: &'static Strings,
+) -> bool {
     let (width, height) = (document.image_width(), document.image_height());
     let mut editor = Editor {
         document,
+        base_png,
+        scale,
         composite: Vec::new(),
         width,
         height,
@@ -474,6 +509,17 @@ impl Editor {
         Some((png, pixels))
     }
 
+    /// The base image and the shapes as they are now; nothing when the document cannot be saved,
+    /// and the result is then kept as an image only.
+    fn saved_source(&self) -> Option<SavedAnnotation> {
+        let document = self.document.save().ok()?;
+        Some(SavedAnnotation {
+            base_png: self.base_png.clone(),
+            scale: self.scale,
+            document,
+        })
+    }
+
     /// Keeps the finished image in the history as an edited image.
     fn record(&self, png: Vec<u8>, pixels: &Rgba) {
         let thumbnail = image::encode_png(&image::shrink(pixels, image::THUMBNAIL_PIXELS));
@@ -484,7 +530,7 @@ impl Editor {
             height: pixels.height,
             thumbnail,
             origin: ImageOrigin::Edited,
-            annotation: None,
+            annotation: self.saved_source(),
         };
         let _ = self.engine.ingest_image(edited, now_ms());
     }

@@ -75,12 +75,13 @@ public final class ClipboardController {
     /// through the core's path for them (D-10): kept while recording is paused and up to 20 MB.
     /// With `copy` it also goes on the pasteboard, recorded once.
     /// `thumbnail` is the image's small PNG when the caller already made it off the main thread.
+    /// `annotation` is the editor's source of an edited image, kept so it can be edited again.
     public func recordImage(png: Data, width: Int, height: Int, origin: ImageOrigin, copy: Bool,
-                            thumbnail: Data? = nil) {
+                            thumbnail: Data? = nil, annotation: SavedAnnotation? = nil) {
         if copy { writeOwn([[PasteboardEntry(type: PasteboardType.png, data: png)]]) }
         let thumbnail = thumbnail ?? Self.thumbnail(ofPNG: png)
         let image = CapturedImage(format: .png, bytes: png, width: UInt32(clamping: width), height: UInt32(clamping: height),
-                                  thumbnail: thumbnail, origin: origin)
+                                  thumbnail: thumbnail, origin: origin, annotation: annotation)
         guard let result = try? engine.ingestImage(image: image, nowMs: clock.nowMs()) else { return }
         handle(result)
     }

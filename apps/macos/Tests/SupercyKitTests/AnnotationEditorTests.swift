@@ -204,6 +204,29 @@ final class HistoryAnnotateTests: XCTestCase {
         XCTAssertTrue(model.perform(.edit, nowMs: demoNow))
         XCTAssertEqual(opened, 1)
     }
+
+    func testAnEditedImageOpensWithItsShapesToBeChangedAgain() throws {
+        let rig = try Rig(self)
+        rig.controller.start()
+        let base = try XCTUnwrap(CaptureImage.png(try XCTUnwrap(makeTestImage(width: 8, height: 8) { _, _ in (4, 5, 6) })))
+        let document = try AnnotationDocument.fromPng(png: base, scale: 2)
+        let source = SavedAnnotation(basePng: base, scale: 2, document: try document.save())
+        let edited = try XCTUnwrap(CaptureImage.png(try XCTUnwrap(makeTestImage(width: 8, height: 8) { _, _ in (7, 7, 7) })))
+        rig.controller.recordImage(png: edited, width: 8, height: 8, origin: .edited, copy: false, annotation: source)
+        let model = HistoryViewModel(controller: rig.controller)
+        var plain = 0
+        var saved: SavedAnnotation?
+        model.onAnnotateImage = { _ in plain += 1 }
+        model.onAnnotateSaved = { saved = $0 }
+        model.refresh()
+        model.selectedIndex = 0
+
+        XCTAssertTrue(model.perform(.edit, nowMs: demoNow))
+
+        XCTAssertEqual(plain, 0)
+        XCTAssertEqual(saved?.basePng, base)
+        XCTAssertEqual(saved?.scale, 2)
+    }
 }
 
 final class RecordImageTests: XCTestCase {
