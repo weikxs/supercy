@@ -8,7 +8,7 @@ use std::time::Duration;
 use windows_sys::Win32::Foundation::{GlobalFree, HANDLE, HWND};
 use windows_sys::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
-    GetClipboardFormatNameW, GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW,
+    GetClipboardFormatNameW, GetClipboardOwner, OpenClipboard, RegisterClipboardFormatW,
     SetClipboardData,
 };
 use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock};
@@ -16,7 +16,7 @@ use windows_sys::Win32::UI::Shell::DragQueryFileW;
 
 use super::consts::GMEM_MOVEABLE;
 use crate::paste::{Output, Target};
-use crate::snapshot::{Content, Format, MAX_ENTRY_BYTES, cf};
+use crate::snapshot::{Content, Format, cf, recording_forbidden};
 use crate::text::{from_wide, wide};
 
 /// Another app may hold the clipboard for a moment; it is asked again this often.
@@ -46,17 +46,20 @@ impl Drop for Open {
     }
 }
 
-/// The clipboard's change counter, to tell Supercy's own writes from the user's copies.
-pub fn sequence() -> u32 {
+/// The window that last wrote the clipboard, to tell Supercy's own writes from copies made by
+/// others (checked when the change arrives, so a later write by another app is never mistaken).
+pub fn owner() -> HWND {
     // SAFETY: no arguments.
-    unsafe { GetClipboardSequenceNumber() }
+    unsafe { GetClipboardOwner() }
 }
 
 /// Every format on the clipboard, with the data of those the core uses; `None` when the clipboard
-/// could not be opened.
+/// could not be opened. The "do not record" markers are read first: when they forbid recording,
+/// nothing else is read (a password never reaches this process's memory). Of the bitmap formats,
+/// which Windows offers as copies of each other, only the first is read.
 pub fn read(owner: HWND) -> Option<Vec<(Format, Content)>> {
     let _open = Open::new(owner)?;
-    let mut formats = Vec::new();
+    let mut listed = Vec::new();
     let mut id = 0;
     loop {
         // SAFETY: the clipboard is open; 0 starts the list, 0 ends it.
@@ -64,17 +67,34 @@ pub fn read(owner: HWND) -> Option<Vec<(Format, Content)>> {
         if id == 0 {
             break;
         }
-        let format = Format {
+        listed.push(Format {
             id,
             name: format_name(id),
-        };
-        let content = if format.is_read() {
-            content_of(id)
-        } else {
-            Content::Unread
-        };
-        formats.push((format, content));
+        });
     }
+    let markers: Vec<(Format, Content)> = listed
+        .iter()
+        .filter(|format| format.is_marker())
+        .map(|format| (format.clone(), content_of(format)))
+        .collect();
+    let forbidden = recording_forbidden(&markers);
+    let mut bitmap_read = false;
+    let formats = listed
+        .into_iter()
+        .map(|format| {
+            if let Some((_, content)) = markers.iter().find(|(marker, _)| *marker == format) {
+                return (format, content.clone());
+            }
+            let wanted = !forbidden && format.is_read() && !(format.is_bitmap() && bitmap_read);
+            bitmap_read |= wanted && format.is_bitmap();
+            let content = if wanted {
+                content_of(&format)
+            } else {
+                Content::Unread
+            };
+            (format, content)
+        })
+        .collect();
     Some(formats)
 }
 
@@ -86,7 +106,8 @@ fn format_name(id: u32) -> Option<String> {
     (length > 0).then(|| from_wide(&buffer[..length as usize]))
 }
 
-fn content_of(id: u32) -> Content {
+fn content_of(format: &Format) -> Content {
+    let id = format.id;
     // SAFETY: the clipboard is open; the handle belongs to it and is not freed here.
     let handle = unsafe { GetClipboardData(id) };
     if handle.is_null() {
@@ -97,7 +118,7 @@ fn content_of(id: u32) -> Content {
     }
     // SAFETY: clipboard data is global memory; its size is read before it is locked.
     let size = unsafe { GlobalSize(handle) };
-    if size > MAX_ENTRY_BYTES {
+    if size > format.read_limit() {
         return Content::TooLarge(u64::try_from(size).unwrap_or(u64::MAX));
     }
     // SAFETY: the lock gives `size` readable bytes until the unlock below.

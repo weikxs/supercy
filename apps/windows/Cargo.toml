@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 cy-ffi.workspace = true
 png.workspace = true
+zeroize.workspace = true
 
 # Only the Win32 calls of the shell, raw bindings without a runtime of their own.
 [target.'cfg(windows)'.dependencies]

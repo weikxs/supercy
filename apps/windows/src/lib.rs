@@ -7,6 +7,7 @@
 
 pub mod capture;
 pub mod files;
+pub mod focus;
 pub mod history;
 pub mod html;
 pub mod image;

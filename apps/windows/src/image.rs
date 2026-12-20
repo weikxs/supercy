@@ -11,6 +11,9 @@ const BI_BITFIELDS: u32 = 3;
 const BI_ALPHABITFIELDS: u32 = 6;
 /// Images larger than this are not converted (a 8K screen has 33 million pixels).
 pub const MAX_PIXELS: u64 = 64_000_000;
+/// The largest image a thumbnail is made from while copying (a 5K screen has 14.7 million
+/// pixels); larger ones get no thumbnail rather than a long pause.
+pub const THUMBNAIL_SOURCE_PIXELS: u64 = 16_000_000;
 /// Longer side of the thumbnail stored with an image item, in pixels (as on macOS).
 pub const THUMBNAIL_PIXELS: u32 = 160;
 
@@ -58,12 +61,16 @@ pub fn rgba_from_dib(dib: &[u8]) -> Option<Rgba> {
         (true, BI_ALPHABITFIELDS) => 16,
         (true, _) => 12,
     };
-    let colors = usize::try_from(u32_at(32)?).ok()? * 4;
-    let start = header + masks + colors;
+    let colors = usize::try_from(u32_at(32)?).ok()?.checked_mul(4)?;
+    let start = header.checked_add(masks)?.checked_add(colors)?;
     let bytes_per_pixel = usize::from(bits / 8);
-    let stride = (usize::try_from(width).ok()? * usize::from(bits)).div_ceil(32) * 4;
+    let stride = usize::try_from(width)
+        .ok()?
+        .checked_mul(usize::from(bits))?
+        .div_ceil(32)
+        * 4;
     let row_count = usize::try_from(rows).ok()?;
-    let data = dib.get(start..start + stride * row_count)?;
+    let data = dib.get(start..start.checked_add(stride.checked_mul(row_count)?)?)?;
     let mut pixels = Vec::with_capacity(usize::try_from(width).ok()? * row_count * 4);
     for row in 0..row_count {
         // Positive heights are stored bottom-up.
@@ -126,7 +133,7 @@ pub fn dib_from_png(png: &[u8]) -> Option<Vec<u8>> {
 /// A small PNG of an image, at most `max_pixels` on its longer side, for the history list.
 #[must_use]
 pub fn thumbnail(png: &[u8], max_pixels: u32) -> Option<Vec<u8>> {
-    let image = decode_png(png)?;
+    let image = decode_png_within(png, THUMBNAIL_SOURCE_PIXELS)?;
     encode_png(&shrink(&image, max_pixels))
 }
 
@@ -179,11 +186,20 @@ fn span(index: u64, count: u64, source: u32) -> (u64, u64) {
 /// Decodes a PNG to RGBA; `None` for anything else or above [`MAX_PIXELS`].
 #[must_use]
 pub fn decode_png(png: &[u8]) -> Option<Rgba> {
+    decode_png_within(png, MAX_PIXELS)
+}
+
+/// Decodes a PNG of at most `max_pixels` pixels. The size is checked before any pixel memory is
+/// taken, since a tiny file can declare a huge image.
+#[must_use]
+pub fn decode_png_within(png: &[u8], max_pixels: u64) -> Option<Rgba> {
     let mut decoder = png::Decoder::new(Cursor::new(png));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().ok()?;
     let (width, height) = (reader.info().width, reader.info().height);
-    if u64::from(width) * u64::from(height) > MAX_PIXELS {
+    let pixels = u64::from(width) * u64::from(height);
+    let buffer_bytes = u64::try_from(reader.output_buffer_size()).ok()?;
+    if pixels > max_pixels || buffer_bytes > max_pixels.saturating_mul(4) {
         return None;
     }
     let mut buffer = vec![0; reader.output_buffer_size()];
@@ -313,5 +329,17 @@ mod tests {
         let thumb = decode_png(&thumbnail(&png, 160).unwrap()).unwrap();
         assert_eq!((thumb.width, thumb.height), (160, 40));
         assert_eq!(shrink(&small, 500), small, "already small enough");
+    }
+
+    #[test]
+    fn decoding_stops_at_the_pixel_budget_before_taking_memory() {
+        let png = encode_png(&Rgba {
+            width: 100,
+            height: 100,
+            pixels: vec![1; 100 * 100 * 4],
+        })
+        .unwrap();
+        assert!(decode_png_within(&png, 10_000).is_some());
+        assert_eq!(decode_png_within(&png, 9_999), None);
     }
 }
