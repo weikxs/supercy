@@ -229,25 +229,48 @@ pub struct IngestResult {
     pub next_tick_ms: Option<u64>,
 }
 
-impl From<cy_engine::IngestReport> for IngestResult {
-    fn from(report: cy_engine::IngestReport) -> Self {
-        let outcome = match report.outcome {
-            cy_engine::IngestOutcome::Stored { id, evicted } => IngestOutcome::Stored {
+impl From<cy_engine::IngestOutcome> for IngestOutcome {
+    fn from(outcome: cy_engine::IngestOutcome) -> Self {
+        match outcome {
+            cy_engine::IngestOutcome::Stored { id, evicted } => Self::Stored {
                 id: id.to_string(),
                 evicted: evicted.iter().map(ToString::to_string).collect(),
             },
-            cy_engine::IngestOutcome::Updated { id } => {
-                IngestOutcome::Updated { id: id.to_string() }
-            }
-            cy_engine::IngestOutcome::Dropped { reason } => IngestOutcome::Dropped {
+            cy_engine::IngestOutcome::Updated { id } => Self::Updated { id: id.to_string() },
+            cy_engine::IngestOutcome::Dropped { reason } => Self::Dropped {
                 reason: reason.into(),
             },
-            cy_engine::IngestOutcome::Paused => IngestOutcome::Paused,
-            cy_engine::IngestOutcome::Skipped => IngestOutcome::Skipped,
-        };
+            cy_engine::IngestOutcome::Paused => Self::Paused,
+            cy_engine::IngestOutcome::Skipped => Self::Skipped,
+        }
+    }
+}
+
+impl From<cy_engine::IngestReport> for IngestResult {
+    fn from(report: cy_engine::IngestReport) -> Self {
         Self {
-            outcome,
+            outcome: report.outcome.into(),
             next_tick_ms: report.next_tick_ms,
+        }
+    }
+}
+
+/// What `ingest` will do with a clipboard change, from its type names alone: read only what
+/// is used, and nothing but the type names for a change dropped before its content.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CapturePlan {
+    /// The outcome `ingest` gives whatever the data (paused, skipped, or dropped before the
+    /// content is read): hand over the type names with only the `wanted` data.
+    pub drop_without_data: Option<IngestOutcome>,
+    /// For each type of each item, whether its data is used: read only these.
+    pub wanted: Vec<Vec<bool>>,
+}
+
+impl From<cy_engine::CapturePlan> for CapturePlan {
+    fn from(plan: cy_engine::CapturePlan) -> Self {
+        Self {
+            drop_without_data: plan.drop_without_data.map(Into::into),
+            wanted: plan.wanted,
         }
     }
 }

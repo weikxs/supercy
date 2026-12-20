@@ -1,7 +1,7 @@
 //! Taking in a clipboard snapshot: the pause gate, the filter, and storing what is kept.
 
-use cy_filter::{Capture, DropReason, FilterDecision, decide};
-use cy_model::{ClipboardSnapshot, Fingerprint, Hlc, Item, ItemId};
+use cy_filter::{Capture, DropReason, FilterDecision, data_markers, decide};
+use cy_model::{ClipboardSnapshot, Fingerprint, Hlc, Item, ItemId, SourceApp};
 
 use crate::pause::Gate;
 use crate::persist::new_id;
@@ -42,7 +42,49 @@ pub struct IngestReport {
     pub next_tick_ms: Option<u64>,
 }
 
+/// What [`Engine::ingest`] will do with a clipboard change, from its type names alone, so a
+/// shell reads only what is used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CapturePlan {
+    /// The outcome ingest gives whatever the data: paused, skipped, or dropped before the
+    /// content is read (a marker read from its data can only turn the reason into
+    /// [`DropReason::Concealed`]). The shell then hands over the type names and `wanted` only.
+    pub drop_without_data: Option<IngestOutcome>,
+    /// For each type of each item, whether ingest uses its data.
+    pub wanted: Vec<Vec<bool>>,
+}
+
 impl Engine {
+    /// Plans the reading of a change with these type names (one list per item), copied from
+    /// `front_app` at `now_ms`, under the current settings and pause state. Changes nothing:
+    /// a copy to skip is still counted by the ingest that follows.
+    #[must_use]
+    pub fn capture_plan(
+        &self,
+        items: &[Vec<String>],
+        front_app: Option<&SourceApp>,
+        now_ms: u64,
+    ) -> CapturePlan {
+        let gated = match self.pause.gate(now_ms).1 {
+            Gate::Paused => Some(IngestOutcome::Paused),
+            Gate::Skipped => Some(IngestOutcome::Skipped),
+            Gate::Record => None,
+        };
+        if let Some(outcome) = gated {
+            return CapturePlan {
+                drop_without_data: Some(outcome),
+                wanted: data_markers(items),
+            };
+        }
+        let plan = cy_filter::capture_plan(items, front_app, &self.policy);
+        CapturePlan {
+            drop_without_data: plan
+                .drop_without_data
+                .map(|reason| IngestOutcome::Dropped { reason }),
+            wanted: plan.wanted,
+        }
+    }
+
     /// Filters `snapshot` and stores what is kept: a new item, or the existing item with the
     /// same content moved to the top.
     ///

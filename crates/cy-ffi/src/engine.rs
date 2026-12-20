@@ -11,8 +11,8 @@ use crate::convert::{to_u32, to_usize};
 use crate::keystore::ShellKeystore;
 use crate::runtime::SyncHub;
 use crate::{
-    ClipboardSnapshot, IngestResult, ItemKind, ItemSummary, Keystore, PasteRepresentation,
-    PinsImport, SearchMode, Settings, SupercyError,
+    CapturePlan, ClipboardSnapshot, IngestResult, ItemKind, ItemSummary, Keystore,
+    PasteRepresentation, PinsImport, SearchMode, Settings, SourceApp, SupercyError,
 };
 
 /// The version of the core library.
@@ -89,6 +89,26 @@ impl SupercyEngine {
         let result = engine.ingest(&snapshot.into())?;
         self.push_changes(&mut engine);
         Ok(result.into())
+    }
+
+    /// What `ingest` will do with a change whose items carry these type names, copied from
+    /// `front_app` at `now_ms`, under the current settings and pause state: whether it is
+    /// dropped whatever the data, and which types' data is used. Changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// `Internal` after an earlier failure.
+    pub fn capture_plan(
+        &self,
+        items: Vec<Vec<String>>,
+        front_app: Option<SourceApp>,
+        now_ms: u64,
+    ) -> Result<CapturePlan, SupercyError> {
+        let front_app = front_app.map(cy_model::SourceApp::from);
+        let plan = self
+            .engine()?
+            .capture_plan(&items, front_app.as_ref(), now_ms);
+        Ok(plan.into())
     }
 
     /// Items in list order (pinned first, then most recent), optionally of one kind.

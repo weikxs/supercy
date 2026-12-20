@@ -63,32 +63,32 @@ public final class ClipboardController {
 
     // MARK: Recording
 
-    /// Takes a pasteboard change. The type names come first, on the main thread: a copy the core
-    /// drops on them alone (paused, skipped, concealed or transient, ignored type or app) goes to
-    /// the core without any data read. Otherwise only the data the core uses is read, on the
-    /// worker, and handed to the core on the main thread unless a newer change came meanwhile.
+    /// Takes a pasteboard change. The type names come first, on the main thread, and the core
+    /// plans the reading: a copy it drops on them alone (paused, skipped, concealed or transient,
+    /// ignored type or app) goes to it without its content read. Otherwise only the data the
+    /// core uses is read, on the worker, and handed to the core on the main thread unless a newer
+    /// change came meanwhile.
     func pasteboardChanged() {
         readGeneration += 1
         let change = reader.change(at: clock.nowMs())
-        if dropsWithoutData(change) {
-            ingest(reader.typesOnly(change))
+        let plan = capturePlan(change)
+        if plan.dropWithoutData != nil {
+            ingest(reader.typesOnly(change, wanted: plan.wanted))
             return
         }
         let generation = readGeneration
         let reader = self.reader
-        worker.run({ reader.read(change) }, then: { [weak self] snapshot in
+        worker.run({ reader.read(change, wanted: plan.wanted) }, then: { [weak self] snapshot in
             guard let self, let snapshot, generation == self.readGeneration else { return }
             self.ingest(snapshot)
         })
     }
 
-    /// Whether the core drops `change` before reading its content (see `CaptureTypes`). When the
-    /// settings or the pause state cannot be read, the data is read and the core decides.
-    private func dropsWithoutData(_ change: PasteboardChange) -> Bool {
-        guard let settings = try? engine.settings(),
-              let pause = try? engine.pauseStatus(nowMs: change.capturedAtMs)
-        else { return false }
-        return CaptureTypes.dropsWithoutData(change.types, app: change.frontApp, settings: settings, pause: pause)
+    /// The core's plan for `change`. When the core cannot plan, every type is read and the core
+    /// decides on the whole content.
+    private func capturePlan(_ change: PasteboardChange) -> CapturePlan {
+        let plan = try? engine.capturePlan(items: change.types, frontApp: change.frontApp, nowMs: change.capturedAtMs)
+        return plan ?? CapturePlan(dropWithoutData: nil, wanted: change.types.map { $0.map { _ in true } })
     }
 
     /// Records content Supercy made itself (a screenshot) as one history item, as copied from
