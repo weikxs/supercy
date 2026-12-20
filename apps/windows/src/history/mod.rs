@@ -1,9 +1,14 @@
-//! The history window's state and actions, without any window: what is listed for the search,
-//! which row is selected, and what choosing, pinning or deleting does.
+//! The history window's state and actions, without any window: what is listed for the search
+//! (the history or a snippet group), which row is selected, and what choosing, pinning or
+//! deleting does.
+
+mod snippets;
 
 use std::sync::Arc;
 
-use cy_ffi::{ImageFormat, ItemKind, ItemSummary, PasteRepresentation, SearchMode, SupercyEngine};
+use cy_ffi::{
+    ImageFormat, ItemKind, ItemSummary, PasteRepresentation, SearchMode, Snippet, SupercyEngine,
+};
 
 use crate::input::Command;
 use crate::paste::{self, Output};
@@ -28,6 +33,8 @@ pub enum Action {
     Use(Choice),
     /// Pin this PNG image to the screen.
     PinImage(Vec<u8>),
+    /// The selected text was added to the snippet group of this name.
+    Added(String),
     /// The core refused; the message says why.
     Failed(String),
 }
@@ -41,22 +48,44 @@ pub struct Choice {
     pub paste: bool,
 }
 
-/// The listed history and its selection.
+/// What the window lists.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// The clipboard history.
+    History,
+    /// A snippet group.
+    Group {
+        /// Its id.
+        id: String,
+        /// Its name.
+        name: String,
+    },
+}
+
+/// The listed history or snippets, and the selection.
 pub struct History {
     engine: Arc<SupercyEngine>,
     query: String,
     items: Vec<ItemSummary>,
+    source: Source,
+    snippets: Vec<Snippet>,
+    /// The name of the group made when text is added and there is none yet.
+    default_group: String,
     selected: usize,
 }
 
 impl History {
-    /// The history as the window opens: the newest items, the first one selected.
+    /// The history as the window opens: the newest items, the first one selected;
+    /// `default_group` names the snippet group made when text is added and none exists.
     #[must_use]
-    pub fn new(engine: Arc<SupercyEngine>) -> Self {
+    pub fn new(engine: Arc<SupercyEngine>, default_group: &str) -> Self {
         let mut history = Self {
             engine,
             query: String::new(),
             items: Vec::new(),
+            source: Source::History,
+            snippets: Vec::new(),
+            default_group: default_group.to_owned(),
             selected: 0,
         };
         history.refresh();
@@ -69,15 +98,30 @@ impl History {
         &self.items
     }
 
+    /// What is listed.
+    #[must_use]
+    pub fn source(&self) -> &Source {
+        &self.source
+    }
+
+    /// How many rows are listed.
+    #[must_use]
+    pub fn row_count(&self) -> usize {
+        match self.source {
+            Source::History => self.items.len(),
+            Source::Group { .. } => self.snippets.len(),
+        }
+    }
+
     /// The selected row, if there is one.
     #[must_use]
     pub fn selected(&self) -> Option<usize> {
-        (self.selected < self.items.len()).then_some(self.selected)
+        (self.selected < self.row_count()).then_some(self.selected)
     }
 
     /// Selects `row` (a click); rows past the end select the last one.
     pub fn select(&mut self, row: usize) {
-        self.selected = row.min(self.items.len().saturating_sub(1));
+        self.selected = row.min(self.row_count().saturating_sub(1));
     }
 
     /// Lists what matches `query` (everything when it is blank) and selects the first row.
@@ -91,6 +135,12 @@ impl History {
 
     /// Reads the rows again for the current query, keeping the selection in range.
     pub fn refresh(&mut self) {
+        if let Source::Group { id, .. } = &self.source {
+            let id = id.clone();
+            self.load_snippets(&id);
+            return;
+        }
+        self.snippets.clear();
         let query = self.query.trim();
         let listed = if query.is_empty() {
             self.engine.list(None, 0, PAGE_SIZE)
@@ -108,26 +158,42 @@ impl History {
     /// Runs `command`; `now_ms` dates a use or a pin.
     pub fn apply(&mut self, command: Command, now_ms: u64) -> Action {
         match command {
-            Command::Up => self.move_by(-1),
-            Command::Down => self.move_by(1),
-            Command::PageUp => self.move_by(-isize::try_from(PAGE_ROWS).unwrap_or(1)),
-            Command::PageDown => self.move_by(isize::try_from(PAGE_ROWS).unwrap_or(1)),
+            Command::Up => return self.move_by(-1),
+            Command::Down => return self.move_by(1),
+            Command::PageUp => return self.move_by(-isize::try_from(PAGE_ROWS).unwrap_or(1)),
+            Command::PageDown => return self.move_by(isize::try_from(PAGE_ROWS).unwrap_or(1)),
+            Command::Close => return Action::Close,
+            Command::NextSource => return self.cycle_source(1),
+            Command::PreviousSource => return self.cycle_source(-1),
+            _ => {}
+        }
+        if matches!(self.source, Source::Group { .. }) {
+            return self.apply_in_group(command);
+        }
+        match command {
             Command::Choose { plain, copy_only } => {
                 self.choose(self.selected, plain, copy_only, now_ms)
             }
             Command::Number(number) => self.choose(number.saturating_sub(1), false, false, now_ms),
             Command::TogglePin => self.toggle_pin(now_ms),
             Command::PinToScreen => self.pin_image(),
+            Command::AddToSnippets => self.add_to_snippets(),
             Command::Delete => self.delete(),
-            Command::Close => Action::Close,
+            Command::Up
+            | Command::Down
+            | Command::PageUp
+            | Command::PageDown
+            | Command::Close
+            | Command::NextSource
+            | Command::PreviousSource => Action::Nothing,
         }
     }
 
     fn move_by(&mut self, offset: isize) -> Action {
-        if self.items.is_empty() {
+        if self.row_count() == 0 {
             return Action::Nothing;
         }
-        let last = self.items.len() - 1;
+        let last = self.row_count() - 1;
         let moved = self.selected.saturating_add_signed(offset).min(last);
         if moved == self.selected {
             return Action::Nothing;
@@ -215,6 +281,13 @@ impl History {
     /// ellipsis), or an image's kind and size; empty when nothing is selected.
     #[must_use]
     pub fn preview(&self, max_chars: usize, image_word: &str) -> String {
+        if let Source::Group { .. } = self.source {
+            let text = self
+                .selected()
+                .and_then(|row| self.snippets.get(row))
+                .map(|s| s.text.as_str());
+            return cut(text.unwrap_or_default(), max_chars);
+        }
         let Some(item) = self.selected().and_then(|row| self.items.get(row)) else {
             return String::new();
         };
@@ -227,12 +300,43 @@ impl History {
             .ok()
             .and_then(|representations| paste::plain_text_of(&representations))
             .unwrap_or_else(|| item.preview.clone());
-        if text.chars().count() <= max_chars {
-            return text;
-        }
-        let kept: String = text.chars().take(max_chars).collect();
-        format!("{kept}…")
+        cut(&text, max_chars)
     }
+
+    /// The listed rows' titles: pinned items marked, snippets by title or first line.
+    #[must_use]
+    pub fn titles(&self, max_chars: usize, image_word: &str) -> Vec<String> {
+        if let Source::Group { .. } = self.source {
+            return self
+                .snippets
+                .iter()
+                .map(|snippet| snippets::title(snippet, max_chars))
+                .collect();
+        }
+        self.items
+            .iter()
+            .map(|item| {
+                let title = row_title(item, max_chars, image_word);
+                if item.pinned {
+                    format!("{PIN_MARK}{title}")
+                } else {
+                    title
+                }
+            })
+            .collect()
+    }
+}
+
+/// A pinned row starts with this mark.
+pub const PIN_MARK: &str = "★ ";
+
+/// `text` cut to `max_chars` characters, with an ellipsis when something was cut.
+fn cut(text: &str, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text.to_owned();
+    }
+    let kept: String = text.chars().take(max_chars).collect();
+    format!("{kept}…")
 }
 
 /// A row's title: the preview on one line, cut to `max_chars` with an ellipsis; an image's size.
@@ -305,7 +409,7 @@ mod tests {
         let (_dir, engine) = engine();
         copy(&engine, "first note", NOW);
         copy(&engine, "second 会议", NOW + 1);
-        let mut history = History::new(engine);
+        let mut history = History::new(engine, "Snippets");
         assert_eq!(previews(&history), ["second 会议", "first note"]);
         history.set_query("first");
         assert_eq!(previews(&history), ["first note"]);
@@ -319,7 +423,7 @@ mod tests {
         for n in 0..3 {
             copy(&engine, &format!("item {n}"), NOW + n);
         }
-        let mut history = History::new(engine);
+        let mut history = History::new(engine, "Snippets");
         assert_eq!(history.apply(Command::Up, NOW), Action::Nothing);
         assert_eq!(history.apply(Command::PageDown, NOW), Action::Moved);
         assert_eq!(history.selected(), Some(2));
@@ -334,7 +438,7 @@ mod tests {
         let (_dir, engine) = engine();
         copy(&engine, "older", NOW);
         copy(&engine, "newer", NOW + 1);
-        let mut history = History::new(Arc::clone(&engine));
+        let mut history = History::new(Arc::clone(&engine), "Snippets");
         let Action::Use(choice) = history.apply(Command::Number(2), NOW + 5) else {
             panic!("a choice")
         };
@@ -364,7 +468,7 @@ mod tests {
         let (_dir, engine) = engine();
         copy(&engine, "keep me", NOW);
         copy(&engine, "newest", NOW + 1);
-        let mut history = History::new(engine);
+        let mut history = History::new(engine, "Snippets");
         history.select(1);
         assert_eq!(history.apply(Command::TogglePin, NOW + 2), Action::Reloaded);
         let selected = history.selected().unwrap();
@@ -377,7 +481,7 @@ mod tests {
     #[test]
     fn an_empty_history_does_nothing() {
         let (_dir, engine) = engine();
-        let mut history = History::new(engine);
+        let mut history = History::new(engine, "Snippets");
         assert_eq!(history.selected(), None);
         for command in [
             Command::Down,
@@ -396,7 +500,7 @@ mod tests {
     fn the_preview_shows_the_whole_text_of_the_selected_row() {
         let (_dir, engine) = engine();
         copy(&engine, "first line\nsecond line", NOW);
-        let mut history = History::new(engine);
+        let mut history = History::new(engine, "Snippets");
         assert_eq!(history.preview(100, "Image"), "first line\nsecond line");
         assert_eq!(history.preview(5, "Image"), "first…");
         history.set_query("nothing like this");
@@ -423,7 +527,7 @@ mod tests {
             .ingest(snapshot::snapshot(formats, None, NOW))
             .unwrap();
         copy(&engine, "text", NOW + 1);
-        let mut history = History::new(engine);
+        let mut history = History::new(engine, "Snippets");
         assert_eq!(
             history.apply(Command::PinToScreen, NOW),
             Action::Nothing,
@@ -440,7 +544,7 @@ mod tests {
     fn titles_are_one_line_and_cut() {
         let (_dir, engine) = engine();
         copy(&engine, "line one\r\nline\ttwo   ", NOW);
-        let history = History::new(engine);
+        let history = History::new(engine, "Snippets");
         let item = &history.items()[0];
         assert_eq!(row_title(item, 100, "Image"), "line one  line two");
         assert_eq!(row_title(item, 6, "Image"), "line…");
