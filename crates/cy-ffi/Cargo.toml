@@ -13,11 +13,16 @@ crate-type = ["lib", "staticlib", "cdylib"]
 [dependencies]
 cy-annotate.workspace = true
 cy-engine.workspace = true
+cy-link.workspace = true
 cy-model.workspace = true
 cy-platform.workspace = true
 cy-store.workspace = true
+cy-sync.workspace = true
 thiserror.workspace = true
+# The sync runtime: one multi-threaded runtime with two workers, only while sync or pairing runs.
+tokio = { workspace = true, features = ["rt-multi-thread", "rt", "time", "sync"] }
 uniffi.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 png.workspace = true

@@ -717,13 +717,17 @@ version = "0.0.0"
 dependencies = [
  "cy-annotate",
  "cy-engine",
+ "cy-link",
  "cy-model",
  "cy-platform",
  "cy-store",
+ "cy-sync",
  "png",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "uniffi",
+ "zeroize",
 ]
 
 [[package]]
