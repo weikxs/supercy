@@ -1,0 +1,368 @@
+//! Receiving from a peer: frames are decoded, operations pass the budgets, the checks and the
+//! merge, and the merge's instructions are applied. The report tells the runtime what changed,
+//! what to send back, and whether to close the session.
+
+use std::collections::BTreeSet;
+
+use cy_link::DeviceId;
+use cy_model::ItemId;
+use cy_store::{Record, Space};
+use cy_sync::{
+    CatchUpBatch, CatchUpRequest, DecodeError, Delivery, Hello, Message, OpBody, PauseReason,
+    ReceiveContext, ReceiveCursor, Rejection, SeqCheck, SignedOp, merge, validate,
+};
+use zeroize::Zeroizing;
+
+use super::codec::{read_u64, u64_value};
+use super::view::StoreView;
+use crate::{Engine, EngineError};
+
+/// Why a session must close.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum SyncFault {
+    /// Sync is not set up, switched off or paused here.
+    #[error("sync is not running on this device")]
+    NotRunning,
+    /// The peer is not a current member of the group.
+    #[error("the device is not a member of the group")]
+    NotMember,
+    /// This device paused sync with the peer.
+    #[error("sync with this device is paused: {0}")]
+    Paused(PauseReason),
+    /// A frame that is not a valid sync message.
+    #[error("{0}")]
+    Decode(DecodeError),
+    /// No protocol version in common.
+    #[error("the device speaks no sync protocol version this device speaks")]
+    Version,
+    /// The peer sent another device's operation (devices only send their own).
+    #[error("the device forwarded another device's operation")]
+    Forwarded,
+    /// An operation only a faulty or malicious member sends.
+    #[error("{0}")]
+    Rejected(Rejection),
+}
+
+/// What receiving a frame did.
+#[derive(Debug, Default)]
+pub struct SyncReport {
+    /// Items that arrived and are shown.
+    pub added: Vec<ItemId>,
+    /// Items changed, hidden or shown again.
+    pub changed: Vec<ItemId>,
+    /// Frames to send back to the peer, in order.
+    pub replies: Vec<Zeroizing<Vec<u8>>>,
+    /// Operations refused quietly (outside the horizon, over the pinned limit, filtered out).
+    pub dropped: u32,
+    /// Operations left for later because a budget ran out.
+    pub throttled: u32,
+    /// The peer was paused just now, and why (the user is told; the session closes).
+    pub paused: Option<PauseReason>,
+    /// The session must close, and why.
+    pub fault: Option<SyncFault>,
+}
+
+impl SyncReport {
+    /// Whether the runtime must close the session.
+    #[must_use]
+    pub fn closes_session(&self) -> bool {
+        self.paused.is_some() || self.fault.is_some()
+    }
+
+    fn closed(fault: SyncFault) -> Self {
+        Self {
+            fault: Some(fault),
+            ..Self::default()
+        }
+    }
+}
+
+/// What became of one operation.
+enum Outcome {
+    /// Applied, or dropped quietly: either way it is done with.
+    Done,
+    /// A budget ran out: not applied, try again later.
+    Throttled,
+    /// Close the session.
+    Stop,
+}
+
+impl Engine {
+    /// Receives one frame from `peer` (the session's authenticated device) at `now_ms`.
+    ///
+    /// # Errors
+    ///
+    /// Storage failures; what was applied before the failure stays applied.
+    pub fn receive_sync(
+        &mut self,
+        peer: DeviceId,
+        frame: &[u8],
+        now_ms: u64,
+    ) -> Result<SyncReport, EngineError> {
+        let Some(sync) = self.sync.as_deref() else {
+            return Ok(SyncReport::closed(SyncFault::NotRunning));
+        };
+        if !self.sync_running() {
+            return Ok(SyncReport::closed(SyncFault::NotRunning));
+        }
+        if let Some(reason) = sync.paused_peers.get(&peer) {
+            return Ok(SyncReport::closed(SyncFault::Paused(*reason)));
+        }
+        if !sync.group.members().is_member(peer) {
+            return Ok(SyncReport::closed(SyncFault::NotMember));
+        }
+        let message = match Message::decode(frame) {
+            Ok(message) => message,
+            Err(error) => return Ok(SyncReport::closed(SyncFault::Decode(error))),
+        };
+        let mut report = SyncReport::default();
+        let message = match message {
+            Message::Chunk(chunk) => {
+                let session = self.sync_mut()?.sessions.entry(peer).or_default();
+                match session.reassembler.push(chunk) {
+                    Ok(Some(Message::Chunk(_))) | Err(_) => {
+                        report.fault = Some(SyncFault::Decode(DecodeError::Malformed));
+                        return Ok(report);
+                    }
+                    Ok(Some(message)) => message,
+                    Ok(None) => return Ok(report),
+                }
+            }
+            message => message,
+        };
+        self.handle(peer, message, now_ms, &mut report)?;
+        report.added.sort_unstable();
+        report.added.dedup();
+        report.changed.sort_unstable();
+        report.changed.dedup();
+        report
+            .changed
+            .retain(|id| report.added.binary_search(id).is_err());
+        Ok(report)
+    }
+
+    fn handle(
+        &mut self,
+        peer: DeviceId,
+        message: Message,
+        now_ms: u64,
+        report: &mut SyncReport,
+    ) -> Result<(), EngineError> {
+        match message {
+            Message::Hello(hello) => {
+                if Hello::new(0).common_version(&hello).is_none() {
+                    report.fault = Some(SyncFault::Version);
+                    return Ok(());
+                }
+                self.reply_catch_up(peer, hello.received_seq, now_ms, report)
+            }
+            Message::CatchUpRequest(CatchUpRequest { after_seq }) => {
+                self.reply_catch_up(peer, after_seq, now_ms, report)
+            }
+            Message::Op(op) => self.receive_live(peer, op, now_ms, report),
+            Message::CatchUpBatch(batch) => self.receive_batch(peer, batch, now_ms, report),
+            Message::Chunk(_) => {
+                report.fault = Some(SyncFault::Decode(DecodeError::Malformed));
+                Ok(())
+            }
+        }
+    }
+
+    fn receive_live(
+        &mut self,
+        peer: DeviceId,
+        op: SignedOp,
+        now_ms: u64,
+        report: &mut SyncReport,
+    ) -> Result<(), EngineError> {
+        if op.author != peer {
+            report.fault = Some(SyncFault::Forwarded);
+            return Ok(());
+        }
+        let cursor = self.cursor(peer)?;
+        match cursor.check(peer, op.seq) {
+            SeqCheck::Seen => Ok(()),
+            SeqCheck::Gap { after } => {
+                let session = self.sync_mut()?.sessions.entry(peer).or_default();
+                if !session.asked {
+                    session.asked = true;
+                    push_frames(
+                        report,
+                        &Message::CatchUpRequest(CatchUpRequest { after_seq: after }),
+                    );
+                }
+                Ok(())
+            }
+            SeqCheck::Next => {
+                let seq = op.seq;
+                if let Outcome::Done = self.receive_op(peer, op, Delivery::Live, now_ms, report)? {
+                    self.save_cursor(peer, seq)?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn receive_batch(
+        &mut self,
+        peer: DeviceId,
+        batch: CatchUpBatch,
+        now_ms: u64,
+        report: &mut SyncReport,
+    ) -> Result<(), EngineError> {
+        self.sync_mut()?.sessions.entry(peer).or_default().asked = false;
+        let mut through = self.cursor(peer)?.received(peer);
+        for op in batch.ops {
+            if op.author != peer {
+                report.fault = Some(SyncFault::Forwarded);
+                return self.save_cursor(peer, through);
+            }
+            if op.seq <= through {
+                continue;
+            }
+            let seq = op.seq;
+            match self.receive_op(peer, op, Delivery::CatchUp, now_ms, report)? {
+                Outcome::Done => through = seq,
+                // Everything before it was considered; it comes again in a later catch-up.
+                Outcome::Throttled => return self.save_cursor(peer, seq - 1),
+                Outcome::Stop => return self.save_cursor(peer, through),
+            }
+        }
+        through = through.max(batch.through_seq);
+        self.save_cursor(peer, through)?;
+        if batch.more {
+            self.sync_mut()?.sessions.entry(peer).or_default().asked = true;
+            push_frames(
+                report,
+                &Message::CatchUpRequest(CatchUpRequest { after_seq: through }),
+            );
+        }
+        Ok(())
+    }
+
+    /// Budgets, checks, merge and apply for one operation of `peer`.
+    fn receive_op(
+        &mut self,
+        peer: DeviceId,
+        op: SignedOp,
+        delivery: Delivery,
+        now_ms: u64,
+        report: &mut SyncReport,
+    ) -> Result<Outcome, EngineError> {
+        if self
+            .sync_mut()?
+            .inbound
+            .admit(peer, &op.body, now_ms)
+            .is_err()
+        {
+            report.throttled += 1;
+            return Ok(Outcome::Throttled);
+        }
+        let verified = {
+            let sync = self.sync.as_deref().ok_or(EngineError::SyncNotSetUp)?;
+            let members = sync.group.members();
+            let context = ReceiveContext {
+                group_id: sync.group.group_id(),
+                members: &members,
+                policy: &self.policy,
+                now_ms,
+                delivery,
+            };
+            validate(op, &context)
+        };
+        let verified = match verified {
+            Ok(verified) => verified,
+            Err(rejection) => return Ok(rejected(rejection, report)),
+        };
+        if matches!(verified.body, OpBody::Clear { .. }) && !self.settings().sync_clear {
+            report.dropped += 1;
+            return Ok(Outcome::Done);
+        }
+        let stamp = verified.body.stamp();
+        let deletes = self.sync_mut()?.watch.note_op(peer, &verified.body, now_ms);
+        let view = StoreView::new(&self.store, &self.summaries);
+        let merged = merge(&view, verified, now_ms);
+        view.finish()?;
+        let instructions = match merged {
+            Ok(instructions) => instructions,
+            Err(rejection) => return Ok(rejected(rejection, report)),
+        };
+        let applied = self.apply_instructions(instructions, Some(peer), now_ms)?;
+        let (clock, _) = self.clock.observe(stamp, now_ms);
+        self.clock = clock;
+        for (remote, local) in &applied.aliased {
+            let at = self.stamp(now_ms);
+            self.sync_folded(*remote, *local, at)?;
+        }
+        let inserted: BTreeSet<ItemId> = applied.inserted.iter().copied().collect();
+        for id in &applied.touched {
+            if inserted.contains(id) {
+                report.added.push(*id);
+            } else {
+                report.changed.push(*id);
+            }
+        }
+        report.added.retain(|id| self.summaries.contains_key(id));
+        let own_evicted = applied.evicted.iter().filter(|e| !e.remote).count();
+        let own_remaining = self.store.own_shown_count()?;
+        let sync = self.sync_mut()?;
+        let evictions = if own_evicted > 0 {
+            let evicted = u64::try_from(own_evicted).unwrap_or(u64::MAX);
+            sync.watch
+                .note_evictions(peer, evicted, own_remaining, now_ms)
+        } else {
+            None
+        };
+        if let Some(reason) = deletes.or(evictions) {
+            sync.paused_peers.insert(peer, reason);
+            report.paused = Some(reason);
+            return Ok(Outcome::Stop);
+        }
+        Ok(Outcome::Done)
+    }
+
+    /// How far `peer`'s operations have arrived, as stored.
+    pub(crate) fn cursor(&self, peer: DeviceId) -> Result<ReceiveCursor, EngineError> {
+        let key = self.store.blind(&peer.0);
+        let received = match self.store.record(Space::Cursor, &key)? {
+            Some(value) => read_u64(&value)?,
+            None => 0,
+        };
+        Ok(ReceiveCursor::new().advanced(peer, received))
+    }
+
+    fn save_cursor(&mut self, peer: DeviceId, seq: u64) -> Result<(), EngineError> {
+        if seq <= self.cursor(peer)?.received(peer) {
+            return Ok(());
+        }
+        let record = Record {
+            space: Space::Cursor,
+            key: self.store.blind(&peer.0).to_vec(),
+            link: None,
+            until_ms: None,
+            value: u64_value(seq),
+        };
+        self.store
+            .apply_sync(vec![cy_store::SyncWrite::Put(record)], None)?;
+        Ok(())
+    }
+}
+
+/// Notes a rejected operation: a protocol error closes the session, anything else is dropped.
+fn rejected(rejection: Rejection, report: &mut SyncReport) -> Outcome {
+    if rejection.is_protocol_error() {
+        report.fault = Some(SyncFault::Rejected(rejection));
+        Outcome::Stop
+    } else {
+        report.dropped += 1;
+        Outcome::Done
+    }
+}
+
+/// Adds the frames of `message` to the replies.
+pub(crate) fn push_frames(report: &mut SyncReport, message: &Message) {
+    // Requests are a few bytes; a batch is kept under the message limit when it is built.
+    if let Ok(frames) = message.frames() {
+        report.replies.extend(frames);
+    }
+}

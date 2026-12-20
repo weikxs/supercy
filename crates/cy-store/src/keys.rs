@@ -15,11 +15,14 @@ pub(crate) const KEY_LEN: usize = 32;
 /// BLAKE3 key-derivation contexts; changing one makes existing data unreadable.
 const CONTENT_CONTEXT: &str = "Supercy 2026-10 history content key v1";
 const FINGERPRINT_CONTEXT: &str = "Supercy 2026-10 content fingerprint key v1";
+const INDEX_CONTEXT: &str = "Supercy 2026-12 sync record index key v1";
 
 /// Keys derived from the data key, held only in memory.
 pub(crate) struct Keys {
     pub(crate) content: Zeroizing<[u8; KEY_LEN]>,
     pub(crate) fingerprint: FingerprintKey,
+    /// Keys the hashes that name sync records, so ids never appear in the clear.
+    pub(crate) index: Zeroizing<[u8; KEY_LEN]>,
 }
 
 impl Keys {
@@ -30,6 +33,7 @@ impl Keys {
                 FINGERPRINT_CONTEXT,
                 data_key,
             )),
+            index: Zeroizing::new(blake3::derive_key(INDEX_CONTEXT, data_key)),
         }
     }
 }

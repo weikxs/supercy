@@ -80,6 +80,7 @@ impl Engine {
             Some(id) => self.readable_or_remove(id)?,
             None => None,
         };
+        let before = existing.as_ref().map(|old| old.sensitivity);
         let (item, is_new) = match existing {
             Some(old) => (refreshed(old, capture, at), false),
             None => (self.new_item(capture, fingerprint, at, now_ms)?, true),
@@ -90,6 +91,13 @@ impl Engine {
             return Ok(IngestOutcome::Dropped {
                 reason: DropReason::TooLarge,
             });
+        }
+        match before {
+            None => self.sync_created(&item, now_ms)?,
+            Some(before) => {
+                let turned = Self::turned_sensitive(before, item.sensitivity);
+                self.sync_used(item.id, at, turned)?;
+            }
         }
         Ok(if is_new {
             IngestOutcome::Stored {

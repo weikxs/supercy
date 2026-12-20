@@ -5,10 +5,10 @@ use rusqlite::Connection;
 use crate::StoreError;
 
 /// The newest schema this build reads and writes.
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 /// Migration `n` (0-based) moves the schema from version `n` to `n + 1`.
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5, V6];
 
 const V1: &str = "
 CREATE TABLE items (
@@ -52,6 +52,34 @@ const V4: &str = "ALTER TABLE items ADD COLUMN thumb BLOB;";
 
 /// Version 5: the sealed annotation source of an edited image, so the editor can reopen it.
 const V5: &str = "ALTER TABLE items ADD COLUMN annotation BLOB;";
+
+/// Version 6: history sync. Per item: whether it is never synced (fixed when it is created; items
+/// from before sync never are), whether it came from another device and which one (sealed), its
+/// newest tombstone and pin stamp, and a soft delete (hidden until a time, by a device, sealed).
+/// Sealed sync records (aliases, pending facts, tombstones, eviction markers, this device's
+/// operation log, receive cursors, catch-up allowances) live in `sync_records`, keyed by a keyed
+/// hash so no item or device id is stored in the clear.
+const V6: &str = "
+ALTER TABLE items ADD COLUMN never_sync INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE items ADD COLUMN remote INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE items ADD COLUMN author BLOB;
+ALTER TABLE items ADD COLUMN deleted_at BLOB;
+ALTER TABLE items ADD COLUMN pin_at BLOB;
+ALTER TABLE items ADD COLUMN hidden_until INTEGER;
+ALTER TABLE items ADD COLUMN hidden_by BLOB;
+UPDATE items SET pin_at = pinned_at WHERE pinned_at IS NOT NULL;
+CREATE INDEX items_hidden ON items(hidden_until) WHERE hidden_until IS NOT NULL;
+CREATE TABLE sync_records (
+    space INTEGER NOT NULL,
+    key   BLOB NOT NULL,
+    link  BLOB,
+    until INTEGER,
+    value BLOB NOT NULL,
+    PRIMARY KEY (space, key)
+) STRICT;
+CREATE INDEX sync_records_link ON sync_records(space, link) WHERE link IS NOT NULL;
+CREATE INDEX sync_records_until ON sync_records(until) WHERE until IS NOT NULL;
+";
 
 /// The schema version stored in the database.
 pub(crate) fn version(conn: &Connection) -> Result<i64, StoreError> {

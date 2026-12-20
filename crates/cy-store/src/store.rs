@@ -7,7 +7,7 @@ use cy_platform::KeyStore;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::keys::{Keys, load_or_create};
-use crate::rows::{ITEM_COLUMNS, read_item, to_i64, upsert};
+use crate::rows::{ITEM_COLUMNS, read_item, to_i64};
 use crate::{StoreError, schema};
 
 /// File name of the database inside the data directory.
@@ -58,8 +58,8 @@ pub struct LoadReport {
 
 /// The open history database. Only one process can hold it open.
 pub struct Store {
-    conn: Connection,
-    keys: Keys,
+    pub(crate) conn: Connection,
+    pub(crate) keys: Keys,
 }
 
 impl std::fmt::Debug for Store {
@@ -108,14 +108,18 @@ impl Store {
         Ok(report)
     }
 
-    /// Calls `visit` for every item in list order, one at a time, so a large history (with
-    /// images) is never held in memory at once. Unreadable rows arrive as `Err(id)`.
+    /// Calls `visit` for every shown item in list order, one at a time, so a large history (with
+    /// images) is never held in memory at once. Unreadable rows arrive as `Err(id)`. Soft-deleted
+    /// items are left out (see [`Store::hidden_rows`]).
     ///
     /// # Errors
     ///
     /// Database failures.
     pub fn for_each(&self, mut visit: impl FnMut(Result<Item, ItemId>)) -> Result<(), StoreError> {
-        let sql = format!("SELECT {ITEM_COLUMNS} FROM items ORDER BY pinned DESC, last_used DESC");
+        let sql = format!(
+            "SELECT {ITEM_COLUMNS} FROM items WHERE hidden_until IS NULL
+             ORDER BY pinned DESC, last_used DESC"
+        );
         let mut statement = self.conn.prepare(&sql).map_err(StoreError::from_sql)?;
         let mut rows = statement.query([]).map_err(StoreError::from_sql)?;
         while let Some(row) = rows.next().map_err(StoreError::from_sql)? {
@@ -143,7 +147,7 @@ impl Store {
             .transpose()
     }
 
-    /// The id of the item with `fingerprint`, if any.
+    /// The id of the item with `fingerprint`, if any (a soft-deleted one too).
     ///
     /// # Errors
     ///
@@ -174,12 +178,14 @@ impl Store {
     /// Encryption or database failures, and [`StoreError::OutOfRange`] for an item too large
     /// to be read back; nothing is changed then.
     pub fn save(&mut self, item: &Item, limits: &Limits) -> Result<Vec<ItemId>, StoreError> {
-        let tx = self.conn.transaction().map_err(StoreError::from_sql)?;
-        upsert(&tx, &self.keys, item)?;
-        let removed = enforce_limits(&tx, limits)?;
-        tx.commit().map_err(StoreError::from_sql)?;
-        self.purge_if(!removed.is_empty())?;
-        Ok(removed)
+        let removed = self.save_enforcing(
+            item,
+            crate::Enforce {
+                limits,
+                remember_until_ms: None,
+            },
+        )?;
+        Ok(removed.into_iter().map(|evicted| evicted.id).collect())
     }
 
     /// Deletes `id`; returns whether it existed.
@@ -201,7 +207,7 @@ impl Store {
 
     /// After a removal, moves the write-ahead log into the file and empties it: with
     /// `secure_delete` the removed rows are then zeroed on disk, not left in old log frames.
-    fn purge_if(&self, removed: bool) -> Result<(), StoreError> {
+    pub(crate) fn purge_if(&self, removed: bool) -> Result<(), StoreError> {
         if removed {
             self.conn
                 .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
@@ -248,7 +254,7 @@ impl Store {
             return Ok(ids);
         }
         let tx = self.conn.transaction().map_err(StoreError::from_sql)?;
-        delete_ids(&tx, &ids)?;
+        delete_ids(&tx, ids.iter().copied())?;
         tx.commit().map_err(StoreError::from_sql)?;
         self.purge_if(true)?;
         Ok(ids)
@@ -260,11 +266,14 @@ impl Store {
     ///
     /// Database failures; nothing is changed then.
     pub fn apply_limits(&mut self, limits: &Limits) -> Result<Vec<ItemId>, StoreError> {
-        let tx = self.conn.transaction().map_err(StoreError::from_sql)?;
-        let removed = enforce_limits(&tx, limits)?;
-        tx.commit().map_err(StoreError::from_sql)?;
-        self.purge_if(!removed.is_empty())?;
-        Ok(removed)
+        let removed = self.apply_sync(
+            Vec::new(),
+            Some(crate::Enforce {
+                limits,
+                remember_until_ms: None,
+            }),
+        )?;
+        Ok(removed.into_iter().map(|evicted| evicted.id).collect())
     }
 
     /// Sets `pinned_at` of each pinned item in `stamps` (their place among the pinned items), in
@@ -348,6 +357,15 @@ impl Store {
         crate::meta::write(&self.conn, &self.keys, key, value)
     }
 
+    /// Removes the meta record `key`, if there is one.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn delete_meta(&mut self, key: &str) -> Result<(), StoreError> {
+        crate::meta::delete(&self.conn, key)
+    }
+
     /// When the next unpinned sensitive item expires, if any. The caller schedules one timer for
     /// it; the store itself never runs timers.
     ///
@@ -368,43 +386,70 @@ impl Store {
     }
 }
 
-/// Removes the oldest unpinned items beyond `max_items`, then the oldest unpinned images while
-/// their total is above `max_image_total_bytes`.
+/// Removes the oldest shown unpinned items beyond `max_items`, then the oldest shown unpinned
+/// images while their total is above `max_image_total_bytes`. Soft-deleted items do not count.
 pub(crate) fn enforce_limits(
     tx: &rusqlite::Transaction<'_>,
     limits: &Limits,
-) -> Result<Vec<ItemId>, StoreError> {
+) -> Result<Vec<crate::Evicted>, StoreError> {
     let keep = to_i64(limits.max_items.clamp(MIN_ITEMS, MAX_ITEMS) as u64)?;
-    let mut removed = select_ids(
+    let mut removed = select_evicted(
         tx,
-        "SELECT id FROM items WHERE pinned = 0 ORDER BY last_used DESC LIMIT -1 OFFSET ?1",
+        "SELECT id, remote FROM items WHERE pinned = 0 AND hidden_until IS NULL
+         ORDER BY last_used DESC LIMIT -1 OFFSET ?1",
         params![keep],
     )?;
-    delete_ids(tx, &removed)?;
+    delete_ids(tx, removed.iter().map(|evicted| evicted.id))?;
     let image_code = cy_model::RepKind::Image.code();
     let mut statement = tx
         .prepare(
-            "SELECT id, size FROM items WHERE pinned = 0 AND kind = ?1 ORDER BY last_used DESC",
+            "SELECT id, size, remote FROM items
+             WHERE pinned = 0 AND kind = ?1 AND hidden_until IS NULL ORDER BY last_used DESC",
         )
         .map_err(StoreError::from_sql)?;
-    let images: Vec<(Vec<u8>, i64)> = statement
-        .query_map(params![image_code], |row| Ok((row.get(0)?, row.get(1)?)))
+    let images: Vec<(Vec<u8>, i64, bool)> = statement
+        .query_map(params![image_code], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
         .and_then(|rows| rows.collect())
         .map_err(StoreError::from_sql)?;
     let mut total: u64 = 0;
     let mut over = Vec::new();
-    for (id, size) in images {
+    for (id, size, remote) in images {
         total = total.saturating_add(u64::try_from(size).map_err(|_| StoreError::Corrupt)?);
         if total > limits.max_image_total_bytes {
-            over.push(ItemId::from_slice(&id).map_err(|_| StoreError::Corrupt)?);
+            over.push(crate::Evicted {
+                id: ItemId::from_slice(&id).map_err(|_| StoreError::Corrupt)?,
+                remote,
+            });
         }
     }
-    delete_ids(tx, &over)?;
+    delete_ids(tx, over.iter().map(|evicted| evicted.id))?;
     removed.extend(over);
     Ok(removed)
 }
 
-fn select_ids(
+fn select_evicted(
+    conn: &Connection,
+    sql: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<crate::Evicted>, StoreError> {
+    let mut statement = conn.prepare(sql).map_err(StoreError::from_sql)?;
+    let raw: Vec<(Vec<u8>, bool)> = statement
+        .query_map(params, |row| Ok((row.get(0)?, row.get(1)?)))
+        .and_then(|rows| rows.collect())
+        .map_err(StoreError::from_sql)?;
+    raw.iter()
+        .map(|(bytes, remote)| {
+            Ok(crate::Evicted {
+                id: ItemId::from_slice(bytes).map_err(|_| StoreError::Corrupt)?,
+                remote: *remote,
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn select_ids(
     conn: &Connection,
     sql: &str,
     params: impl rusqlite::Params,
@@ -419,7 +464,10 @@ fn select_ids(
         .collect()
 }
 
-fn delete_ids(conn: &Connection, ids: &[ItemId]) -> Result<(), StoreError> {
+pub(crate) fn delete_ids(
+    conn: &Connection,
+    ids: impl IntoIterator<Item = ItemId>,
+) -> Result<(), StoreError> {
     let mut statement = conn
         .prepare("DELETE FROM items WHERE id = ?1")
         .map_err(StoreError::from_sql)?;

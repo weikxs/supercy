@@ -697,15 +697,18 @@ dependencies = [
  "ciborium",
  "cy-annotate",
  "cy-filter",
+ "cy-link",
  "cy-model",
  "cy-platform",
  "cy-search",
  "cy-store",
+ "cy-sync",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]

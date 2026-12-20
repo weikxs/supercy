@@ -1,0 +1,170 @@
+//! Sending to a peer: the hello that opens a session, catch-up batches from this device's log
+//! (within each peer's daily allowance), and live operations as they are logged.
+
+use std::collections::BTreeSet;
+
+use cy_link::DeviceId;
+use cy_model::ItemId;
+use cy_store::{Record, Space, SyncWrite};
+use cy_sync::limits::DAY_MS;
+use cy_sync::{CatchUpAllowance, Message, OpBody, SignedOp, build_catch_up};
+use zeroize::Zeroizing;
+
+use super::Session;
+use super::codec::{allowance_value, op_key, read_allowance, read_op};
+use super::receive::{SyncReport, push_frames};
+use crate::{Engine, EngineError};
+
+/// Frames to send, in order.
+pub type Frames = Vec<Zeroizing<Vec<u8>>>;
+
+fn frames(message: &Message) -> Frames {
+    // Hellos and single operations are below the message limit: an operation carries at most
+    // one synced image.
+    message.frames().unwrap_or_default()
+}
+
+/// Whether a logged operation may go out live: nothing about an item that is never synced now,
+/// except deletes and clears.
+fn sendable(body: &OpBody, never_sync: &BTreeSet<ItemId>) -> bool {
+    match body {
+        OpBody::Delete { .. } | OpBody::Clear { .. } => true,
+        OpBody::Redirect { from, to, .. } => !never_sync.contains(from) && !never_sync.contains(to),
+        OpBody::Push { id, .. } | OpBody::Touch { id, .. } | OpBody::Pin { id, .. } => {
+            !never_sync.contains(id)
+        }
+    }
+}
+
+impl Engine {
+    /// Opens a session with `peer`: the hello to send first, saying how far `peer`'s operations
+    /// have arrived. The peer answers with a catch-up batch.
+    ///
+    /// # Errors
+    ///
+    /// [`EngineError::SyncNotSetUp`]; storage failures.
+    pub fn sync_hello(&mut self, peer: DeviceId) -> Result<Frames, EngineError> {
+        let cursor = self.cursor(peer)?;
+        self.sync_mut()?.sessions.insert(peer, Session::default());
+        Ok(frames(&Message::Hello(cursor.hello_for(peer))))
+    }
+
+    /// The session with `peer` ended.
+    pub fn sync_session_closed(&mut self, peer: DeviceId) {
+        if let Some(sync) = self.sync.as_deref_mut() {
+            sync.sessions.remove(&peer);
+        }
+    }
+
+    /// Resumes sync with a peer this device paused (after the user looked at why).
+    pub fn resume_peer(&mut self, peer: DeviceId) {
+        if let Some(sync) = self.sync.as_deref_mut() {
+            sync.paused_peers.remove(&peer);
+        }
+    }
+
+    /// Peers this device paused, and why.
+    #[must_use]
+    pub fn paused_peers(&self) -> Vec<(DeviceId, cy_sync::PauseReason)> {
+        self.sync.as_deref().map_or_else(Vec::new, |sync| {
+            sync.paused_peers
+                .iter()
+                .map(|(peer, reason)| (*peer, *reason))
+                .collect()
+        })
+    }
+
+    /// This device's operations that `peer` has not been sent in this session, as frames. Empty
+    /// until the peer's hello arrived, and while sync is not running.
+    ///
+    /// # Errors
+    ///
+    /// Storage failures.
+    pub fn sync_outbox(&mut self, peer: DeviceId) -> Result<Frames, EngineError> {
+        if !self.sync_running() {
+            return Ok(Vec::new());
+        }
+        let Some(sent) = self
+            .sync
+            .as_deref()
+            .and_then(|sync| sync.sessions.get(&peer))
+            .and_then(|session| session.sent_through)
+        else {
+            return Ok(Vec::new());
+        };
+        let log = self.log_after(sent)?;
+        let Some(last) = log.last().map(|op| op.seq) else {
+            return Ok(Vec::new());
+        };
+        let never_sync: BTreeSet<ItemId> = self.store.never_sync_ids()?.into_iter().collect();
+        let mut out = Vec::new();
+        for op in log {
+            if sendable(&op.body, &never_sync) {
+                out.extend(frames(&Message::Op(op)));
+            }
+        }
+        if let Some(session) = self.sync_mut()?.sessions.get_mut(&peer) {
+            session.sent_through = Some(last);
+        }
+        Ok(out)
+    }
+
+    /// Answers `peer`'s hello or request for operations after `after_seq` with a catch-up batch.
+    pub(crate) fn reply_catch_up(
+        &mut self,
+        peer: DeviceId,
+        after_seq: u64,
+        now_ms: u64,
+        report: &mut SyncReport,
+    ) -> Result<(), EngineError> {
+        let log = self.log_after(after_seq)?;
+        let never_sync: BTreeSet<ItemId> = self.store.never_sync_ids()?.into_iter().collect();
+        let key = self.store.blind(&peer.0);
+        let mut sent: Vec<(u64, u64)> = match self.store.record(Space::Allowance, &key)? {
+            Some(value) => read_allowance(&value)?,
+            None => Vec::new(),
+        };
+        sent.retain(|(at, _)| at.saturating_add(DAY_MS) > now_ms);
+        let mut allowance = CatchUpAllowance::default();
+        for (at, items) in &sent {
+            allowance.record(peer, *items, *at);
+        }
+        let remaining = allowance.remaining(peer, now_ms);
+        let batch = build_catch_up(&log, after_seq, remaining, now_ms, &|id| {
+            never_sync.contains(&id)
+        });
+        let pushes = batch
+            .ops
+            .iter()
+            .filter(|op| matches!(op.body, OpBody::Push { .. }))
+            .count();
+        if pushes > 0 {
+            sent.push((now_ms, u64::try_from(pushes).unwrap_or(u64::MAX)));
+            let record = Record {
+                space: Space::Allowance,
+                key: key.to_vec(),
+                link: None,
+                until_ms: Some(now_ms.saturating_add(DAY_MS)),
+                value: allowance_value(&sent)?,
+            };
+            self.store.apply_sync(vec![SyncWrite::Put(record)], None)?;
+        }
+        let (through, more) = (batch.through_seq, batch.more);
+        let session = self.sync_mut()?.sessions.entry(peer).or_default();
+        if !more {
+            // Live operations follow once catch-up is complete, so they never bypass its limits.
+            session.sent_through = Some(session.sent_through.map_or(through, |s| s.max(through)));
+        }
+        push_frames(report, &Message::CatchUpBatch(batch));
+        Ok(())
+    }
+
+    /// This device's logged operations after `after_seq`, in order.
+    fn log_after(&self, after_seq: u64) -> Result<Vec<SignedOp>, EngineError> {
+        self.store
+            .records_after(Space::OwnOp, &op_key(after_seq))?
+            .iter()
+            .map(|(_, value)| read_op(value))
+            .collect()
+    }
+}

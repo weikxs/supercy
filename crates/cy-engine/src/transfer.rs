@@ -280,6 +280,8 @@ impl Engine {
             pin_key: key,
         };
         self.persist(&item)?;
+        self.sync_created(&item, now_ms)?;
+        self.sync_pinned(item.id, true, at)?;
         report.added += 1;
         Ok(())
     }

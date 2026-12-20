@@ -10,9 +10,12 @@ mod crypto;
 mod error;
 mod keys;
 mod meta;
+mod records;
 mod rows;
 mod schema;
 mod store;
+mod sync;
+mod sync_rows;
 mod thumbs;
 
 pub use error::StoreError;
@@ -29,6 +32,9 @@ pub mod fuzzing {
 }
 pub use annotation::MAX_ANNOTATION_BYTES;
 pub use keys::DATA_KEY_ACCOUNT;
+pub use records::{Record, Space};
 pub use schema::SCHEMA_VERSION;
 pub use store::{DATABASE_FILE, Limits, LoadReport, MAX_ITEMS, MIN_ITEMS, Store};
+pub use sync::{Enforce, Evicted, SyncWrite};
+pub use sync_rows::{HiddenRow, SyncRow};
 pub use thumbs::MAX_THUMBNAIL_BYTES;

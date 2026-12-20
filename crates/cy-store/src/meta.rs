@@ -47,3 +47,9 @@ pub(crate) fn write(
     .map_err(StoreError::from_sql)?;
     Ok(())
 }
+
+pub(crate) fn delete(conn: &Connection, key: &str) -> Result<(), StoreError> {
+    conn.execute("DELETE FROM meta WHERE key = ?1", params![key])
+        .map_err(StoreError::from_sql)?;
+    Ok(())
+}

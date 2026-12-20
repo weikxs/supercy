@@ -43,6 +43,12 @@ pub enum EngineError {
     /// An internal consistency check failed (a bug, never user data).
     #[error("an internal check failed; please report this")]
     Internal,
+    /// Sync is not set up on this device.
+    #[error("sync is not set up on this device; pair it with another device first")]
+    SyncNotSetUp,
+    /// The identity or group does not belong together, or this device is not a current member.
+    #[error("this device is not a member of that sync group")]
+    NotAGroupMember,
     /// The system random number generator failed.
     #[error("the system random number generator failed")]
     Random,

@@ -10,13 +10,16 @@ publish.workspace = true
 base64.workspace = true
 ciborium.workspace = true
 cy-filter.workspace = true
+cy-link.workspace = true
 cy-model.workspace = true
 cy-platform.workspace = true
 cy-search.workspace = true
 cy-store.workspace = true
+cy-sync.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 cy-annotate.workspace = true

@@ -19,6 +19,7 @@ mod screenshot;
 mod settings;
 mod snippets;
 mod summary;
+mod sync;
 mod thumbnails;
 mod transfer;
 
@@ -44,5 +45,6 @@ pub use snippets::{
     SnippetGroup,
 };
 pub use summary::{ItemSummary, PREVIEW_CHARS};
+pub use sync::{Frames, HiddenItem, SYNC_IDENTITY_ACCOUNT, SyncFault, SyncReport};
 pub use thumbnails::THUMBNAIL_TYPE;
 pub use transfer::{MAX_PINS_FILE_BYTES, PINS_FORMAT, PINS_VERSION, PinsImport};
