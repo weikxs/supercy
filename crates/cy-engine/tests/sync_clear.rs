@@ -72,7 +72,7 @@ fn a_clear_on_one_of_three_devices_hides_the_same_items_everywhere() {
         .filter(|preview| preview.starts_with("item"))
         .cloned()
         .collect();
-    let clearer = devices[0].id;
+    let by_first = devices[0].id;
     for (n, device) in devices.iter_mut().enumerate() {
         assert_eq!(
             shown(&device.engine),
@@ -88,7 +88,7 @@ fn a_clear_on_one_of_three_devices_hides_the_same_items_everywhere() {
         let hidden = device.engine.recently_hidden().unwrap();
         assert_eq!(hidden_previews(&hidden), cleared, "device {n}");
         assert_eq!(device.engine.hidden_count(), 24);
-        let by = (n != 0).then_some(clearer);
+        let by = (n != 0).then_some(by_first);
         assert!(
             hidden.iter().all(|item| item.deleted_by == by),
             "device {n}"
