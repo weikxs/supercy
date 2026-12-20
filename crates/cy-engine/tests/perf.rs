@@ -147,6 +147,67 @@ fn measure(count: u64, heap_budget: usize) {
     }
 }
 
+/// Items in the history with images.
+const IMAGE_HISTORY_ITEMS: u64 = 2_000;
+/// Every this many items one is an image.
+const IMAGE_EVERY: u64 = 40;
+/// Bytes of each image.
+const IMAGE_BYTES: usize = 1024 * 1024;
+
+/// A PNG-signed image of [`IMAGE_BYTES`], different for each `n` (the engine checks the
+/// signature, not the whole image).
+fn image_copy(n: u64) -> ClipboardSnapshot {
+    let mut png = cy_model::PNG_SIGNATURE.to_vec();
+    png.extend_from_slice(&n.to_be_bytes());
+    png.resize(IMAGE_BYTES, u8::try_from(n % 251).unwrap());
+    ClipboardSnapshot {
+        entries: vec![ClipEntry::with_data("public.png", png)],
+        front_app: None,
+        captured_at_ms: T0 + n,
+    }
+}
+
+/// Opening a history whose bodies are large: it reads only the list entries, so the time
+/// follows the number of items, not the bytes of the images.
+fn measure_open_with_images() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = MemoryKeyStore::new();
+    let mut engine = Engine::open(dir.path(), &keys, T0).unwrap();
+    engine
+        .update_settings(Settings {
+            max_items: u32::try_from(IMAGE_HISTORY_ITEMS).unwrap(),
+            ..Settings::default()
+        })
+        .unwrap();
+    for n in 0..IMAGE_HISTORY_ITEMS {
+        let snapshot = if n % IMAGE_EVERY == 0 {
+            image_copy(n)
+        } else {
+            copy(n)
+        };
+        engine.ingest(&snapshot).unwrap();
+    }
+    let images = IMAGE_HISTORY_ITEMS / IMAGE_EVERY;
+    drop(engine);
+
+    let start = Instant::now();
+    let engine = Engine::open(dir.path(), &keys, T0 + IMAGE_HISTORY_ITEMS).unwrap();
+    let opened = start.elapsed();
+
+    eprintln!(
+        "perf: engine {IMAGE_HISTORY_ITEMS} items with {images} images of {IMAGE_BYTES} bytes: \
+         open {opened:?}, {} items listed, engine heap {} bytes",
+        engine.len(),
+        engine.heap_bytes()
+    );
+}
+
+#[test]
+#[ignore = "benchmark; run with scripts/docker-test.sh bench"]
+fn perf_engine_open_with_images() {
+    measure_open_with_images();
+}
+
 #[test]
 #[ignore = "benchmark; run with scripts/docker-test.sh bench"]
 fn perf_engine_500_items() {

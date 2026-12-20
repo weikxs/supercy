@@ -13,6 +13,7 @@ mod pinyin_forms;
 mod reference;
 mod scoring;
 
+pub use fold::index_input;
 pub use index::{Hit, IndexDoc, ListOrder, PinPosition, SearchIndex, SortOrder};
 pub use matcher::{MatchMode, Query, highlight};
 

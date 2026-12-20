@@ -420,6 +420,15 @@ const DATA_POOL: &[&[u8]] = &[
 
 const APP_POOL: &[&str] = &[EDITOR, "com.example.other"];
 
+/// Whether an item holds a TIFF and no PNG: the shell may hand that TIFF on as a PNG, so the plan
+/// does not count on the TIFF's name, while a snapshot that keeps the name can be dropped for it.
+fn has_reencodable_tiff(items: &[Item]) -> bool {
+    items.iter().any(|entries| {
+        let has = |name: &str| entries.iter().any(|(type_id, _)| *type_id == name);
+        has("public.tiff") && !has("public.png")
+    })
+}
+
 fn items_strategy() -> impl Strategy<Value = Vec<Vec<(&'static str, &'static [u8])>>> {
     let entry = (
         proptest::sample::select(TYPE_POOL),
@@ -467,8 +476,10 @@ proptest! {
         prop_assert_eq!(&wanted_only, &everything);
         if let Some(reason) = plan.drop_without_data {
             let concealed_by_data = everything == FilterDecision::Drop(DropReason::Concealed);
+            let ignored_tiff = everything == FilterDecision::Drop(DropReason::IgnoredType)
+                && has_reencodable_tiff(&items);
             prop_assert!(
-                everything == FilterDecision::Drop(reason) || concealed_by_data,
+                everything == FilterDecision::Drop(reason) || concealed_by_data || ignored_tiff,
                 "planned {:?}, decided {:?}", reason, everything
             );
         }

@@ -274,19 +274,22 @@ fn an_unreadable_row_with_the_same_content_is_replaced_not_fatal() {
 
     let database = fixture.dir.path().join(cy_store::DATABASE_FILE);
     let raw = rusqlite::Connection::open(database).unwrap();
-    let mut body: Vec<u8> = raw
-        .query_row(
-            "SELECT body FROM items WHERE id = ?1",
-            [id.as_bytes().as_slice()],
-            |r| r.get(0),
+    // A damaged row: its body and its list summary.
+    for column in ["body", "summary"] {
+        let mut sealed: Vec<u8> = raw
+            .query_row(
+                &format!("SELECT {column} FROM items WHERE id = ?1"),
+                [id.as_bytes().as_slice()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        sealed[30] ^= 1;
+        raw.execute(
+            &format!("UPDATE items SET {column} = ?1 WHERE id = ?2"),
+            rusqlite::params![sealed, id.as_bytes().as_slice()],
         )
         .unwrap();
-    body[30] ^= 1;
-    raw.execute(
-        "UPDATE items SET body = ?1 WHERE id = ?2",
-        rusqlite::params![body, id.as_bytes().as_slice()],
-    )
-    .unwrap();
+    }
     drop(raw);
 
     let mut engine = fixture.open();

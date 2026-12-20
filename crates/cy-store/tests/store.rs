@@ -17,16 +17,10 @@ use cy_platform::{KeyStore, MemoryKeyStore};
 use cy_store::{DATA_KEY_ACCOUNT, DATABASE_FILE, Limits, SCHEMA_VERSION, Store, StoreError};
 use tempfile::TempDir;
 
+mod common;
+
 const DEVICE: DeviceTag = DeviceTag([3; 8]);
 const MARKER: &str = "Hello from Supercy, plaintext marker";
-
-/// Takes a database back from version 6 to version 5 (the sync columns and records go).
-const UNDO_V6: &str = "DROP INDEX items_kept; DROP INDEX items_kept_images;
-    DROP INDEX items_hidden; DROP TABLE sync_records;
-    ALTER TABLE items DROP COLUMN never_sync; ALTER TABLE items DROP COLUMN remote;
-    ALTER TABLE items DROP COLUMN author; ALTER TABLE items DROP COLUMN deleted_at;
-    ALTER TABLE items DROP COLUMN pin_at; ALTER TABLE items DROP COLUMN hidden_until;
-    ALTER TABLE items DROP COLUMN hidden_by; PRAGMA user_version = 5;";
 
 fn temp_dir() -> TempDir {
     tempfile::tempdir().unwrap()
@@ -555,8 +549,8 @@ fn a_version_1_history_is_migrated_and_keeps_its_items() {
     let kept = item(&store, 1, text("from version 1"));
     store.save(&kept, &Limits::default()).unwrap();
     drop(store);
+    common::undo_to(&dir.path().join(DATABASE_FILE), 5);
     let raw = rusqlite::Connection::open(dir.path().join(DATABASE_FILE)).unwrap();
-    raw.execute_batch(UNDO_V6).unwrap();
     raw.execute_batch(
         "ALTER TABLE items DROP COLUMN annotation; ALTER TABLE items DROP COLUMN thumb;
          DROP INDEX items_pin_key; ALTER TABLE items DROP COLUMN pin_key; ALTER TABLE items DROP COLUMN copy_count;
@@ -761,7 +755,8 @@ fn an_annotation_moved_to_another_item_does_not_open() {
     drop(store);
     let raw = rusqlite::Connection::open(dir.path().join(DATABASE_FILE)).unwrap();
     raw.execute(
-        "UPDATE items SET annotation = (SELECT annotation FROM items WHERE id = ?1) WHERE id = ?2",
+        "INSERT INTO item_annotations (id, sealed)
+         SELECT ?2, sealed FROM item_annotations WHERE id = ?1",
         [a.id.as_bytes().as_slice(), b.id.as_bytes().as_slice()],
     )
     .unwrap();
@@ -782,8 +777,8 @@ fn a_version_4_history_is_migrated_and_keeps_its_items() {
     store.save(&kept, &Limits::default()).unwrap();
     store.set_thumbnail(kept.id, b"demo thumbnail").unwrap();
     drop(store);
+    common::undo_to(&dir.path().join(DATABASE_FILE), 5);
     let raw = rusqlite::Connection::open(dir.path().join(DATABASE_FILE)).unwrap();
-    raw.execute_batch(UNDO_V6).unwrap();
     raw.execute_batch("ALTER TABLE items DROP COLUMN annotation; PRAGMA user_version = 4;")
         .unwrap();
     drop(raw);

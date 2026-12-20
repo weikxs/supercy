@@ -11,6 +11,7 @@ use cy_search::{IndexDoc, SearchIndex};
 use cy_store::{Enforce, Store, SyncWrite};
 use cy_sync::limits::TOMBSTONE_RETENTION_MS;
 
+use crate::loaded::Loaded;
 use crate::pause::PauseState;
 use crate::persist::{load_or_create_device, load_settings, save_settings};
 use crate::snippets::SnippetBook;
@@ -367,33 +368,4 @@ fn expiring_of(summaries: &HashMap<ItemId, ItemSummary>) -> BTreeSet<(u64, ItemI
         .values()
         .filter_map(|summary| expiry_of(summary).map(|at| (at, summary.id)))
         .collect()
-}
-
-/// The in-memory state built from storage one item at a time: only the index entry and the
-/// summary of each item are kept, never its full content.
-struct Loaded {
-    index: SearchIndex,
-    summaries: HashMap<ItemId, ItemSummary>,
-    newest: Option<Hlc>,
-    unreadable: usize,
-}
-
-impl Loaded {
-    fn from_store(store: &Store) -> Result<Self, EngineError> {
-        let mut loaded = Self {
-            index: SearchIndex::new(),
-            summaries: HashMap::new(),
-            newest: None,
-            unreadable: 0,
-        };
-        store.for_each(|read| match read {
-            Ok(item) => {
-                loaded.index.push(&IndexDoc::from_item(&item));
-                loaded.summaries.insert(item.id, ItemSummary::of(&item));
-                loaded.newest = loaded.newest.max(Some(item.last_used));
-            }
-            Err(_) => loaded.unreadable += 1,
-        })?;
-        Ok(loaded)
-    }
 }
