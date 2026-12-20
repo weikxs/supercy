@@ -59,6 +59,10 @@ pub struct Strings {
     pub discard_changes: &'static str,
     /// The image could not be opened in the editor.
     pub editor_open_failed: &'static str,
+    /// Settings: the apps whose copies are not recorded (choosing one records it again).
+    pub ignored_apps: &'static str,
+    /// An app was added to the ignore list; `{}` is its name.
+    pub app_ignored: &'static str,
     /// Tray menu: pause for 15 minutes.
     pub pause_15: &'static str,
     /// Tray menu: pause for an hour.
@@ -154,6 +158,8 @@ const ENGLISH: Strings = Strings {
     pin_to_screen: "Pin",
     discard_changes: "Close without keeping the changes?",
     editor_open_failed: "The image could not be opened for annotation.",
+    ignored_apps: "Ignored Apps (choose to record again)",
+    app_ignored: "Copies from {} are no longer recorded. Settings → Ignored Apps lists them.",
     no_text_found: "No text was found in the image. Windows reads the languages installed under Settings → Time & language → Language.",
     pause_15: "Pause for 15 Minutes",
     pause_60: "Pause for 1 Hour",
@@ -224,6 +230,8 @@ const CHINESE: Strings = Strings {
     pin_to_screen: "贴图",
     discard_changes: "关闭并放弃这些修改吗？",
     editor_open_failed: "无法打开这张图片进行标注。",
+    ignored_apps: "忽略的应用（点选即恢复记录）",
+    app_ignored: "不再记录来自 {} 的复制。可在“设置 → 忽略的应用”中查看。",
     no_text_found: "图片中没有找到文字。Windows 只识别“设置 → 时间和语言 → 语言”里已安装的语言。",
     pause_15: "暂停 15 分钟",
     pause_60: "暂停 1 小时",
@@ -303,6 +311,7 @@ mod tests {
             assert_eq!(strings.shortcut_taken.matches("{}").count(), 1);
             assert_eq!(strings.added_to_group.matches("{}").count(), 1);
             assert_eq!(strings.pins_exported.matches("{}").count(), 1);
+            assert_eq!(strings.app_ignored.matches("{}").count(), 1);
         }
     }
 }

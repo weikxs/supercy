@@ -381,6 +381,7 @@ fn tray_event(cell: &RefCell<Option<App>>, event: u32) {
             (Chosen::Item(MenuItem::ExportPins | MenuItem::ImportPins), None) => {}
             (Chosen::Item(item), _) => app.menu(item),
             (Chosen::Preference(preference), _) => app.prefer(preference),
+            (Chosen::RecordAgain(index), _) => app.record_again(index),
         }
     }
 }

@@ -134,10 +134,14 @@ pub enum Chosen {
     Item(MenuItem),
     /// An entry of the Settings submenu.
     Preference(Preference),
+    /// The ignored app at this place in the list: record its copies again.
+    RecordAgain(usize),
 }
 
 /// Ids of the Settings submenu's entries start here, after the main menu's.
 const PREFERENCE_BASE: usize = 100;
+/// Ids of the ignored apps start here, after the settings'.
+const IGNORED_BASE: usize = 1_000;
 
 /// Shows the menu at the pointer and returns what was chosen.
 pub fn choose(window: HWND, strings: &Strings, state: &MenuState) -> Option<Chosen> {
@@ -204,6 +208,9 @@ pub fn choose(window: HWND, strings: &Strings, state: &MenuState) -> Option<Chos
         chosen
     };
     let chosen = usize::try_from(chosen).ok()?;
+    if let Some(index) = chosen.checked_sub(IGNORED_BASE) {
+        return Some(Chosen::RecordAgain(index));
+    }
     if let Some(index) = chosen.checked_sub(PREFERENCE_BASE) {
         return ALL.get(index).copied().map(Chosen::Preference);
     }
@@ -235,7 +242,34 @@ fn append_settings(menu: HMENU, strings: &Strings, settings: Option<&Settings>) 
                 };
             AppendMenuW(submenu, flags, PREFERENCE_BASE + index, text.as_ptr());
         }
+        append_ignored(submenu, strings, &settings.ignored_apps);
         let title = wide(strings.settings);
+        AppendMenuW(menu, MF_POPUP, submenu as usize, title.as_ptr());
+    }
+}
+
+/// Adds the ignored apps, each ticked; choosing one records its copies again.
+fn append_ignored(menu: HMENU, strings: &Strings, apps: &[String]) {
+    if apps.is_empty() {
+        return;
+    }
+    // SAFETY: the submenu is handed to `menu`, which destroys it; labels live for each call.
+    unsafe {
+        let submenu = CreatePopupMenu();
+        if submenu.is_null() {
+            return;
+        }
+        for (index, app) in apps.iter().enumerate() {
+            let text = wide(app);
+            AppendMenuW(
+                submenu,
+                MF_STRING | MF_CHECKED,
+                IGNORED_BASE + index,
+                text.as_ptr(),
+            );
+        }
+        AppendMenuW(menu, MF_SEPARATOR, 0, null());
+        let title = wide(strings.ignored_apps);
         AppendMenuW(menu, MF_POPUP, submenu as usize, title.as_ptr());
     }
 }

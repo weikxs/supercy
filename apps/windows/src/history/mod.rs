@@ -37,6 +37,13 @@ pub enum Action {
     ReadImage(Vec<u8>),
     /// Annotate this PNG image.
     EditImage(Vec<u8>),
+    /// Stop recording copies from this app (its id and name).
+    IgnoreApp {
+        /// The app's id, as the ignore list holds it.
+        id: String,
+        /// Its name, to tell the user.
+        name: String,
+    },
     /// The selected text was added to the snippet group of this name.
     Added(String),
     /// The core refused; the message says why.
@@ -189,6 +196,7 @@ impl History {
             Command::Edit => self
                 .selected_png()
                 .map_or(Action::Nothing, Action::EditImage),
+            Command::IgnoreSource => self.source_app(),
             Command::AddToSnippets => self.add_to_snippets(),
             Command::Delete => self.delete(),
             Command::Up
@@ -254,6 +262,20 @@ impl History {
                 } => Some(bytes),
                 _ => None,
             })
+    }
+
+    /// The app the selected item was copied from, to ignore it; nothing when it is not known.
+    fn source_app(&self) -> Action {
+        let Some(item) = self.items.get(self.selected) else {
+            return Action::Nothing;
+        };
+        match &item.source_bundle_id {
+            Some(id) => Action::IgnoreApp {
+                id: id.clone(),
+                name: item.source_name.clone().unwrap_or_else(|| id.clone()),
+            },
+            None => Action::Nothing,
+        }
     }
 
     fn toggle_pin(&mut self, now_ms: u64) -> Action {
@@ -553,6 +575,40 @@ mod tests {
             Action::ReadImage(png.clone())
         );
         assert_eq!(history.apply(Command::Edit, NOW), Action::EditImage(png));
+    }
+
+    #[test]
+    fn the_source_app_of_an_item_can_be_ignored() {
+        let (_dir, engine) = engine();
+        let formats = vec![(
+            Format {
+                id: cf::UNICODE_TEXT,
+                name: None,
+            },
+            Content::Data(text::to_utf16le("from notes")),
+        )];
+        let source = cy_ffi::SourceApp {
+            bundle_id: "notes.exe".into(),
+            name: "Notes".into(),
+        };
+        engine
+            .ingest(snapshot::snapshot(formats, Some(source), NOW))
+            .unwrap();
+        copy(&engine, "from nowhere", NOW + 1);
+        let mut history = History::new(engine, "Snippets");
+        assert_eq!(
+            history.apply(Command::IgnoreSource, NOW),
+            Action::Nothing,
+            "no source"
+        );
+        history.select(1);
+        assert_eq!(
+            history.apply(Command::IgnoreSource, NOW),
+            Action::IgnoreApp {
+                id: "notes.exe".into(),
+                name: "Notes".into()
+            }
+        );
     }
 
     #[test]

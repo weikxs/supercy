@@ -46,6 +46,11 @@ pub const DEFAULT_IGNORED_APPS: &[&str] = &[
     "org.keepassxc.keepassxc",
     "com.apple.keychainaccess",
     "com.apple.Passwords",
+    // Windows: the shell reports apps by their executable's name, in lower case.
+    "1password.exe",
+    "bitwarden.exe",
+    "keepassxc.exe",
+    "keepass.exe",
 ];
 
 const TEXT_RANGE: std::ops::RangeInclusive<u32> = KIB..=2 * MIB;
@@ -210,6 +215,12 @@ mod tests {
                 .filter_policy()
                 .ignored_apps
                 .contains("org.keepassxc.keepassxc")
+        );
+        assert!(
+            settings
+                .filter_policy()
+                .ignored_apps
+                .contains("keepassxc.exe")
         );
         assert_eq!(settings.filter_policy().allowed_apps, None);
         assert_eq!(settings.limits().max_items, 500);

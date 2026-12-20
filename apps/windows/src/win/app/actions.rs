@@ -374,6 +374,12 @@ impl App {
                     pins::open(&pixels, png, None, self.strings);
                 }
             }
+            Action::IgnoreApp { id, name } => {
+                if self.ignore_app(id) {
+                    let note = self.strings.app_ignored.replace("{}", &name);
+                    self.popup.set_hints(&note);
+                }
+            }
             Action::EditImage(png) => {
                 self.hide_history();
                 if !editor::open(png, Arc::clone(&self.engine), self.strings) {
@@ -420,6 +426,37 @@ impl App {
                 }
             }
             Err(error) => self.notify(error.to_string(), true),
+        }
+    }
+
+    /// Adds `id` to the ignored apps; false when the settings could not be saved.
+    fn ignore_app(&mut self, id: String) -> bool {
+        let Ok(mut settings) = self.engine.settings() else {
+            return false;
+        };
+        if !settings.ignored_apps.contains(&id) {
+            settings.ignored_apps.push(id);
+        }
+        match self.engine.update_settings(settings) {
+            Ok(_) => true,
+            Err(error) => {
+                self.notify(error.to_string(), true);
+                false
+            }
+        }
+    }
+
+    /// Records the copies of the ignored app at `index` again.
+    pub(super) fn record_again(&mut self, index: usize) {
+        let Ok(mut settings) = self.engine.settings() else {
+            return;
+        };
+        if index >= settings.ignored_apps.len() {
+            return;
+        }
+        settings.ignored_apps.remove(index);
+        if let Err(error) = self.engine.update_settings(settings) {
+            self.notify(error.to_string(), true);
         }
     }
 
