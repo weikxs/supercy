@@ -187,9 +187,9 @@ pub async fn respond<S: AsyncRead + AsyncWrite + Unpin>(
         refuse(stream).await;
         return Err(HandshakeError::Refused);
     };
-    let mut reply = [0u8; MSG2_LEN];
-    let len = state.write_message(&[], &mut reply).map_err(noise)?;
-    write_frame(stream, &reply[..len]).await?;
+    let mut second = [0u8; MSG2_LEN];
+    let len = state.write_message(&[], &mut second).map_err(noise)?;
+    write_frame(stream, &second[..len]).await?;
     established(peer, state)
 }
 

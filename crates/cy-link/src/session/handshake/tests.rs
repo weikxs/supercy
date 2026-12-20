@@ -12,16 +12,17 @@ use crate::session::testing::{
 async fn two_members_complete_the_handshake_and_share_transport_keys() {
     let (group, founder, member) = two_members();
     let (mut left, mut right) = duplex(4096);
-    let replay = Mutex::new(ReplayCache::default());
+    let cache = Mutex::new(ReplayCache::default());
     let bound = params(1, 7);
     let members = members_except(&group, founder.device_id());
 
+    let founder_dx = founder.dx_public();
     let (initiated, responded) = tokio::join!(
         initiate(
             &mut left,
             member.exchange_secret(),
             founder.device_id(),
-            &founder.dx_public(),
+            &founder_dx,
             &bound
         ),
         respond(
@@ -29,7 +30,7 @@ async fn two_members_complete_the_handshake_and_share_transport_keys() {
             founder.exchange_secret(),
             &members,
             &bound,
-            &replay
+            &cache
         ),
     );
 
@@ -56,7 +57,7 @@ async fn a_stranger_is_refused_with_a_reply_of_the_same_size() {
     let (group, founder, _) = two_members();
     let (_, stranger) = founded();
     let bound = params(1, 7);
-    let replay = Mutex::new(ReplayCache::default());
+    let cache = Mutex::new(ReplayCache::default());
     let first = first_message(&stranger, founder.device_id(), &founder.dx_public(), &bound).await;
 
     let (accepted, reply) = answer(
@@ -64,7 +65,7 @@ async fn a_stranger_is_refused_with_a_reply_of_the_same_size() {
         &founder,
         &members_except(&group, founder.device_id()),
         &bound,
-        &replay,
+        &cache,
     )
     .await;
 
@@ -78,16 +79,17 @@ async fn the_initiator_cannot_tell_a_refusal_from_an_unreadable_reply() {
     let (group, founder, _) = two_members();
     let (_, stranger) = founded();
     let (mut left, mut right) = duplex(4096);
-    let replay = Mutex::new(ReplayCache::default());
+    let cache = Mutex::new(ReplayCache::default());
     let bound = params(1, 7);
     let members = members_except(&group, founder.device_id());
 
+    let founder_dx = founder.dx_public();
     let (initiated, responded) = tokio::join!(
         initiate(
             &mut left,
             stranger.exchange_secret(),
             founder.device_id(),
-            &founder.dx_public(),
+            &founder_dx,
             &bound
         ),
         respond(
@@ -95,7 +97,7 @@ async fn the_initiator_cannot_tell_a_refusal_from_an_unreadable_reply() {
             founder.exchange_secret(),
             &members,
             &bound,
-            &replay
+            &cache
         ),
     );
 
@@ -107,12 +109,12 @@ async fn the_initiator_cannot_tell_a_refusal_from_an_unreadable_reply() {
 async fn a_first_message_replayed_in_the_same_slot_gets_no_reply() {
     let (group, founder, member) = two_members();
     let bound = params(1, 7);
-    let replay = Mutex::new(ReplayCache::default());
+    let cache = Mutex::new(ReplayCache::default());
     let members = members_except(&group, founder.device_id());
     let first = first_message(&member, founder.device_id(), &founder.dx_public(), &bound).await;
 
-    let (accepted, _) = answer(&first, &founder, &members, &bound, &replay).await;
-    let (replayed, reply) = answer(&first, &founder, &members, &bound, &replay).await;
+    let (accepted, _) = answer(&first, &founder, &members, &bound, &cache).await;
+    let (replayed, reply) = answer(&first, &founder, &members, &bound, &cache).await;
 
     assert!(accepted);
     assert!(!replayed);
@@ -133,8 +135,8 @@ async fn a_first_message_from_another_slot_or_registration_gets_no_reply() {
     .await;
 
     for later in [params(2, 7), params(1, 8)] {
-        let replay = Mutex::new(ReplayCache::default());
-        let (accepted, reply) = answer(&first, &founder, &members, &later, &replay).await;
+        let cache = Mutex::new(ReplayCache::default());
+        let (accepted, reply) = answer(&first, &founder, &members, &later, &cache).await;
 
         assert!(!accepted);
         assert_eq!(reply.len(), MSG2_LEN);
@@ -152,7 +154,7 @@ async fn a_removed_member_is_refused() {
         )
         .unwrap();
     let bound = params(1, 7);
-    let replay = Mutex::new(ReplayCache::default());
+    let cache = Mutex::new(ReplayCache::default());
     let first = first_message(&member, founder.device_id(), &founder.dx_public(), &bound).await;
 
     let (accepted, _) = answer(
@@ -160,7 +162,7 @@ async fn a_removed_member_is_refused() {
         &founder,
         &members_except(&removed, founder.device_id()),
         &bound,
-        &replay,
+        &cache,
     )
     .await;
 
@@ -171,7 +173,7 @@ async fn a_removed_member_is_refused() {
 async fn malformed_first_messages_are_refused() {
     let (group, founder, _) = two_members();
     let bound = params(1, 7);
-    let replay = Mutex::new(ReplayCache::default());
+    let cache = Mutex::new(ReplayCache::default());
     let members = members_except(&group, founder.device_id());
 
     for first in [
@@ -180,7 +182,7 @@ async fn malformed_first_messages_are_refused() {
         vec![1u8; MSG1_LEN + 1],
         vec![0u8; MSG1_LEN],
     ] {
-        let (accepted, reply) = answer(&first, &founder, &members, &bound, &replay).await;
+        let (accepted, reply) = answer(&first, &founder, &members, &bound, &cache).await;
 
         assert!(!accepted);
         assert_eq!(reply.len(), MSG2_LEN);

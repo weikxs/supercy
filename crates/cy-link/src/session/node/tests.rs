@@ -106,7 +106,7 @@ fn quick() -> SessionTimers {
         heartbeat: Duration::from_millis(100),
         idle: Duration::from_secs(2),
         role_fallback: Duration::from_millis(300),
-        rehandshake: Duration::from_secs(3600),
+        rehandshake: Duration::from_hours(1),
         rehandshake_bytes: u64::MAX,
         tick: Duration::from_millis(20),
         browse_poll: Duration::from_millis(20),
@@ -206,7 +206,7 @@ fn listed_advert(
         .listed()
         .iter()
         .filter_map(|found| from_txt(&found.txt).ok())
-        .find(|advert| pick(advert))
+        .find(pick)
 }
 
 #[tokio::test]
@@ -447,7 +447,7 @@ async fn a_removed_member_with_a_stale_group_is_refused() {
     let mut b = start(member, &group, &directory, &clock).await;
 
     // Several fallbacks and retries: the stale device keeps trying and is refused each time.
-    tokio::time::sleep(Duration::from_millis(1_000)).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
 
     assert!(a.host.seen().is_empty(), "{:?}", a.host.seen());
     assert!(

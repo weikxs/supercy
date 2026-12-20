@@ -64,7 +64,7 @@ pub const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
 /// The device with the higher key initiates when no session came in for this long.
 pub const ROLE_FALLBACK: Duration = Duration::from_secs(30);
 /// A session is closed and set up again after this long.
-pub const REHANDSHAKE_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
+pub const REHANDSHAKE_AFTER: Duration = Duration::from_hours(24);
 /// A session is closed and set up again after this many bytes in both directions.
 pub const REHANDSHAKE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 /// How often the service checks slots, keys and peers to connect to.
@@ -74,7 +74,7 @@ pub const JITTER_MAX: Duration = Duration::from_millis(300);
 /// The first wait before connecting again to a peer that did not answer.
 pub const RETRY_MIN: Duration = Duration::from_secs(1);
 /// The longest wait before connecting again.
-pub const RETRY_MAX: Duration = Duration::from_secs(60);
+pub const RETRY_MAX: Duration = Duration::from_mins(1);
 
 /// The timers of the sync service. [`SessionTimers::default`] holds the design's values; tests shorten them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

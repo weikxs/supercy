@@ -89,7 +89,7 @@ pub(crate) async fn answer(
     responder: &Identity,
     members: &[(DeviceId, [u8; 32])],
     params: &HandshakeParams,
-    replay: &std::sync::Mutex<ReplayCache>,
+    cache: &std::sync::Mutex<ReplayCache>,
 ) -> (bool, Vec<u8>) {
     let (mut client, mut server) = duplex(4096);
     write_frame(&mut client, first).await.unwrap();
@@ -98,7 +98,7 @@ pub(crate) async fn answer(
         responder.exchange_secret(),
         members,
         params,
-        replay,
+        cache,
     )
     .await
     .is_ok();
@@ -110,15 +110,16 @@ pub(crate) async fn answer(
 pub(crate) async fn transports() -> (snow::StatelessTransportState, snow::StatelessTransportState) {
     let (group, founder, member) = two_members();
     let (mut left, mut right) = duplex(4096);
-    let replay = std::sync::Mutex::new(ReplayCache::default());
+    let cache = std::sync::Mutex::new(ReplayCache::default());
     let bound = params(1, 7);
     let members = members_except(&group, founder.device_id());
+    let founder_dx = founder.dx_public();
     let (initiated, responded) = tokio::join!(
         initiate(
             &mut left,
             member.exchange_secret(),
             founder.device_id(),
-            &founder.dx_public(),
+            &founder_dx,
             &bound
         ),
         respond(
@@ -126,7 +127,7 @@ pub(crate) async fn transports() -> (snow::StatelessTransportState, snow::Statel
             founder.exchange_secret(),
             &members,
             &bound,
-            &replay
+            &cache
         ),
     );
     (initiated.unwrap().transport, responded.unwrap().transport)

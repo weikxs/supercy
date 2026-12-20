@@ -121,6 +121,9 @@ pub(crate) struct Parts {
     pub(crate) commands: mpsc::Sender<Command>,
 }
 
+/// The current members other than this device with their static keys, and the registration.
+pub(crate) type ResponderView = (Vec<(DeviceId, [u8; 32])>, HandshakeParams);
+
 pub(crate) fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
@@ -261,7 +264,7 @@ impl Shared {
 
     /// The current members other than this device with their static keys, and the registration, for a
     /// responder; `None` when not listening or not active.
-    pub(crate) fn responder_view(&self) -> Option<(Vec<(DeviceId, [u8; 32])>, HandshakeParams)> {
+    pub(crate) fn responder_view(&self) -> Option<ResponderView> {
         let state = self.lock();
         if state.stopped || state.removed {
             return None;
