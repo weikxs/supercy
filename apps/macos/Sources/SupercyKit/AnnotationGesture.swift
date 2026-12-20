@@ -65,7 +65,8 @@ public enum AnnotationGesture {
     /// A freehand stroke with the pen or the highlighter, or `nil` for other tools or a dot.
     public static func strokeShape(_ tool: AnnotationTool, points: [AnnotationPoint]) -> AnnotationShapeKind? {
         let kept = simplified(points)
-        guard kept.count >= 2 else { return nil }
+        // A click (every point in one place) draws nothing.
+        guard kept.count >= 2, kept.contains(where: { $0 != kept[0] }) else { return nil }
         switch tool {
         case .pen: return .pen(points: kept)
         case .highlighter: return .highlighter(points: kept)

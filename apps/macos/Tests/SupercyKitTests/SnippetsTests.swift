@@ -42,7 +42,9 @@ final class SnippetsTests: XCTestCase {
         try model.saveSnippet(id: nil, title: "Thanks", text: "Thank you, will do.")
         try model.saveSnippet(id: nil, title: "", text: "会议改到明天")
         XCTAssertEqual(model.rowCount, 2)
-        model.query = "hy"
+        // Pinyin initials of 会议改 (fuzzy search also matches letters in order, so "hy" alone
+        // would find "Thank you" as well).
+        model.query = "hyg"
         XCTAssertEqual(model.snippetRows.map(\.text), ["会议改到明天"])
         model.query = ""
 
