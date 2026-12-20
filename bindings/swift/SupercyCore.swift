@@ -8179,20 +8179,6 @@ fileprivate struct FfiConverterOptionTypeAnnotationShape: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeSourceApp: FfiConverterRustBuffer {
-    typealias SwiftType = SourceApp?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeSourceApp.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
 fileprivate struct FfiConverterOptionTypeSavedAnnotation: FfiConverterRustBuffer {
     typealias SwiftType = SavedAnnotation?
 
@@ -8217,6 +8203,20 @@ fileprivate struct FfiConverterOptionTypeSavedAnnotation: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeSourceApp: FfiConverterRustBuffer {
+    typealias SwiftType = SourceApp?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSourceApp.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeSourceApp.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
@@ -8731,6 +8731,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_add_snippet() != 42512) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_annotation() != 65358) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_clear() != 27353) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8743,9 +8746,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_delete_snippet() != 52757) {
         return InitializationResult.apiChecksumMismatch
     }
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_annotation() != 65358) {
     if (uniffi_cy_ffi_checksum_method_supercyengine_delete_snippet_group() != 10263) {
         return InitializationResult.apiChecksumMismatch
     }
