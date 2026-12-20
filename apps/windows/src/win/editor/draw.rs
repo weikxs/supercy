@@ -1,7 +1,8 @@
-use super::super::capture::bitmap_info;
+use super::frame::{Frame, FrameKey};
 use super::{BASE_DPI, BUTTON_HEIGHT, Editor, GAP, SWATCH, client_rect, dpi, view};
 use crate::annotate::Tool;
 use crate::annotate::View;
+use crate::repaint::Bounds;
 use cy_ffi::AnnotationPoint;
 use std::ptr::null_mut;
 use windows_sys::Win32::Foundation::HWND;
@@ -9,10 +10,9 @@ use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::BeginPaint;
 use windows_sys::Win32::Graphics::Gdi::BitBlt;
-use windows_sys::Win32::Graphics::Gdi::CreateCompatibleBitmap;
 use windows_sys::Win32::Graphics::Gdi::CreateCompatibleDC;
 use windows_sys::Win32::Graphics::Gdi::CreatePen;
-use windows_sys::Win32::Graphics::Gdi::CreateSolidBrush;
+use windows_sys::Win32::Graphics::Gdi::DC_BRUSH;
 use windows_sys::Win32::Graphics::Gdi::DeleteDC;
 use windows_sys::Win32::Graphics::Gdi::DeleteObject;
 use windows_sys::Win32::Graphics::Gdi::Ellipse;
@@ -25,8 +25,7 @@ use windows_sys::Win32::Graphics::Gdi::PAINTSTRUCT;
 use windows_sys::Win32::Graphics::Gdi::Polyline;
 use windows_sys::Win32::Graphics::Gdi::Rectangle;
 use windows_sys::Win32::Graphics::Gdi::SelectObject;
-use windows_sys::Win32::Graphics::Gdi::SetStretchBltMode;
-use windows_sys::Win32::Graphics::Gdi::StretchDIBits;
+use windows_sys::Win32::Graphics::Gdi::SetDCBrushColor;
 
 pub(super) const SRCCOPY: u32 = 0x00CC_0020;
 
@@ -48,54 +47,68 @@ pub(super) const NULL_BRUSH: i32 = 5;
 /// The window's background (COLORREF 0x00BBGGRR).
 pub(super) const BACKGROUND: u32 = 0x00F3_F3F3;
 
-/// Draws the background, the image, the shape under way and the colour swatch, through a
-/// bitmap so nothing flickers.
+/// Pixels repainted beyond the outline's pen, for its joins and line ends.
+const GESTURE_SLACK: i32 = 2;
+
+/// Copies the cached background and image (`Frame`, drawn again only when it changed), then
+/// draws the shape under way, the marks and the colour swatch over it, through the back bitmap so
+/// nothing flickers. Only the part of the window Windows asks for is copied.
 pub(super) fn paint(editor: &Editor, window: HWND) {
-    let client = client_rect(window);
     let view = view(editor, window);
     let mut paint = PAINTSTRUCT::default();
-    let info = bitmap_info(editor.width as i32, editor.height as i32);
-    // SAFETY: drawing into a memory bitmap of the client's size, copied to the window between
-    // BeginPaint and EndPaint; every GDI object made here is selected out and deleted.
+    // SAFETY: drawing into our cached bitmaps, copied to the window between BeginPaint and
+    // EndPaint; each is selected into its memory DC only for this paint and selected out before
+    // the DCs are deleted.
     unsafe {
         let dc = BeginPaint(window, &raw mut paint);
-        let memory = CreateCompatibleDC(dc);
-        let bitmap = CreateCompatibleBitmap(dc, client.right.max(1), client.bottom.max(1));
-        let previous_bitmap = SelectObject(memory, bitmap);
-        let background = CreateSolidBrush(BACKGROUND);
-        FillRect(memory, &raw const client, background);
-        DeleteObject(background);
-        if !editor.composite.is_empty() {
-            let (right, bottom) = view.to_window(AnnotationPoint {
-                x: editor.width as f32,
-                y: editor.height as f32,
-            });
-            SetStretchBltMode(memory, HALFTONE);
-            StretchDIBits(
-                memory,
-                view.left,
-                view.top,
-                right - view.left,
-                bottom - view.top,
-                0,
-                0,
-                editor.width as i32,
-                editor.height as i32,
-                editor.composite.as_ptr().cast(),
-                &raw const info,
-                DIB_RGB_COLORS,
-                SRCCOPY,
-            );
+        let key = FrameKey::of(editor, window);
+        let mut frame = editor.frame.borrow_mut();
+        if !frame.as_ref().is_some_and(|frame| frame.fits(key)) {
+            // The old bitmaps go first, so the two sets are never alive at once.
+            *frame = None;
+            *frame = Frame::make(editor, window, dc, key);
         }
-        draw_gesture(editor, memory, view);
-        draw_marks(editor, memory, view);
-        draw_swatch(editor, memory, window);
-        BitBlt(dc, 0, 0, client.right, client.bottom, memory, 0, 0, SRCCOPY);
-        SelectObject(memory, previous_bitmap);
-        DeleteObject(bitmap);
-        DeleteDC(memory);
+        if let Some(frame) = frame.as_ref() {
+            let area = paint.rcPaint;
+            let (width, height) = (area.right - area.left, area.bottom - area.top);
+            let base = CreateCompatibleDC(dc);
+            let back = CreateCompatibleDC(dc);
+            let previous_base = SelectObject(base, frame.base);
+            let previous_back = SelectObject(back, frame.back);
+            BitBlt(
+                back, area.left, area.top, width, height, base, area.left, area.top, SRCCOPY,
+            );
+            draw_gesture(editor, back, view);
+            draw_marks(editor, back, view);
+            draw_swatch(editor, back, window);
+            BitBlt(
+                dc, area.left, area.top, width, height, back, area.left, area.top, SRCCOPY,
+            );
+            SelectObject(back, previous_back);
+            SelectObject(base, previous_base);
+            DeleteDC(back);
+            DeleteDC(base);
+        }
         EndPaint(window, &raw const paint);
     }
+}
+
+/// The part of the window the outline of the drag under way covers, its pen included; `None`
+/// without a drag.
+pub(super) fn gesture_bounds(editor: &Editor, view: View) -> Option<Bounds> {
+    let drag = editor.drag.as_ref()?;
+    let to_window = |point: &AnnotationPoint| view.to_window(*point);
+    let bounds = if editor.tool.is_stroke() {
+        Bounds::around(drag.points.iter().map(to_window))?
+    } else {
+        Bounds::between(to_window(&drag.start), to_window(&drag.current))
+    };
+    Some(bounds.inflate(pen_width(editor, view) + GESTURE_SLACK))
+}
+
+/// The outline's pen, in window pixels.
+fn pen_width(editor: &Editor, view: View) -> i32 {
+    ((editor.palette.width() * view.scale).round() as i32).max(1)
 }
 
 /// Outlines the shape under way in the chosen colour (the core renders it once it is added).
@@ -107,7 +120,7 @@ pub(super) fn draw_gesture(
     let Some(drag) = &editor.drag else { return };
     let color = editor.palette.color();
     let colorref = u32::from(color.r) | (u32::from(color.g) << 8) | (u32::from(color.b) << 16);
-    let width = ((editor.palette.width() * view.scale).round() as i32).max(1);
+    let width = pen_width(editor, view);
     let (x0, y0) = view.to_window(drag.start);
     let (x1, y1) = view.to_window(drag.current);
     // SAFETY: the pen and brush are selected out and the pen deleted before returning.
@@ -197,10 +210,9 @@ pub(super) fn draw_swatch(
         right: left + side,
         bottom: top + side,
     };
-    // SAFETY: the brush is deleted after use.
+    // SAFETY: the DC's own brush, a stock object, needs no deleting.
     unsafe {
-        let brush = CreateSolidBrush(colorref);
-        FillRect(dc, &raw const square, brush);
-        DeleteObject(brush);
+        SetDCBrushColor(dc, colorref);
+        FillRect(dc, &raw const square, GetStockObject(DC_BRUSH));
     }
 }

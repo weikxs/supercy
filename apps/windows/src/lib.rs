@@ -19,6 +19,7 @@ pub mod ocr;
 pub mod paste;
 pub mod pin;
 pub mod preferences;
+pub mod repaint;
 pub mod saving;
 pub mod snapshot;
 pub mod startup;
