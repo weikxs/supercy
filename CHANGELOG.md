@@ -12,6 +12,8 @@ Nothing has been released yet. This section records what exists on `main` so far
 ### Added
 
 - A setting leaves the desktop icons out of macOS screenshots.
+- Taking a screenshot on macOS offers the interface element under the pointer (a button, a field, a list) as
+  well as whole windows, when Supercy may use Accessibility; a click selects it.
 - A first Windows tray app (`apps/windows`, not released yet): it records the clipboard (text, HTML, RTF,
   links, images and copied files) into the same encrypted history, keeps its key in Windows Credential Manager,
   and opens a search window with Win+Shift+V (Ctrl+Alt+V when another app has that shortcut) to paste, paste

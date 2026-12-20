@@ -117,6 +117,14 @@ final class SelectionView: NSView {
     // MARK: Events
 
     /// The event's location in display space.
+    /// The state with what is under `point`: its window, and the interface element there when
+    /// the app tells (FR-10.3).
+    private func hovered(at point: CGPoint) -> SelectionState {
+        let window = CaptureWindow.window(at: point, in: state.windows)
+        let element = InterfaceElements.frame(at: point, in: window, display: shot.displayID)
+        return state.hovering(at: point, element: element)
+    }
+
     private func location(_ event: NSEvent) -> CGPoint {
         CaptureGeometry.flipped(convert(event.locationInWindow, from: nil), height: bounds.height)
     }
@@ -129,7 +137,7 @@ final class SelectionView: NSView {
     override func mouseEntered(with event: NSEvent) {
         window?.makeKey()
         pointer = location(event)
-        update(state.hovering(at: location(event)))
+        update(hovered(at: location(event)))
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -139,7 +147,7 @@ final class SelectionView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         pointer = location(event)
-        update(state.hovering(at: location(event)))
+        update(hovered(at: location(event)))
         updateCursor()
     }
 
