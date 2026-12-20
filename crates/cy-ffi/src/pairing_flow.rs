@@ -120,7 +120,7 @@ impl OpenerEnd {
             }
             None => {
                 core.hub.store_group(&core.engine, &group);
-                approve_current(&mut core.engine()?, &networks)?;
+                approve_current(&mut *core.engine()?, &networks)?;
             }
         }
         if let Some(node) = core.hub.node() {
@@ -165,7 +165,7 @@ async fn target(
             PairTarget::from_invite(&text, &local)
                 .map_err(|_| closed(PairingCloseReason::Unreachable))
         }
-        JoinInput::Code(code) => {
+        JoinInput::Code(typed) => {
             let found: Vec<FoundWindow> = discovery
                 .browse(transport.browse)
                 .await
@@ -182,7 +182,7 @@ async fn target(
                 .collect();
             match found.as_slice() {
                 [] => Err(closed(PairingCloseReason::Unreachable)),
-                [one] => Ok(PairTarget::with_code(one, &code)),
+                [one] => Ok(PairTarget::with_code(one, &typed)),
                 several => {
                     let windows = several
                         .iter()
@@ -242,7 +242,7 @@ async fn join(
         JoinPairOutcome::Busy => closed(PairingCloseReason::Busy),
         JoinPairOutcome::WrongCode => closed(PairingCloseReason::WrongCode),
         JoinPairOutcome::Unreachable => closed(PairingCloseReason::Unreachable),
-        JoinPairOutcome::Stopped(code) => closed(code_reason(code)),
+        JoinPairOutcome::Stopped(stop) => closed(code_reason(stop)),
         JoinPairOutcome::Lost => closed(PairingCloseReason::Cancelled),
     }
 }

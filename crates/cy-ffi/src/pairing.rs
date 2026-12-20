@@ -200,13 +200,13 @@ impl SupercyEngine {
             window_random: opener.window_random(),
         };
         let pair = transport.pair.clone();
-        let opened = core
+        let listening = core
             .hub
             .block_on(async move { pair.open(&announcement).await })?
             .map_err(|error| link_error(&error))?;
         let invite = PairInvite {
-            addrs: opened.addrs.iter().map(|card| card.addr).collect(),
-            port: opened.port,
+            addrs: listening.addrs.iter().map(|card| card.addr).collect(),
+            port: listening.port,
             short_fingerprint: opener.short_fingerprint(),
             window_random: opener.window_random(),
             secret: Zeroizing::new(*opener.secret()),
@@ -226,7 +226,7 @@ impl SupercyEngine {
         let shell = Arc::clone(&observer);
         core.start_pairing(observer, async move {
             let forward = tokio::spawn(forward_opener_events(end.core.clone(), queue, shell));
-            let outcome = run_pair_window(opener, opened.acceptor, host, events).await;
+            let outcome = run_pair_window(opener, listening.acceptor, host, events).await;
             // The window's senders are gone: the last events reach the shell before the outcome.
             let _ = tokio::time::timeout(FORWARD_LINGER, forward).await;
             end.finish(outcome).await

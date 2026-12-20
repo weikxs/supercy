@@ -350,7 +350,7 @@ impl SupercyEngine {
     ///
     /// `Internal` when storage fails.
     pub fn recently_hidden(&self) -> Result<Vec<HiddenItem>, SupercyError> {
-        hidden_items(&self.engine()?)
+        hidden_items(&*self.engine()?)
     }
 
     /// Restores a hidden item: it is shown again as just used, and the other devices hear of it.
