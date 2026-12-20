@@ -312,14 +312,11 @@ fn every_rule_decided_on_the_type_names_matches_the_real_decision() {
         );
 
         assert_eq!(plan.drop_without_data, case.planned, "{}: plan", case.name);
-        match case.decided {
-            Some(reason) => assert_eq!(everything, FilterDecision::Drop(reason), "{}", case.name),
-            None => assert!(
-                matches!(everything, FilterDecision::Keep(_)),
-                "{}: {everything:?}",
-                case.name
-            ),
-        }
+        let expected = case.decided.map_or_else(
+            || matches!(everything, FilterDecision::Keep(_)),
+            |reason| everything == FilterDecision::Drop(reason),
+        );
+        assert!(expected, "{}: {everything:?}", case.name);
         assert_eq!(wanted_only, everything, "{}: wanted only", case.name);
     }
 }
