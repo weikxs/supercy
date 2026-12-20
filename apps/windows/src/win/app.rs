@@ -23,6 +23,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::capture;
+use super::capture::Intent;
 use super::clipboard;
 use super::consts::{
     COLOR_WINDOW, EN_CHANGE, GWLP_USERDATA, IDC_ARROW, LBN_DBLCLK, LBN_SELCHANGE, MB_ICONERROR,
@@ -31,6 +32,7 @@ use super::consts::{
     WM_OPEN_HISTORY, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use super::keystore::CredentialKeystore;
+use super::ocr;
 use super::pins;
 use super::popup::{LIST_ID, Popup, SEARCH_ID};
 use super::startup;
@@ -294,6 +296,16 @@ fn handle(
     if message == tray::CALLBACK {
         return tray_event(cell, lparam as u32 & 0xFFFF);
     }
+    if message == ocr::WM_TEXT_FOUND {
+        // Taken first, so the text is freed even when the app is busy.
+        let text = ocr::take(lparam);
+        if let Ok(mut guard) = cell.try_borrow_mut()
+            && let Some(app) = guard.as_mut()
+        {
+            app.text_found(text);
+        }
+        return Some(0);
+    }
     let mut guard = cell.try_borrow_mut().ok()?;
     let app = guard.as_mut()?;
     match message {
@@ -416,10 +428,21 @@ impl App {
         let Some(shot) = crate::capture::shot(&pixels) else {
             return;
         };
-        if selected.pin {
+        if selected.intent == Intent::Read {
+            // Only the text is wanted: nothing is recorded but the copied text.
+            ocr::recognize_later(pixels, self.window);
+            return;
+        }
+        if selected.intent == Intent::Pin {
             // Pinned where it was taken; recorded once, not copied.
             let at = (selected.area.x, selected.area.y);
-            pins::open(&pixels, shot.png.clone(), Some(at), self.strings);
+            pins::open(
+                &pixels,
+                shot.png.clone(),
+                Some(at),
+                self.strings,
+                self.window,
+            );
         } else {
             let picture = PasteRepresentation::Image {
                 format: ImageFormat::Png,
@@ -579,10 +602,31 @@ impl App {
             Action::PinImage(png) => {
                 self.hide_history();
                 if let Some(pixels) = crate::image::decode_png(&png) {
-                    pins::open(&pixels, png, None, self.strings);
+                    pins::open(&pixels, png, None, self.strings, self.window);
+                }
+            }
+            Action::ReadImage(png) => {
+                self.hide_history();
+                if let Some(pixels) = crate::image::decode_png(&png) {
+                    ocr::recognize_later(pixels, self.window);
                 }
             }
             Action::Failed(reason) => message(self.strings.app_name, &reason, MB_ICONERROR),
+        }
+    }
+
+    /// Copies recognised text (the history records it like any copy), or says there was none.
+    fn text_found(&mut self, text: Option<String>) {
+        match text {
+            Some(text) => {
+                let outputs = paste::outputs(&[PasteRepresentation::PlainText { text }], true);
+                clipboard::write(self.window, &outputs);
+            }
+            None => message(
+                self.strings.app_name,
+                self.strings.no_text_found,
+                MB_ICONINFORMATION,
+            ),
         }
     }
 

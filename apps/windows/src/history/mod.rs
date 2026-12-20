@@ -33,6 +33,8 @@ pub enum Action {
     Use(Choice),
     /// Pin this PNG image to the screen.
     PinImage(Vec<u8>),
+    /// Copy the text in this PNG image.
+    ReadImage(Vec<u8>),
     /// The selected text was added to the snippet group of this name.
     Added(String),
     /// The core refused; the message says why.
@@ -176,7 +178,12 @@ impl History {
             }
             Command::Number(number) => self.choose(number.saturating_sub(1), false, false, now_ms),
             Command::TogglePin => self.toggle_pin(now_ms),
-            Command::PinToScreen => self.pin_image(),
+            Command::PinToScreen => self
+                .selected_png()
+                .map_or(Action::Nothing, Action::PinImage),
+            Command::CopyText => self
+                .selected_png()
+                .map_or(Action::Nothing, Action::ReadImage),
             Command::AddToSnippets => self.add_to_snippets(),
             Command::Delete => self.delete(),
             Command::Up
@@ -224,13 +231,11 @@ impl History {
         Action::Use(Choice { outputs, paste })
     }
 
-    /// The selected image, to pin to the screen; nothing for other kinds.
-    fn pin_image(&self) -> Action {
-        let Some(item) = self.items.get(self.selected) else {
-            return Action::Nothing;
-        };
+    /// The selected image as PNG (to pin it or read its text); `None` for other kinds.
+    fn selected_png(&self) -> Option<Vec<u8>> {
+        let item = self.items.get(self.selected)?;
         if item.kind != ItemKind::Image {
-            return Action::Nothing;
+            return None;
         }
         let representations = self.engine.payload(item.id.clone()).unwrap_or_default();
         representations
@@ -240,10 +245,9 @@ impl History {
                     format: ImageFormat::Png,
                     bytes,
                     ..
-                } => Some(Action::PinImage(bytes)),
+                } => Some(bytes),
                 _ => None,
             })
-            .unwrap_or(Action::Nothing)
     }
 
     fn toggle_pin(&mut self, now_ms: u64) -> Action {
@@ -536,7 +540,11 @@ mod tests {
         history.select(1);
         assert_eq!(
             history.apply(Command::PinToScreen, NOW),
-            Action::PinImage(png)
+            Action::PinImage(png.clone())
+        );
+        assert_eq!(
+            history.apply(Command::CopyText, NOW),
+            Action::ReadImage(png)
         );
     }
 

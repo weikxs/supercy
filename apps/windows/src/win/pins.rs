@@ -21,6 +21,7 @@ use super::consts::{
     GWLP_USERDATA, IDC_ARROW, MF_STRING, SW_SHOW, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
     WM_KEYDOWN, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
+use super::ocr;
 use super::system::{cursor, instance, work_area};
 use crate::image::Rgba;
 use crate::input::vk;
@@ -45,6 +46,7 @@ const SRCCOPY: u32 = 0x00CC_0020;
 const DIB_RGB_COLORS: u32 = 0;
 const COPY_ID: usize = 1;
 const CLOSE_ID: usize = 2;
+const COPY_TEXT_ID: usize = 3;
 
 /// What one pin keeps.
 struct Pin {
@@ -56,11 +58,19 @@ struct Pin {
     png: Vec<u8>,
     zoom: f32,
     strings: &'static Strings,
+    /// The app window, which receives recognised text.
+    app: HWND,
 }
 
 /// Pins `image` (encoded as `png`) with its left-top corner at `at`, or in the middle of the
 /// screen with the pointer; false when the window could not be made.
-pub fn open(image: &Rgba, png: Vec<u8>, at: Option<(i32, i32)>, strings: &'static Strings) -> bool {
+pub fn open(
+    image: &Rgba,
+    png: Vec<u8>,
+    at: Option<(i32, i32)>,
+    strings: &'static Strings,
+    app: HWND,
+) -> bool {
     let (Ok(width), Ok(height)) = (i32::try_from(image.width), i32::try_from(image.height)) else {
         return false;
     };
@@ -83,6 +93,7 @@ pub fn open(image: &Rgba, png: Vec<u8>, at: Option<(i32, i32)>, strings: &'stati
         png,
         zoom: 1.0,
         strings,
+        app,
     });
     let class = register();
     let title = wide("Supercy");
@@ -242,6 +253,7 @@ fn zoom(pin: &mut Pin, window: HWND, delta: i16, lparam: LPARAM) {
 /// The right-click menu: Copy puts the image on the clipboard (the history records it as a copy).
 fn menu(pin: &Pin, window: HWND) {
     let (copy, close_label) = (wide(pin.strings.copy), wide(pin.strings.close));
+    let copy_text = wide(pin.strings.copy_text);
     let point = cursor();
     // SAFETY: the menu is created, shown modally and destroyed here; labels live for the call.
     let chosen = unsafe {
@@ -250,6 +262,7 @@ fn menu(pin: &Pin, window: HWND) {
             return;
         }
         AppendMenuW(menu, MF_STRING, COPY_ID, copy.as_ptr());
+        AppendMenuW(menu, MF_STRING, COPY_TEXT_ID, copy_text.as_ptr());
         AppendMenuW(menu, MF_STRING, CLOSE_ID, close_label.as_ptr());
         SetForegroundWindow(window);
         let chosen = TrackPopupMenu(
@@ -273,6 +286,19 @@ fn menu(pin: &Pin, window: HWND) {
                 bytes: pin.png.clone(),
             };
             clipboard::write(window, &paste::outputs(&[picture], false));
+        }
+        Ok(COPY_TEXT_ID) => {
+            let pixels = pin
+                .bgra
+                .chunks_exact(4)
+                .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], pixel[3]])
+                .collect();
+            let image = Rgba {
+                width: pin.width,
+                height: pin.height,
+                pixels,
+            };
+            ocr::recognize_later(image, pin.app);
         }
         Ok(CLOSE_ID) => close(window),
         _ => {}

@@ -12,6 +12,7 @@ pub mod html;
 pub mod image;
 pub mod input;
 pub mod keystore;
+pub mod ocr;
 pub mod paste;
 pub mod pin;
 pub mod preferences;

@@ -118,24 +118,34 @@ pub fn bitmap_info(width: i32, height: i32) -> BITMAPINFO {
     }
 }
 
-/// What the user chose: an area, to copy or (Shift held on release) to pin to the screen.
-pub struct Selected {
-    pub area: Area,
-    pub pin: bool,
+/// What to do with the chosen area, from the keys held when the mouse button was released.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Intent {
+    /// Copy it (no key held).
+    Copy,
+    /// Pin it to the screen (Shift).
+    Pin,
+    /// Copy the text in it (Ctrl).
+    Read,
 }
 
-/// `MK_SHIFT`: Shift was held with the mouse button.
+/// What the user chose.
+pub struct Selected {
+    pub area: Area,
+    pub intent: Intent,
+}
+
+/// `MK_SHIFT` and `MK_CONTROL`: keys held with the mouse button.
 const MK_SHIFT: usize = 0x4;
+const MK_CONTROL: usize = 0x8;
 
 /// Where the selection stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Outcome {
     /// Still dragging or waiting for a drag.
     Selecting,
-    /// This area was chosen.
-    Taken(Area),
-    /// This area was chosen with Shift held: pin it.
-    Pinned(Area),
+    /// This area was chosen, for this.
+    Taken(Area, Intent),
     /// Cancelled with Esc or a right click.
     Cancelled,
 }
@@ -209,8 +219,7 @@ pub fn select(frozen: &Frozen) -> Option<Selected> {
         DestroyWindow(window);
     }
     match state.into_inner().outcome {
-        Outcome::Taken(area) => Some(Selected { area, pin: false }),
-        Outcome::Pinned(area) => Some(Selected { area, pin: true }),
+        Outcome::Taken(area, intent) => Some(Selected { area, intent }),
         Outcome::Selecting | Outcome::Cancelled => None,
     }
 }
@@ -289,11 +298,14 @@ fn handle(
             if let Some(start) = selecting.start.take() {
                 let area = Area::between(start, point_of(lparam, bounds), bounds);
                 if area.is_area() {
-                    selecting.outcome = if wparam & MK_SHIFT == 0 {
-                        Outcome::Taken(area)
+                    let intent = if wparam & MK_CONTROL != 0 {
+                        Intent::Read
+                    } else if wparam & MK_SHIFT != 0 {
+                        Intent::Pin
                     } else {
-                        Outcome::Pinned(area)
+                        Intent::Copy
                     };
+                    selecting.outcome = Outcome::Taken(area, intent);
                 }
             }
             // SAFETY: plain call on our window.
@@ -301,7 +313,9 @@ fn handle(
         }
         WM_RBUTTONUP => selecting.outcome = Outcome::Cancelled,
         WM_KEYDOWN if wparam as u32 == vk::ESCAPE => selecting.outcome = Outcome::Cancelled,
-        WM_KEYDOWN if wparam as u32 == vk::RETURN => selecting.outcome = Outcome::Taken(bounds),
+        WM_KEYDOWN if wparam as u32 == vk::RETURN => {
+            selecting.outcome = Outcome::Taken(bounds, Intent::Copy)
+        }
         _ => return None,
     }
     Some(0)
