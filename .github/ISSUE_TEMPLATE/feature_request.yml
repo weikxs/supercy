@@ -6,6 +6,22 @@ body:
     attributes:
       value: |
         Use demo content in examples, never real clipboard contents, paths or account names.
+        A feature needs a maintainer's go-ahead on this issue before work on a pull request starts.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you suggest
+      options:
+        - label: I searched the open and closed issues and found no request for this.
+          required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options: [macOS, Windows, Both / not platform-specific]
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:
@@ -17,7 +33,16 @@ body:
     id: proposal
     attributes:
       label: Proposed solution
+      description: How it should work, from the user's side. Keys, settings and texts if you have them in mind.
+    validations:
+      required: true
   - type: textarea
     id: alternatives
     attributes:
       label: Alternatives considered
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to implement this myself after a maintainer's go-ahead.

@@ -1,43 +1,128 @@
+<div align="center">
+
+<img src="design/icons/app-icon.svg" width="128" height="128" alt="Supercy 图标">
+
 # Supercy
 
-**轻量的菜单栏剪贴板管理器，内置截图、标注与贴图，在你自己的设备之间私密同步。**
+**轻量的 macOS 与 Windows 剪贴板管理器，内置截图、标注、贴图和本机文字识别。默认保护隐私：磁盘加密、无需账号、不上云、没有遥测。**
 
-[English](README.md)
-
-![状态](https://img.shields.io/badge/状态-早期开发-lightgrey)
+[![CI](https://github.com/weikxs/supercy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/weikxs/supercy/actions/workflows/ci.yml)
+![状态](https://img.shields.io/badge/状态-早期开发-orange)
+![macOS](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+![Rust](https://img.shields.io/badge/核心-Rust-B7410E?logo=rust&logoColor=white)
+![Swift](https://img.shields.io/badge/macOS%20应用-Swift-F05138?logo=swift&logoColor=white)
 ![许可证](https://img.shields.io/badge/许可证-待定-lightgrey)
 
+[功能](#功能) · [工作原理](#工作原理) · [快捷键](#快捷键) · [安装](#安装) · [开发](#开发) ·
+[参与贡献](#参与贡献) · [反馈问题](#反馈问题) · [English](README.md)
+
+</div>
+
 > [!NOTE]
-> Supercy 处于**早期开发**阶段，还没有可下载的版本。macOS 剪贴板应用（0.1 范围）已可从源码构建，正在人工检查；截图、标注与贴图是下一步。
+> Supercy 处于**早期开发**阶段，还没有可下载的版本。macOS 应用（剪贴板历史、截图、标注、贴图与识别文字）和具备其中大部分功能的 Windows 托盘应用都能从源码构建，并通过了 CI 里的自动测试；首个版本发布前两者都还要人工试用。设备间同步尚未开始做。应用截图会在用真实构建拍摄后补到这里。
 
-## 它将是什么
+## 功能
 
-- **轻：** 原生菜单栏应用（先做 macOS，SwiftUI/AppKit），不用网页视图。目标：内存不超过 30 MB，空闲时不占 CPU。
-- **历史随手可取：** 文本、富文本、链接、图片和文件引用；精确、模糊与正则搜索（模糊搜索支持中文拼音）；置顶并带专属按键；按最近使用、首次复制或复制次数排序；预览；全局快捷键；全键盘操作；直接粘贴回刚才使用的应用，可带或不带格式；暂停记录或跳过下一次复制。
-- **不止是历史：** 收藏夹与片段、粘贴前编辑、把多条合并成一条。
-- **截图、标注与贴图：** 截取区域、窗口或全屏，带放大镜与取色；画矩形、箭头、文字、序号、荧光笔、马赛克与模糊；复制、保存，或贴到屏幕上成为置顶浮动的图片。历史里的任何图片都能再标注、贴图；截图、贴图和历史里的图片都能复制其中的文字（中英文，在本机识别）。不截图时不占内存。
-- **默认保护隐私：** 密码管理器标记为隐藏或临时的内容一律不保存；可忽略指定应用；敏感条目自动过期；历史在磁盘上加密，密钥放在系统钥匙串。不用注册、不上云、没有遥测。唯一的联网请求是你自己点“检查更新”时发出的那一次。
-- **在自己的设备之间同步：** 局域网内端到端加密，用二维码或一次性码配对。默认不需要服务器。
-
-## 路线图
-
-| 版本 | 内容 |
+| | |
 |---|---|
-| 0.1 | macOS 剪贴板历史，完整的核心功能 |
-| 0.2 | 截图、标注与贴图 |
-| 0.3 | 收藏夹、粘贴前编辑、合并、识别文字、文件引用 |
-| 0.4 | 局域网内自己的设备之间同步 |
-| 1.0 | 发布：实测资源占用、隐私审计 |
+| 📋 **剪贴板历史** | 文本、富文本、链接、图片和复制的文件。精确、模糊与正则搜索，模糊搜索支持拼音。按最近使用、首次复制或复制次数排序。 |
+| ⌨️ **全键盘操作** | 一个全局快捷键打开历史，每个操作都有按键。直接粘贴回刚才使用的应用，可带或不带格式。 |
+| 📌 **置顶与片段** | 置顶条目并配专属字母键。地址、签名等常用文字放进有名字的片段分组，与历史分开保存。 |
+| ✏️ **编辑与合并** | 粘贴前修改文字；把多条合并成一条（macOS）。 |
+| 📸 **截图** | macOS：区域、窗口、单个界面元素或整个屏幕，带放大镜与取色，可不截入桌面图标。Windows：在定格的屏幕上拖出区域。 |
+| 🖍️ **标注** | 矩形、椭圆、直线、箭头、画笔、荧光笔、文字、序号、马赛克与模糊，可选择、擦除、裁剪、撤销与重做。用编辑器做出的图片会保留其中的图形，之后还能再改。 |
+| 🖼️ **贴图** | 把截图或历史里的图片浮在其他窗口之上，可拖动、缩放、复制或关闭。macOS 上还能旋转、调透明度、让点击穿透，并把文字贴成卡片。 |
+| 🔤 **识别文字** | 复制截图、贴图或历史图片中的文字。中英文，由系统在本机识别。 |
+| 🔒 **默认保护隐私** | 密码管理器标记为隐藏或临时的内容一律不保存；可忽略指定应用；敏感条目自动过期；历史在磁盘上加密，密钥放在系统密钥库。 |
+| 🪶 **轻** | 原生应用（macOS 用 SwiftUI/AppKit，Windows 用 Win32），不用网页视图。目标：内存不超过 30 MB，空闲时不占 CPU（尚未在发布版上实测）。 |
+| 🔄 **同步（计划中）** | 在局域网内你自己的设备之间同步，端到端加密，用二维码或一次性码配对。默认不需要服务器。 |
+
+Supercy 唯一的联网请求是你自己点 **检查更新** 时发出的那一次。
+
+## 工作原理
+
+所有规则都在一个 Rust 核心里；每个平台一个很薄的原生应用，只负责和系统打交道、绘制界面。
+
+```mermaid
+flowchart TB
+    subgraph apps["原生应用"]
+        mac["macOS 应用<br/>SwiftUI · AppKit"]
+        win["Windows 应用<br/>Rust · Win32"]
+    end
+    ffi["cy-ffi<br/>核心对外接口（UniFFI）"]
+    mac -- "生成的 Swift 绑定" --> ffi
+    win -- "直接调用 Rust" --> ffi
+    ffi --> engine["cy-engine<br/>采集 · 去重 · 搜索 · 置顶 · 过期"]
+    ffi --> annotate["cy-annotate<br/>图形 · 撤销 · 渲染 · 导出"]
+    engine --> filter["cy-filter<br/>决定保存什么"]
+    engine --> search["cy-search<br/>拼音模糊搜索"]
+    engine --> store["cy-store<br/>加密 SQLite"]
+    engine --> annotate
+    store --> platform["cy-platform<br/>密钥库与时钟"]
+    filter & search & store & platform --> model["cy-model<br/>条目 · ID · 指纹"]
+```
+
+一次复制会经历什么：
+
+```mermaid
+flowchart LR
+    copy(["复制了内容"]) --> marked{"标记为隐藏<br/>或临时？"}
+    marked -- 是 --> drop1["丢弃：<br/>从不保存"]
+    marked -- 否 --> rules{"忽略的应用、类型或规则？<br/>已暂停记录？超过大小上限？"}
+    rules -- 是 --> drop2["丢弃"]
+    rules -- 否 --> seen{"历史里<br/>已有？"}
+    seen -- 是 --> top["移到最前"]
+    seen -- 否 --> sensitive["敏感内容<br/>设置过期时间"]
+    sensitive --> sealed["加密<br/>（XChaCha20-Poly1305）"]
+    sealed --> db[("磁盘上的历史")]
+    key["密钥在钥匙串或<br/>凭据管理器"] -.-> sealed
+```
+
+## 快捷键
+
+历史窗口里的主要按键；完整列表见应用的设置和菜单。
+
+| 操作 | macOS | Windows |
+|---|---|---|
+| 打开历史 | ⇧⌘V | Win+Shift+V（被占用时为 Ctrl+Alt+V） |
+| 截图 | ⇧⌘2 | Ctrl+Alt+A |
+| 粘贴选中的条目 | ⏎ | Enter |
+| 以纯文本粘贴 | ⌥⇧⏎ | Shift+Enter（与默认方式互换） |
+| 只复制不粘贴 | ⌥⏎ | Ctrl+Enter |
+| 选择第 1–9 条 | ⌘1 … ⌘9 | Ctrl+1 … Ctrl+9 |
+| 置顶或取消置顶 | ⌥P | Alt+P |
+| 把图片贴到屏幕（macOS 也可贴文字） | ⌥T | Alt+T |
+| 标注图片（macOS 也可在粘贴前改文字） | ⌘E | Ctrl+E |
+| 复制图片中的文字 | ⇧⌘C | Ctrl+Shift+C |
+| 加入片段 | ⌘D | Alt+D |
+| 在历史与片段分组间切换 | ⌘[ ⌘] | Ctrl+[ Ctrl+] |
+| 删除选中的条目 | ⌥⌫ | Alt+Backspace |
 
 ## 平台
 
-先做 macOS，再做 Windows 和 Linux；移动端最后做，且只能手动发送和接收，因为 iOS 和 Android 不允许应用在后台读取剪贴板。
+| 平台 | 状态 |
+|---|---|
+| macOS 14 或更新版本，Apple 芯片与 Intel | 菜单栏应用：除同步外的全部功能 |
+| Windows 10 与 11，64 位 | 托盘应用：历史、搜索与粘贴、片段、区域截图、标注编辑器、贴图和识别文字；没有同步 |
+| Linux | 计划中 |
+| iOS 与 Android | 最后做；只能手动发送和接收，因为系统不允许应用在后台读取剪贴板 |
+
+## 路线图
+
+| 版本 | 内容 | 状态 |
+|---|---|---|
+| 0.1 | 剪贴板历史，完整的核心功能 | 已完成，待人工试用 |
+| 0.2 | 截图、标注与贴图 | 已完成，待人工试用 |
+| 0.3 | 片段、粘贴前编辑、合并、识别文字、文件引用 | 已完成，待人工试用 |
+| 0.4 | 局域网内自己的设备之间同步 | 未开始 |
+| 1.0 | 发布：实测资源占用、隐私审计 | 未开始 |
 
 ## 安装
 
 目前还没有发布任何版本；在那之前，请按[开发](#开发)一节从源码构建。之后的版本会发布在
-[Releases 页面](https://github.com/weikxs/supercy/releases)，由 GitHub Actions 从本仓库构建，只提供 macOS 版：一个磁盘映像，适用于
-macOS 14（Sonoma）或更新版本的 Apple 芯片和 Intel Mac。没有 Windows 或 Linux 版。
+[Releases 页面](https://github.com/weikxs/supercy/releases)，由 GitHub Actions 从本仓库构建：一个磁盘映像，适用于
+macOS 14（Sonoma）或更新版本的 Apple 芯片和 Intel Mac；一个包含 `supercy.exe` 的 zip，适用于 64 位 Windows 10 和 11。暂时没有 Linux 版。
 
 ### 安装脚本，全自动
 
@@ -67,7 +152,15 @@ macOS 应用没有经过 Apple 签名或公证。安装脚本和 Homebrew 会替
 
 为了把内容直接粘贴回刚才使用的应用，Supercy 会请求“辅助功能”权限（系统设置 → 隐私与安全性 → 辅助功能）。
 
-### 卸载
+### Windows
+
+1. 下载 `supercy_<version>_windows_x64.zip`，在 PowerShell 中校验：`Get-FileHash supercy_<version>_windows_x64.zip` 的结果必须与 `checksums.txt` 中对应的一行一致。
+2. 解压到任意位置（例如 `%LOCALAPPDATA%\Programs\Supercy`），运行 `supercy.exe`。程序没有签名：SmartScreen 提示“已保护你的电脑”时，选择**更多信息**，再选**仍要运行**。
+3. Supercy 待在通知区域。Win+Shift+V 打开历史（该快捷键被其他应用占用时改用 Ctrl+Alt+V），Ctrl+Alt+A 截图；在托盘菜单里可以打开**随 Windows 启动**。
+
+历史加密保存在 `%APPDATA%\Supercy`，密钥以 `Supercy/...` 的名字存在 Windows 凭据管理器中。要移除 Supercy，先关闭“随 Windows 启动”，退出程序，再删除该文件夹和这些凭据。
+
+### 卸载（macOS）
 
 退出 Supercy，然后删除 `Supercy.app`（或运行 `brew uninstall --cask supercy`）。你的历史仍保存在 `~/Library/Application Support/Supercy`，密钥在登录钥匙串中（`io.github.weikxs.Supercy`）；要彻底清除，请把两者都删除。
 
@@ -83,7 +176,9 @@ macOS 应用没有经过 Apple 签名或公证。安装脚本和 Homebrew 会替
 | `cy-store` | 加密的 SQLite 历史（XChaCha20-Poly1305，密钥在系统钥匙串） |
 | `cy-platform` | 钥匙串与时钟的 trait，及测试用的内存实现 |
 | `cy-engine` | 核心服务：采集、去重、存储、搜索、置顶、过期；不起线程和计时器 |
-| `cy-ffi` | 供 Swift 调用的引擎接口（UniFFI）；生成的绑定提交在 `bindings/swift` |
+| `cy-annotate` | 标注编辑器的核心：图形、撤销与重做、渲染与导出 |
+| `cy-ffi` | 供各平台应用调用的引擎与编辑器接口（UniFFI）；Swift 绑定提交在 `bindings/swift` |
+| `cy-bindgen` | 生成 Swift 绑定（在 Docker 中运行） |
 
 所有检查都在 Linux 容器里运行，不在你的电脑上编译或安装任何东西：
 
@@ -113,20 +208,41 @@ make macos-trial         # 需要时先构建，然后启动试用（每次启�
 make macos-trial-clean   # 退出试用并删除 /tmp/supercy
 ```
 
+Windows 应用（`apps/windows`，Rust 与 Win32）直接使用核心。与平台无关的部分由 `make test` 测试；Windows 上的构建、Clippy 和测试在 CI 的 `windows` 任务中运行。
+
 图标以 SVG 绘制在 `design/icons`，在容器中渲染（`scripts/docker-test.sh icons`），说明见 [docs/design/icons.md](docs/design/icons.md)。
 
 ### 持续集成与发布
 
-- **拉取请求：** CI 的 `check` 任务在 Linux 上直接运行 `make ci`，所用的 `scripts/check.sh` 与你电脑上容器里运行的是同一个脚本。只改文档时只运行隐私检查。
+- **拉取请求：** CI 的 `check` 任务在 Linux 上直接运行 `make ci`，所用的 `scripts/check.sh` 与你电脑上容器里运行的是同一个脚本；`windows` 任务在 Windows 上构建并测试 Windows 应用。只改文档时只运行隐私检查。
 - **`main` 受保护：** 只能通过拉取请求合入，以 squash 方式合并，且 `check` 任务必须通过。任何人都不能绕过，维护者也一样。
 - **完整运行**（Actions → Full → Run workflow，发布前手动启动）：CI 的全部检查、性能预算、模糊测试、macOS 应用的构建与单元测试，以及通用版发布构建的安装与启动。
-- **发布：** 推送标签 `vX.Y.Z` 后，先检查版本号和发布说明（`.github/release-notes/vX.Y.Z.md`），运行全部检查，构建通用版磁盘映像，在全新的 Apple 芯片和 Intel Mac 上安装并启动，全部通过后才连同 `checksums.txt` 一起发布。
+- **发布：** 推送标签 `vX.Y.Z` 后，先检查版本号和发布说明（`.github/release-notes/vX.Y.Z.md`），运行全部检查，构建通用版磁盘映像，在全新的 Apple 芯片和 Intel Mac 上安装并启动，构建 Windows zip 并在 Windows 上启动，全部通过后才连同 `checksums.txt` 一起发布。
 
 参与开发前请先阅读 [docs/development/standards.md](docs/development/standards.md)（英文）。
 
 ## 参与贡献
 
-欢迎贡献，请先开一个 issue 讨论。请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 和[行为准则](CODE_OF_CONDUCT.md)（英文），运行 `make check`，并使用 [Conventional Commits](https://www.conventionalcommits.org/) 格式（`make hooks` 会检查）。不要在 issue 或拉取请求中放入真实的剪贴板内容。重要变更记录在[变更日志](CHANGELOG.md)中。
+欢迎贡献。简要流程：
+
+1. **先讨论。** 做新功能或较大改动前，先开 issue 或在已有 issue 下留言，等维护者回复；修 bug 和改文档可以直接提拉取请求，并关联对应 issue。
+2. **准备环境：** 运行 `make hooks`；所有 Rust 检查都在容器里运行（`make ci`、`make check`）。
+3. **先写测试，** 规则放在 Rust 核心里，中英文文字同步更新。
+4. **提交信息** 遵循 [Conventional Commits](https://www.conventionalcommits.org/)（如 `feat(core): …`），标题不超过 72 个字符，不加工具署名。
+5. **按模板提交拉取请求。** CI 的 `check` 和 `windows` 任务必须通过，所有评审对话必须解决；由维护者以 squash 方式合并。
+
+完整规则见[贡献指南](CONTRIBUTING.zh-CN.md)和 [docs/development/standards.md](docs/development/standards.md)（英文）。所有参与者都须遵守[行为准则](CODE_OF_CONDUCT.md)（英文）。重要变更记录在[变更日志](CHANGELOG.md)中。
+
+## 反馈问题
+
+| 你想要 | 去哪里 |
+|---|---|
+| 报告 bug | [Bug report](https://github.com/weikxs/supercy/issues/new?template=bug_report.yml) |
+| 建议新功能 | [Feature request](https://github.com/weikxs/supercy/issues/new?template=feature_request.yml) |
+| 提问 | [Question](https://github.com/weikxs/supercy/issues/new?template=question.yml) |
+| 报告安全漏洞 | [私密安全通报](https://github.com/weikxs/supercy/security/advisories/new)，不要开公开 issue |
+
+请先搜索[已有 issue](https://github.com/weikxs/supercy/issues?q=is%3Aissue)。写明平台与系统版本、Supercy 版本，以及编号的复现步骤。**不要贴真实的剪贴板内容**，正文、日志和截图里都不要：issue 是公开的。请用 `Hello from Supercy` 这样的演示文字代替。详见[贡献指南](CONTRIBUTING.zh-CN.md#反馈问题或提问)。
 
 ## 安全
 

@@ -16,7 +16,7 @@ security fixes.
 
 Please include:
 
-- the macOS version and CPU, and the Supercy version or commit;
+- the platform (macOS version and CPU, or Windows version), and the Supercy version or commit;
 - steps to reproduce, with demo content (such as `Hello from Supercy` or a generated `demo-password-123`) and with
   personal paths, app names and accounts replaced by placeholders;
 - the impact you expect (for example, concealed content from a password manager reaching the history, history
@@ -35,8 +35,10 @@ We credit reporters in the release notes unless they prefer to stay anonymous.
 ## What Supercy promises
 
 - Content that password managers mark as concealed or transient is never stored.
-- The history is encrypted on disk; its key is kept in your login keychain.
-- Nothing you copy leaves your Mac: there is no account, no cloud and no telemetry.
+- The history is encrypted on disk; its key is kept in your login keychain on macOS and in Credential Manager on
+  Windows.
+- Nothing you copy leaves your computer: there is no account, no cloud and no telemetry. The only request to the
+  internet is Check for Updates, when you choose it.
 
 A way around any of these is a vulnerability; please report it as above.
 

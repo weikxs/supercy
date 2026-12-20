@@ -1,50 +1,129 @@
+<div align="center">
+
+<img src="design/icons/app-icon.svg" width="128" height="128" alt="Supercy icon">
+
 # Supercy
 
-**A lightweight menu-bar clipboard manager with screenshots, annotation and pins, and private sync between your own devices.**
+**A lightweight clipboard manager for macOS and Windows, with screenshots, annotation, pins and on-device text
+recognition. Private by default: encrypted on disk, no account, no cloud, no telemetry.**
 
-[简体中文](README.zh-CN.md)
-
-![Status](https://img.shields.io/badge/status-early%20development-lightgrey)
+[![CI](https://github.com/weikxs/supercy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/weikxs/supercy/actions/workflows/ci.yml)
+![Status](https://img.shields.io/badge/status-early%20development-orange)
+![macOS](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+![Rust](https://img.shields.io/badge/core-Rust-B7410E?logo=rust&logoColor=white)
+![Swift](https://img.shields.io/badge/macOS%20app-Swift-F05138?logo=swift&logoColor=white)
 ![License](https://img.shields.io/badge/license-not%20chosen%20yet-lightgrey)
 
+[Features](#features) · [How it works](#how-it-works) · [Keyboard](#keyboard) · [Install](#install) ·
+[Development](#development) · [Contributing](#contributing) · [Reporting issues](#reporting-issues) ·
+[简体中文](README.zh-CN.md)
+
+</div>
+
 > [!NOTE]
-> Supercy is in **early development**. There is no release to download yet. The macOS clipboard app (0.1 scope)
-> builds from source and is being checked by hand; screenshots, annotation and pins come next.
+> Supercy is in **early development**. There is no release to download yet. The macOS app (clipboard history,
+> screenshots, annotation, pins and text recognition) and a Windows tray app with most of those features build
+> from source and pass their automated tests in CI; both still have to be tried by hand before a first release. Sync
+> between devices is not built yet. Screenshots of the apps will be added here once they are taken from a real
+> build.
 
-## What it will be
+## Features
 
-- **Light:** a native menu-bar app (SwiftUI/AppKit on macOS first), no web view. Target: at most 30 MB of memory
-  and no CPU use while idle.
-- **History at your fingertips:** text, rich text, links, images and file references; exact, fuzzy and regular
-  expression search (fuzzy search understands pinyin for Chinese); pins with their own keys; sorting by recent use,
-  first copy or copy count; previews; a global shortcut; full keyboard control; paste straight back into the app
-  you were using, with or without formatting; pause recording or skip the next copy.
-- **More than a history:** favourites and snippets, edit an item before pasting, merge several items into one.
-- **Screenshots, annotation and pins:** capture a region, a window or the whole screen with a magnifier and colour
-  picker; draw rectangles, arrows, text, numbered steps, highlights, mosaic and blur; copy, save or pin the result
-  as a floating, always-on-top image. Every image in the history can be annotated or pinned too, and the text in
-  a screenshot, a pin or any image in the history can be copied (Chinese and English, recognised on the device). Nothing stays in memory when you are not capturing.
-- **Private by default:** content that password managers mark as concealed or transient is never stored; apps
-  can be ignored; sensitive items expire; history is encrypted on disk with a key kept in the system keychain.
-  No account, no cloud, no telemetry. The only request to the internet is Check for Updates, when you choose it.
-- **Sync between your own devices:** on the local network, end-to-end encrypted, after pairing with a QR code or
-  a one-time code. No server by default.
-
-## Roadmap
-
-| Version | Scope |
+| | |
 |---|---|
-| 0.1 | macOS clipboard history with the full core feature set |
-| 0.2 | Screenshots, annotation and pins |
-| 0.3 | Favourites, edit before paste, merge, text recognition, file references |
-| 0.4 | Sync between your own devices on the local network |
-| 1.0 | Release: measured resource use, privacy audit |
+| 📋 **Clipboard history** | Text, rich text, links, images and copied files. Exact, fuzzy and regular expression search; fuzzy search understands pinyin. Sort by last use, first copy or copy count. |
+| ⌨️ **Keyboard first** | One global shortcut opens the history; every action has a key. Paste straight back into the app you were using, with or without formatting. |
+| 📌 **Pins and snippets** | Pin items with their own letter keys. Keep addresses, signatures and other texts in named snippet groups, apart from the history. |
+| ✏️ **Edit and merge** | Change a text before pasting it; merge several items into one (macOS). |
+| 📸 **Screenshots** | On macOS: a region, a window, a single interface element or the whole display, with a magnifier and colour picker, and the desktop icons can be left out. On Windows: a region dragged out on the frozen screen. |
+| 🖍️ **Annotation** | Rectangles, ellipses, lines, arrows, pen, highlighter, text, numbered steps, mosaic and blur, with select, eraser, crop, undo and redo. An image made in the editor keeps its shapes, so they can be changed again later. |
+| 🖼️ **Pins on screen** | Float any screenshot or history image above other windows; drag, zoom, copy or close it. On macOS also turn it, change its opacity, let clicks pass through, and pin a text as a card. |
+| 🔤 **Text recognition** | Copy the text in a screenshot, a pin or any image in the history. Chinese and English, recognised on the device by the system. |
+| 🔒 **Private by default** | Content that password managers mark as concealed or transient is never stored; apps can be ignored; sensitive items expire; the history is encrypted on disk with its key in the system keystore. |
+| 🪶 **Light** | Native apps (SwiftUI/AppKit on macOS, Win32 on Windows), no web view. Target: at most 30 MB of memory and no CPU use while idle (not measured on a release yet). |
+| 🔄 **Sync (planned)** | Between your own devices on the local network, end-to-end encrypted, after pairing with a QR code or a one-time code. No server by default. |
+
+The only request Supercy makes to the internet is **Check for Updates**, when you choose it.
+
+## How it works
+
+One Rust core holds every rule; each platform has a thin native app that talks to the system and draws the
+interface.
+
+```mermaid
+flowchart TB
+    subgraph apps["Native apps"]
+        mac["macOS app<br/>SwiftUI · AppKit"]
+        win["Windows app<br/>Rust · Win32"]
+    end
+    ffi["cy-ffi<br/>the core's interface (UniFFI)"]
+    mac -- "generated Swift bindings" --> ffi
+    win -- "direct Rust calls" --> ffi
+    ffi --> engine["cy-engine<br/>capture · deduplicate · search · pin · expire"]
+    ffi --> annotate["cy-annotate<br/>shapes · undo · render · export"]
+    engine --> filter["cy-filter<br/>what is kept"]
+    engine --> search["cy-search<br/>fuzzy search with pinyin"]
+    engine --> store["cy-store<br/>encrypted SQLite"]
+    engine --> annotate
+    store --> platform["cy-platform<br/>keystore and clock"]
+    filter & search & store & platform --> model["cy-model<br/>items · ids · fingerprints"]
+```
+
+What happens to a copy:
+
+```mermaid
+flowchart LR
+    copy(["Something is copied"]) --> marked{"Marked concealed<br/>or transient?"}
+    marked -- yes --> drop1["Dropped:<br/>never stored"]
+    marked -- no --> rules{"Ignored app, type or pattern?<br/>Recording paused? Over a size limit?"}
+    rules -- yes --> drop2["Dropped"]
+    rules -- no --> seen{"Already in<br/>the history?"}
+    seen -- yes --> top["Moved to the top"]
+    seen -- no --> sensitive["Sensitive content<br/>gets an expiry"]
+    sensitive --> sealed["Encrypted<br/>(XChaCha20-Poly1305)"]
+    sealed --> db[("History on disk")]
+    key["Key in Keychain or<br/>Credential Manager"] -.-> sealed
+```
+
+## Keyboard
+
+The main keys in the history; every key is listed in the app's settings and menus.
+
+| Action | macOS | Windows |
+|---|---|---|
+| Open the history | ⇧⌘V | Win+Shift+V (Ctrl+Alt+V when taken) |
+| Take a screenshot | ⇧⌘2 | Ctrl+Alt+A |
+| Paste the selected item | ⏎ | Enter |
+| Paste as plain text | ⌥⇧⏎ | Shift+Enter (switches from the default) |
+| Copy only, without pasting | ⌥⏎ | Ctrl+Enter |
+| Choose item 1–9 | ⌘1 … ⌘9 | Ctrl+1 … Ctrl+9 |
+| Pin or unpin | ⌥P | Alt+P |
+| Pin an image to the screen (macOS: also a text) | ⌥T | Alt+T |
+| Annotate an image (macOS: also change a text before pasting) | ⌘E | Ctrl+E |
+| Copy the text in an image | ⇧⌘C | Ctrl+Shift+C |
+| Add to snippets | ⌘D | Alt+D |
+| Switch between the history and snippet groups | ⌘[ ⌘] | Ctrl+[ Ctrl+] |
+| Delete the selected item | ⌥⌫ | Alt+Backspace |
 
 ## Platforms
 
-macOS first, then Windows (a first tray app: history, search and paste; no screenshots yet). Linux follows; mobile
-comes last and can only send and receive by hand, because iOS and Android do not let apps read the clipboard in
-the background.
+| Platform | State |
+|---|---|
+| macOS 14 or newer, Apple silicon and Intel | Menu-bar app: everything above except sync |
+| Windows 10 and 11, 64-bit | Tray app: history, search and paste, snippets, region screenshots, the annotation editor, pins and text recognition; no sync |
+| Linux | Planned |
+| iOS and Android | Last; send and receive by hand only, because they do not let apps read the clipboard in the background |
+
+## Roadmap
+
+| Version | Scope | State |
+|---|---|---|
+| 0.1 | Clipboard history with the full core feature set | Built, being tried by hand |
+| 0.2 | Screenshots, annotation and pins | Built, being tried by hand |
+| 0.3 | Snippets, edit before paste, merge, text recognition, file references | Built, being tried by hand |
+| 0.4 | Sync between your own devices on the local network | Not started |
+| 1.0 | Release: measured resource use, privacy audit | Not started |
 
 ## Install
 
@@ -96,12 +175,12 @@ Privacy & Security → Accessibility).
 2. Unzip it anywhere (for example `%LOCALAPPDATA%\Programs\Supercy`) and start `supercy.exe`. It is not signed:
    when SmartScreen says it protected your PC, choose **More info**, then **Run anyway**.
 3. Supercy sits in the notification area. Win+Shift+V opens the history (Ctrl+Alt+V when another app has that
-   shortcut); the tray menu turns on **Start with Windows**.
+   shortcut) and Ctrl+Alt+A takes a screenshot; the tray menu turns on **Start with Windows**.
 
 The history is stored encrypted in `%APPDATA%\Supercy`; its key is in Windows Credential Manager as
 `Supercy/...`. To remove Supercy, turn off Start with Windows, quit it, and delete the folder and those entries.
 
-### Uninstall
+### Uninstall (macOS)
 
 Quit Supercy, then delete `Supercy.app` (or run `brew uninstall --cask supercy`). Your history stays in
 `~/Library/Application Support/Supercy`, with its key in your login keychain (`io.github.weikxs.Supercy`); delete
@@ -119,7 +198,9 @@ The core is written in Rust (`crates/`); each platform has a thin native shell (
 | `cy-store` | Encrypted SQLite history (XChaCha20-Poly1305, key in the system keystore) |
 | `cy-platform` | Keystore and clock traits, with in-memory versions for tests |
 | `cy-engine` | The core service: capture, deduplicate, store, search, pin, expire; no threads or timers |
-| `cy-ffi` | The engine for Swift (UniFFI); generated bindings are committed in `bindings/swift` |
+| `cy-annotate` | The annotation editor's core: shapes, undo and redo, rendering and export |
+| `cy-ffi` | The engine and the editor for the apps (UniFFI); Swift bindings are committed in `bindings/swift` |
+| `cy-bindgen` | Generates the Swift bindings (run in Docker) |
 
 All checks run in a Linux container, so nothing is built or installed on your machine:
 
@@ -153,13 +234,17 @@ make macos-trial         # build if needed and start the trial (each start begin
 make macos-trial-clean   # quit it and delete /tmp/supercy
 ```
 
+The Windows app (`apps/windows`, Rust and Win32) uses the core directly. Its platform-independent parts are
+tested with `make test`; its Windows build, Clippy run and tests run in CI's `windows` job on Windows.
+
 Icons are drawn as SVG in `design/icons` and rendered in a container (`scripts/docker-test.sh icons`); see
 [docs/design/icons.md](docs/design/icons.md).
 
 ### Continuous integration and releases
 
 - **Pull requests:** CI's `check` job runs `make ci` on Linux, natively, with the same `scripts/check.sh` that
-  runs in the container on your machine. A change to documentation alone runs only the privacy check.
+  runs in the container on your machine, and the `windows` job builds and tests the Windows app on Windows. A
+  change to documentation alone runs only the privacy check.
 - **`main` is protected:** changes arrive only through pull requests, squash-merged, with the `check` job green.
   Nobody bypasses this, maintainers included.
 - **Full run** (Actions → Full → Run workflow, by hand before a release): everything CI runs, the performance
@@ -167,16 +252,41 @@ Icons are drawn as SVG in `design/icons` and rendered in a container (`scripts/d
   started.
 - **Release:** pushing a tag `vX.Y.Z` checks the version and the release notes
   (`.github/release-notes/vX.Y.Z.md`), runs every check, builds the universal disk image, installs and starts it
-  on fresh Apple silicon and Intel Macs, and only then publishes it with `checksums.txt`.
+  on fresh Apple silicon and Intel Macs, builds the Windows zip and starts it on Windows, and only then publishes
+  both with `checksums.txt`.
 
 Read [docs/development/standards.md](docs/development/standards.md) before contributing.
 
 ## Contributing
 
-Contributions are welcome; please open an issue first. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
-[code of conduct](CODE_OF_CONDUCT.md), run `make check`, and use
-[Conventional Commits](https://www.conventionalcommits.org/) (`make hooks` checks them). Never put real clipboard
-contents in an issue or a pull request. Notable changes are recorded in the [changelog](CHANGELOG.md).
+Contributions are welcome. In short:
+
+1. **Discuss first.** Open an issue, or comment on an existing one, before starting a feature or a larger change;
+   bug fixes and documentation can go straight to a pull request that links the issue.
+2. **Set up** with `make hooks`; every Rust check runs in a container (`make ci`, `make check`).
+3. **Write the test first,** keep decisions in the Rust core, and keep English and Chinese texts in step.
+4. **Commit** with [Conventional Commits](https://www.conventionalcommits.org/) (`feat(core): …`), subjects of
+   at most 72 characters, no tool attribution trailers.
+5. **Open a pull request** with the template. CI's `check` and `windows` jobs must pass and every review
+   conversation must be resolved; maintainers squash-merge.
+
+The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md) and
+[docs/development/standards.md](docs/development/standards.md). Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md). Notable changes are recorded in the [changelog](CHANGELOG.md).
+
+## Reporting issues
+
+| You want to | Where |
+|---|---|
+| Report a bug | [Bug report](https://github.com/weikxs/supercy/issues/new?template=bug_report.yml) |
+| Suggest a feature | [Feature request](https://github.com/weikxs/supercy/issues/new?template=feature_request.yml) |
+| Ask a question | [Question](https://github.com/weikxs/supercy/issues/new?template=question.yml) |
+| Report a vulnerability | [Private security advisory](https://github.com/weikxs/supercy/security/advisories/new), never a public issue |
+
+Search [existing issues](https://github.com/weikxs/supercy/issues?q=is%3Aissue) first. Include your platform
+and version, the Supercy version and numbered steps to reproduce. **Never paste real clipboard contents,** in the
+text, logs or screenshots: issues are public. Use demo text such as `Hello from Supercy` instead. Details in
+[CONTRIBUTING.md](CONTRIBUTING.md#reporting-a-problem-or-asking-a-question).
 
 ## Security
 
