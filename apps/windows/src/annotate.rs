@@ -108,6 +108,12 @@ pub struct Palette {
     width: usize,
 }
 
+impl Default for Palette {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Palette {
     /// Red, middle width.
     #[must_use]
