@@ -5,12 +5,25 @@ name: Screenshots
 # views offscreen (apps/macos/scripts/screenshots.sh); on Windows `supercy.exe --screenshots`
 # opens its windows over a temporary history and draws them. Neither reads the clipboard, the
 # keychain or the Credential Manager. The PNG files are kept as the `readme-screenshots`
-# artifact, to be optimized and committed to docs/images by hand. Nothing requires this workflow.
+# artifact, to be optimized and committed to docs/images by hand. Nothing requires this workflow;
+# a pull request runs it only when it changes the workflow or the screenshot code.
 on:
   workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/screenshots.yml
+      - apps/macos/Tests/SupercyScreenshots/**
+      - apps/macos/scripts/screenshots.sh
+      - apps/windows/src/demo.rs
+      - apps/windows/src/win/app/screenshots.rs
 
 permissions:
   contents: read
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
