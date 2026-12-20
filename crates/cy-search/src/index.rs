@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 use cy_model::{Hlc, Item, ItemId, RepKind, Representation};
 
 use crate::fold::fold;
-use crate::matcher::{MatchMode, Query, char_mask, regex_score, score, score_folded};
+use crate::matcher::{MatchMode, Query, char_mask, regex_score, score};
 use crate::pinyin_forms::{PinyinForms, pinyin_forms};
 use crate::{INDEX_TEXT_BYTES, PINYIN_BYTES};
 
@@ -129,31 +129,22 @@ impl Entry {
         }
     }
 
-    /// The pinyin forms, searched only for subsequence matching. They mark syllable starts with
-    /// uppercase letters, so they are not folded and use the general [`score`].
-    fn pinyin_haystacks(&self, with_pinyin: bool) -> impl Iterator<Item = &str> {
+    fn haystacks(&self, with_pinyin: bool) -> impl Iterator<Item = &str> {
         let pinyin = self.pinyin.iter().filter(move |_| with_pinyin);
-        pinyin
-            .clone()
-            .map(|p| &*p.primary)
+        std::iter::once(&*self.text)
+            .chain(pinyin.clone().map(|p| &*p.primary))
             .chain(pinyin.filter_map(|p| p.alternate.as_deref()))
     }
 
     /// Every term matches the text (or, for subsequence matching, a pinyin form).
     fn term_score(&self, query: &Query, subsequence: bool) -> Option<u32> {
-        query
-            .terms_with_text()
-            .try_fold(0u32, |total, (term, term_text)| {
-                let in_text = score_folded(&self.text, term, term_text, subsequence);
-                let best = in_text
-                    .into_iter()
-                    .chain(
-                        self.pinyin_haystacks(subsequence)
-                            .filter_map(|hay| score(hay, term, subsequence)),
-                    )
-                    .max()?;
-                Some(total.saturating_add(best))
-            })
+        query.terms().iter().try_fold(0u32, |total, term| {
+            let best = self
+                .haystacks(subsequence)
+                .filter_map(|hay| score(hay, term, subsequence))
+                .max()?;
+            Some(total.saturating_add(best))
+        })
     }
 
     fn heap_bytes(&self) -> usize {
