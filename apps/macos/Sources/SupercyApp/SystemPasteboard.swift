@@ -19,4 +19,10 @@ final class SystemPasteboard: PasteboardReading, PasteboardWriting {
         pasteboard.clearContents()
         pasteboard.writeObjects(items.map(NSPasteboardItem.init(entries:)))
     }
+
+    func writeLocalOnly(items: [[PasteboardEntry]]) {
+        // Clears the pasteboard like clearContents, and keeps the new content off other devices.
+        pasteboard.prepareForNewContents(with: .currentHostOnly)
+        pasteboard.writeObjects(items.map(NSPasteboardItem.init(entries:)))
+    }
 }

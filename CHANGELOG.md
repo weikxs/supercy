@@ -11,6 +11,15 @@ Nothing has been released yet. This section records what exists on `main` so far
 
 ### Added
 
+- LAN sync between your own devices (macOS side): a Devices tab in Settings switches sync on, pauses it, and
+  chooses whether received items also go on the clipboard (marked transient and kept off Universal Clipboard)
+  and whether clearing the history clears the other devices. Add a Device… shows a QR code and a one-time code
+  with a countdown, Join a Device… takes the other device's code; both screens then show a check code to
+  compare before pairing. The tab lists every device with its short fingerprint, platform, who added it and
+  when it was last seen, confirms quarantined devices, resumes paused ones, removes devices after asking,
+  renames this Mac, restores items other devices deleted (for 7 days), approves or forgets the current network
+  (identified by the router's hardware address, without Location Services) and leaves sync. A notification
+  announces every new device, and the menu bar menu shows whether sync is on.
 - Screenshots of both apps in the README, rendered by the manual Screenshots workflow from the real windows with
   demo data: an opt-in macOS test bundle (`make macos-screenshots`) and `supercy.exe --screenshots <folder>` on
   Windows, neither of which touches the user's data, clipboard or keystore.

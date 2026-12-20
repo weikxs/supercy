@@ -9,7 +9,10 @@ public enum L10n {
         return table[key] ?? english[key] ?? key.rawValue
     }
 
-    static let english: [L10nKey: String] = [
+    static let english = baseEnglish.merging(syncEnglish) { base, _ in base }
+    static let chinese = baseChinese.merging(syncChinese) { base, _ in base }
+
+    private static let baseEnglish: [L10nKey: String] = [
         .appName: "Supercy", .searchPlaceholder: "Type to search", .emptyHistory: "Nothing copied yet",
         .noMatches: "No matches", .openHistory: "Open History", .pauseRecording: "Pause Recording",
         .pauseFifteenMinutes: "For 15 Minutes", .pauseOneHour: "For 1 Hour",
@@ -98,7 +101,7 @@ public enum L10n {
         .snippetKeyHints: "⏎ paste · ⌥⏎ copy · ⌘N new · ⌘E edit · ⌥⌫ delete · ⌘1–9 choose · ⌘[ ⌘] history and groups",
     ]
 
-    static let chinese: [L10nKey: String] = [
+    private static let baseChinese: [L10nKey: String] = [
         .appName: "Supercy", .searchPlaceholder: "输入以搜索", .emptyHistory: "还没有复制过内容",
         .noMatches: "没有匹配项", .openHistory: "打开历史", .pauseRecording: "暂停记录",
         .pauseFifteenMinutes: "15 分钟", .pauseOneHour: "1 小时", .pauseUntilResumed: "直到恢复",

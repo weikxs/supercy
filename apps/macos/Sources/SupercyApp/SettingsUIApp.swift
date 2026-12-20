@@ -17,13 +17,19 @@ final class SettingsUIApp: NSObject, NSWindowDelegate {
             while let line = reader.next() { self?.deliver(line) }
             exit(0) // the main process closed the pipe or quit
         }
-        let store = RemoteSettingsStore(initial: open.settings, send: { line in
+        let send: (String) -> Void = { line in
             FileHandle.standardOutput.write(Data((line + "\n").utf8))
-        }, receive: { [weak self] in self?.awaitReply() })
+        }
+        let receive: () -> String? = { [weak self] in self?.awaitReply() }
+        let store = RemoteSettingsStore(initial: open.settings, send: send, receive: receive)
         let base: SystemIntegration = MacSystemIntegration()
         let system = arguments.contains("--trial") ? TrialSystemIntegration(base: base) : base
         guard let model = try? SettingsModel(store: store, system: system) else { exit(1) }
-        show(model, offscreen: arguments.contains("--offscreen"))
+        // The computer's name is only offered as this device's name; it goes nowhere else.
+        let devices = open.sync ? DevicesViewModel(control: RemoteSyncControl(send: send, receive: receive),
+                                                   scheduler: TimerScheduler(), clock: SystemClock(),
+                                                   suggestedName: Host.current().localizedName) : nil
+        show(model, devices: devices, tab: SettingsTab.from(arguments: arguments), offscreen: arguments.contains("--offscreen"))
     }
 
     private func deliver(_ line: String) {
@@ -40,11 +46,11 @@ final class SettingsUIApp: NSObject, NSWindowDelegate {
         return reply
     }
 
-    private func show(_ model: SettingsModel, offscreen: Bool) {
+    private func show(_ model: SettingsModel, devices: DevicesViewModel?, tab: SettingsTab, offscreen: Bool) {
         let window = SettingsWindow.make()
         window.delegate = self
         self.window = window
-        SettingsWindow.show(model, in: window, offscreen: offscreen)
+        SettingsWindow.show(model, devices: devices, tab: tab, in: window, offscreen: offscreen)
     }
 
     func windowWillClose(_ notification: Notification) {

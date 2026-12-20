@@ -180,6 +180,8 @@ APP_SETTINGS = {
     "INFOPLIST_KEY_CFBundleDisplayName": "Supercy",
     "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
     "INFOPLIST_KEY_NSHumanReadableCopyright": "",
+    # Sync finds and reaches paired devices on the local network (macOS asks the person first).
+    "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "Supercy syncs your history with your own paired devices on this network.",
     "ENABLE_HARDENED_RUNTIME": "YES",
     "LD_RUNPATH_SEARCH_PATHS": "@executable_path/../Frameworks",
 }

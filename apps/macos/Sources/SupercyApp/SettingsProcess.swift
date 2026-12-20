@@ -7,13 +7,15 @@ import SwiftUI
 /// every change sent over the pipe (see `SettingsChannel`).
 final class SettingsProcess {
     private let store: SettingsStore
+    private let sync: SyncControl?
     private let onSaved: (Settings) -> Void
     private let onExit: () -> Void
     private var process: Process?
     private var toChild: FileHandle?
 
-    init(store: SettingsStore, onSaved: @escaping (Settings) -> Void, onExit: @escaping () -> Void) {
+    init(store: SettingsStore, sync: SyncControl?, onSaved: @escaping (Settings) -> Void, onExit: @escaping () -> Void) {
         self.store = store
+        self.sync = sync
         self.onSaved = onSaved
         self.onExit = onExit
     }
@@ -42,7 +44,7 @@ final class SettingsProcess {
         }
         self.process = process
         toChild = input.fileHandleForWriting
-        send(SettingsChannel.openMessage(settings, language: L10n.language))
+        send(SettingsChannel.openMessage(settings, language: L10n.language, sync: sync != nil))
         readLines(from: output.fileHandleForReading)
     }
 
@@ -62,7 +64,7 @@ final class SettingsProcess {
     }
 
     private func handle(_ line: String) {
-        send(SettingsChannel.handle(line, store: store, saved: onSaved))
+        send(SettingsChannel.handle(line, store: store, sync: sync, saved: onSaved))
     }
 
     private func send(_ line: String) {
