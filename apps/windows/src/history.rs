@@ -185,6 +185,31 @@ impl History {
     }
 }
 
+impl History {
+    /// What the preview shows for the selected row: its text (at most `max_chars`, then an
+    /// ellipsis), or an image's kind and size; empty when nothing is selected.
+    #[must_use]
+    pub fn preview(&self, max_chars: usize, image_word: &str) -> String {
+        let Some(item) = self.selected().and_then(|row| self.items.get(row)) else {
+            return String::new();
+        };
+        if item.kind == ItemKind::Image {
+            return row_title(item, max_chars, image_word);
+        }
+        let text = self
+            .engine
+            .payload(item.id.clone())
+            .ok()
+            .and_then(|representations| paste::plain_text_of(&representations))
+            .unwrap_or_else(|| item.preview.clone());
+        if text.chars().count() <= max_chars {
+            return text;
+        }
+        let kept: String = text.chars().take(max_chars).collect();
+        format!("{kept}…")
+    }
+}
+
 /// A row's title: the preview on one line, cut to `max_chars` with an ellipsis; an image's size.
 #[must_use]
 pub fn row_title(item: &ItemSummary, max_chars: usize, image_word: &str) -> String {
@@ -340,6 +365,17 @@ mod tests {
         ] {
             assert_eq!(history.apply(command, NOW), Action::Nothing);
         }
+    }
+
+    #[test]
+    fn the_preview_shows_the_whole_text_of_the_selected_row() {
+        let (_dir, engine) = engine();
+        copy(&engine, "first line\nsecond line", NOW);
+        let mut history = History::new(engine);
+        assert_eq!(history.preview(100, "Image"), "first line\nsecond line");
+        assert_eq!(history.preview(5, "Image"), "first…");
+        history.set_query("nothing like this");
+        assert_eq!(history.preview(100, "Image"), "");
     }
 
     #[test]

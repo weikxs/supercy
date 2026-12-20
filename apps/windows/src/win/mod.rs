@@ -12,6 +12,7 @@
 )]
 
 mod app;
+mod capture;
 mod clipboard;
 mod consts;
 mod keystore;

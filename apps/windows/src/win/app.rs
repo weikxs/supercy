@@ -9,7 +9,9 @@ use std::process::ExitCode;
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-use cy_ffi::{Language, SupercyEngine};
+use cy_ffi::{
+    CapturedImage, ImageFormat, ImageOrigin, Language, PasteRepresentation, SupercyEngine,
+};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows_sys::Win32::UI::HiDpi::SetProcessDpiAwarenessContext;
@@ -20,6 +22,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SetTimer, SetWindowLongPtrW, TranslateMessage, WNDCLASSEXW,
 };
 
+use super::capture;
 use super::clipboard;
 use super::consts::{
     COLOR_WINDOW, EN_CHANGE, GWLP_USERDATA, IDC_ARROW, LBN_DBLCLK, LBN_SELCHANGE, MB_ICONERROR,
@@ -36,19 +39,25 @@ use super::system::{
 };
 use super::tray::{self, Chosen, MenuItem, MenuState};
 use crate::history::{Action, History, row_title};
-use crate::input::{self, Command, FALLBACK_SHORTCUT, HotKey, modifier};
+use crate::input::{self, Command, FALLBACK_CAPTURE_SHORTCUT, FALLBACK_SHORTCUT, HotKey, modifier};
+use crate::paste;
 use crate::preferences::Preference;
 use crate::snapshot;
 use crate::strings::Strings;
 
 const CLASS: &str = "SupercyWindow";
 const HOTKEY_ID: i32 = 1;
+const CAPTURE_HOTKEY_ID: i32 = 2;
+/// The core's default screenshot shortcut, made for macOS.
+const MAC_CAPTURE_SHORTCUT: &str = "shift+cmd+2";
 /// The hidden window's title, by which another start of Supercy finds it.
 const TRAY_TITLE: &str = "Supercy Tray";
 const TICK_TIMER: usize = 1;
 const PASTE_TIMER: usize = 2;
 /// Time for the app the user was in to take the keyboard back before Ctrl+V is pressed.
 const PASTE_DELAY_MS: u32 = 60;
+/// Characters of text shown in the preview.
+const PREVIEW_CHARS: usize = 4_000;
 /// Characters of a row title.
 const TITLE_CHARS: usize = 120;
 const MINUTE_MS: u64 = 60_000;
@@ -186,6 +195,7 @@ fn start(cell: &RefCell<Option<App>>) {
         unsafe { AddClipboardFormatListener(app.window) };
         tray::add(app.window, app.strings.app_name, app.icon);
         taken = app.register_shortcut();
+        app.register_capture_shortcut();
         app.tick();
     }
     if let Some((strings, used)) = taken {
@@ -202,6 +212,7 @@ fn finish(cell: &RefCell<Option<App>>) {
         // SAFETY: plain calls on our window; the history window goes with `app.popup`.
         unsafe {
             UnregisterHotKey(app.window, HOTKEY_ID);
+            UnregisterHotKey(app.window, CAPTURE_HOTKEY_ID);
             SetWindowLongPtrW(app.window, GWLP_USERDATA, 0);
         }
         tray::remove(app.window);
@@ -288,6 +299,7 @@ fn handle(
     let app = guard.as_mut()?;
     match message {
         WM_CLIPBOARDUPDATE => app.clipboard_changed(),
+        WM_HOTKEY if wparam == CAPTURE_HOTKEY_ID as usize => app.capture(),
         WM_HOTKEY => app.toggle_history(),
         WM_OPEN_HISTORY if !app.popup.is_visible() => app.toggle_history(),
         WM_TIMER if wparam == TICK_TIMER => app.tick(),
@@ -354,22 +366,73 @@ impl App {
             .ok()
             .and_then(|settings| HotKey::parse(&settings.history_shortcut))
             .unwrap_or(FALLBACK_SHORTCUT);
-        if self.register(wanted) {
+        if self.register(HOTKEY_ID, wanted) {
             return None;
         }
-        (wanted != FALLBACK_SHORTCUT && self.register(FALLBACK_SHORTCUT))
+        (wanted != FALLBACK_SHORTCUT && self.register(HOTKEY_ID, FALLBACK_SHORTCUT))
             .then(|| (self.strings, FALLBACK_SHORTCUT.label()))
     }
 
-    fn register(&self, key: HotKey) -> bool {
+    /// Registers the screenshot shortcut from the settings, or Ctrl+Alt+A when it is taken or
+    /// is still the macOS default (Win+Shift+2 opens the second taskbar app on Windows). The tray
+    /// menu takes screenshots either way, so nothing is said when both are taken.
+    fn register_capture_shortcut(&self) {
+        let wanted = self
+            .engine
+            .settings()
+            .ok()
+            .filter(|settings| settings.capture_shortcut != MAC_CAPTURE_SHORTCUT)
+            .and_then(|settings| HotKey::parse(&settings.capture_shortcut))
+            .unwrap_or(FALLBACK_CAPTURE_SHORTCUT);
+        if !self.register(CAPTURE_HOTKEY_ID, wanted) {
+            self.register(CAPTURE_HOTKEY_ID, FALLBACK_CAPTURE_SHORTCUT);
+        }
+    }
+
+    fn register(&self, id: i32, key: HotKey) -> bool {
         // SAFETY: plain call on our window.
         unsafe {
             RegisterHotKey(
                 self.window,
-                HOTKEY_ID,
+                id,
                 key.modifiers | modifier::NO_REPEAT,
                 key.key,
             ) != 0
+        }
+    }
+
+    /// Freezes the screen, lets the user drag out an area, then copies it and keeps it in the
+    /// history as a screenshot (kept even while recording is paused, as on macOS).
+    fn capture(&mut self) {
+        self.hide_history();
+        let Some(frozen) = capture::grab() else {
+            return;
+        };
+        let Some(area) = capture::select(&frozen) else {
+            return;
+        };
+        let Some(shot) = frozen.crop(area).as_ref().and_then(crate::capture::shot) else {
+            return;
+        };
+        let picture = PasteRepresentation::Image {
+            format: ImageFormat::Png,
+            width: shot.width,
+            height: shot.height,
+            bytes: shot.png.clone(),
+        };
+        if clipboard::write(self.window, &paste::outputs(&[picture], false)) {
+            self.own_write = Some(clipboard::sequence());
+        }
+        let image = CapturedImage {
+            format: ImageFormat::Png,
+            bytes: shot.png,
+            width: shot.width,
+            height: shot.height,
+            thumbnail: shot.thumbnail,
+            origin: ImageOrigin::Screenshot,
+        };
+        if let Err(error) = self.engine.ingest_image(image, now_ms()) {
+            message(self.strings.app_name, &error.to_string(), MB_ICONERROR);
         }
     }
 
@@ -423,6 +486,16 @@ impl App {
         self.history = None;
     }
 
+    /// Shows the selected row's text beside the list.
+    fn show_preview(&self) {
+        let text = self
+            .history
+            .as_ref()
+            .map(|history| history.preview(PREVIEW_CHARS, self.strings.image))
+            .unwrap_or_default();
+        self.popup.set_preview(&text);
+    }
+
     fn refill(&self) {
         let Some(history) = &self.history else { return };
         let rows: Vec<String> = history
@@ -439,6 +512,7 @@ impl App {
             .collect();
         self.popup
             .fill(&rows, history.selected(), self.strings.empty);
+        self.show_preview();
     }
 
     /// A notification from a control: typing in the search field, a click or double click in the list.
@@ -456,6 +530,7 @@ impl App {
                 {
                     history.select(row);
                 }
+                self.show_preview();
             }
             (LIST_ID, LBN_DBLCLK) => self.command(Command::Choose {
                 plain: false,
@@ -475,6 +550,7 @@ impl App {
                 if let Some(row) = history.selected() {
                     self.popup.select(row);
                 }
+                self.show_preview();
             }
             Action::Reloaded => self.refill(),
             Action::Close => self.hide_history(),
@@ -502,6 +578,17 @@ impl App {
             Ok(saved) => {
                 self.strings = Strings::for_language(saved.language, system_is_chinese());
                 self.popup.set_hints(self.strings.hints);
+                if saved.history_shortcut != settings.history_shortcut {
+                    // SAFETY: plain call on our window; registering again replaces nothing else.
+                    unsafe { UnregisterHotKey(self.window, HOTKEY_ID) };
+                    if let Some((strings, used)) = self.register_shortcut() {
+                        message(
+                            strings.app_name,
+                            &strings.shortcut_taken.replace("{}", &used),
+                            MB_ICONINFORMATION,
+                        );
+                    }
+                }
             }
             Err(error) => message(self.strings.app_name, &error.to_string(), MB_ICONERROR),
         }
@@ -511,6 +598,10 @@ impl App {
         let now = now_ms();
         // A refused change leaves the state as it was; the menu shows the real state next time.
         let _ = match item {
+            MenuItem::Capture => {
+                self.capture();
+                Ok(())
+            }
             MenuItem::Open => {
                 self.toggle_history();
                 Ok(())

@@ -31,6 +31,7 @@ const WM_NULL: u32 = 0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuItem {
     Open = 1,
+    Capture,
     Pause15,
     Pause60,
     PauseOpen,
@@ -41,8 +42,9 @@ pub enum MenuItem {
     Quit,
 }
 
-const ITEMS: [MenuItem; 9] = [
+const ITEMS: [MenuItem; 10] = [
     MenuItem::Open,
+    MenuItem::Capture,
     MenuItem::Pause15,
     MenuItem::Pause60,
     MenuItem::PauseOpen,
@@ -137,6 +139,7 @@ const PREFERENCE_BASE: usize = 100;
 pub fn choose(window: HWND, strings: &Strings, state: &MenuState) -> Option<Chosen> {
     let label = |item: MenuItem| match item {
         MenuItem::Open => strings.open_history,
+        MenuItem::Capture => strings.take_screenshot,
         MenuItem::Pause15 => strings.pause_15,
         MenuItem::Pause60 => strings.pause_60,
         MenuItem::PauseOpen => strings.pause_open,
@@ -214,7 +217,7 @@ fn append_settings(menu: HMENU, strings: &Strings, settings: Option<&Settings>) 
             if preference.starts_group() {
                 AppendMenuW(submenu, MF_SEPARATOR, 0, null());
             }
-            let text = wide(preference.label(strings));
+            let text = wide(&preference.label(strings));
             let flags = MF_STRING
                 | if preference.is_on(settings) {
                     MF_CHECKED

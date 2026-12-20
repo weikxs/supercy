@@ -91,6 +91,12 @@ impl HotKey {
     }
 }
 
+/// Used for screenshots when the shortcut in the settings is taken by another app.
+pub const FALLBACK_CAPTURE_SHORTCUT: HotKey = HotKey {
+    modifiers: modifier::CONTROL | modifier::ALT,
+    key: 0x41,
+};
+
 /// Used when the shortcut in the settings is taken by another app.
 pub const FALLBACK_SHORTCUT: HotKey = HotKey {
     modifiers: modifier::CONTROL | modifier::ALT,
@@ -210,6 +216,7 @@ mod tests {
         );
         assert_eq!(HotKey::parse("SHIFT+CMD+2").map(|k| k.key), Some(0x32));
         assert_eq!(FALLBACK_SHORTCUT.label(), "Ctrl+Alt+V");
+        assert_eq!(FALLBACK_CAPTURE_SHORTCUT.label(), "Ctrl+Alt+A");
     }
 
     #[test]

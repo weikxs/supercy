@@ -14,20 +14,22 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::consts::{
-    DEFAULT_GUI_FONT, ES_AUTOHSCROLL, GWLP_USERDATA, LB_ADDSTRING, LB_GETCURSEL, LB_RESETCONTENT,
-    LB_SETCURSEL, LBS_NOINTEGRALHEIGHT, LBS_NOTIFY, SW_HIDE, SW_SHOW, WM_SETFONT, WS_BORDER,
-    WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_TABSTOP, WS_VISIBLE,
-    WS_VSCROLL,
+    DEFAULT_GUI_FONT, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, GWLP_USERDATA,
+    LB_ADDSTRING, LB_GETCURSEL, LB_RESETCONTENT, LB_SETCURSEL, LBS_NOINTEGRALHEIGHT, LBS_NOTIFY,
+    SW_HIDE, SW_SHOW, WM_SETFONT, WS_BORDER, WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_POPUP, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use super::system::{instance, work_area};
-use crate::text::{from_wide, wide};
+use crate::text::{crlf, from_wide, wide};
 
 /// Control ids, as `WM_COMMAND` reports them.
 pub const SEARCH_ID: usize = 101;
 pub const LIST_ID: usize = 102;
 
 /// Sizes at 100 % (96 dpi), scaled to the monitor.
-const WIDTH: i32 = 560;
+const WIDTH: i32 = 760;
+/// Percent of the width the list takes beside the preview.
+const LIST_SHARE: i32 = 55;
 const HEIGHT: i32 = 440;
 const MARGIN: i32 = 8;
 const SEARCH_HEIGHT: i32 = 26;
@@ -41,6 +43,8 @@ pub struct Popup {
     window: HWND,
     search: HWND,
     list: HWND,
+    /// The selected item's full text, read only.
+    preview: HWND,
     hints: HWND,
     font: HFONT,
 }
@@ -80,10 +84,18 @@ impl Popup {
             window,
             LIST_ID,
         );
+        let preview = create(
+            WS_EX_CLIENTEDGE,
+            &edit,
+            "",
+            WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
+            window,
+            0,
+        );
         let label = wide("STATIC");
         let hints = create(0, &label, hints, WS_CHILD | WS_VISIBLE, window, 0);
         let font = message_font();
-        for control in [search, list, hints] {
+        for control in [search, list, preview, hints] {
             // SAFETY: the controls are children of `window`; the font outlives them (deleted on drop).
             unsafe { SendMessageW(control, WM_SETFONT, font as usize, 1) };
         }
@@ -91,6 +103,7 @@ impl Popup {
             window,
             search,
             list,
+            preview,
             hints,
             font,
         })
@@ -131,11 +144,23 @@ impl Popup {
         let inner = width - 2 * margin;
         let list_top = margin + search + margin;
         let list_height = height - list_top - hints - 2 * margin;
+        // The list takes the left half (a little more), the preview the rest.
+        let list_width = inner * LIST_SHARE / 100;
+        let preview_left = margin + list_width + margin;
+        let preview_width = width - preview_left - margin;
         // SAFETY: plain calls on our own windows.
         unsafe {
             MoveWindow(self.window, x, y, width, height, 0);
             MoveWindow(self.search, margin, margin, inner, search, 0);
-            MoveWindow(self.list, margin, list_top, inner, list_height, 0);
+            MoveWindow(self.list, margin, list_top, list_width, list_height, 0);
+            MoveWindow(
+                self.preview,
+                preview_left,
+                list_top,
+                preview_width,
+                list_height,
+                0,
+            );
             MoveWindow(self.hints, margin, height - hints - margin, inner, hints, 0);
             ShowWindow(self.window, SW_SHOW);
             SetForegroundWindow(self.window);
@@ -157,6 +182,13 @@ impl Popup {
             let written = GetWindowTextW(self.search, buffer.as_mut_ptr(), length + 1).max(0);
             from_wide(&buffer[..written as usize])
         }
+    }
+
+    /// Shows `text` in the preview.
+    pub fn set_preview(&self, text: &str) {
+        let text = wide(&crlf(text));
+        // SAFETY: `text` is NUL-terminated.
+        unsafe { SetWindowTextW(self.preview, text.as_ptr()) };
     }
 
     /// Replaces the key hints (after the language changed).

@@ -9,6 +9,8 @@ pub struct Strings {
     pub app_name: &'static str,
     /// Tray menu: open the history.
     pub open_history: &'static str,
+    /// Tray menu: take a screenshot.
+    pub take_screenshot: &'static str,
     /// Tray menu: pause for 15 minutes.
     pub pause_15: &'static str,
     /// Tray menu: pause for an hour.
@@ -41,6 +43,8 @@ pub struct Strings {
     pub search_regex: &'static str,
     /// Settings: mixed search.
     pub search_mixed: &'static str,
+    /// Settings: the history shortcut (followed by the keys).
+    pub shortcut: &'static str,
     /// The search field's placeholder.
     pub search: &'static str,
     /// An image row.
@@ -58,6 +62,7 @@ pub struct Strings {
 const ENGLISH: Strings = Strings {
     app_name: "Supercy",
     open_history: "Open History",
+    take_screenshot: "Take Screenshot",
     pause_15: "Pause for 15 Minutes",
     pause_60: "Pause for 1 Hour",
     pause_open: "Pause Until Resumed",
@@ -74,6 +79,7 @@ const ENGLISH: Strings = Strings {
     search_exact: "Search: Exact",
     search_regex: "Search: Regular Expression",
     search_mixed: "Search: Mixed",
+    shortcut: "Shortcut",
     search: "Type to search",
     image: "Image",
     empty: "Nothing copied yet",
@@ -85,6 +91,7 @@ const ENGLISH: Strings = Strings {
 const CHINESE: Strings = Strings {
     app_name: "Supercy",
     open_history: "打开历史",
+    take_screenshot: "截图",
     pause_15: "暂停 15 分钟",
     pause_60: "暂停 1 小时",
     pause_open: "暂停直到恢复",
@@ -101,6 +108,7 @@ const CHINESE: Strings = Strings {
     search_exact: "搜索：精确",
     search_regex: "搜索：正则表达式",
     search_mixed: "搜索：混合",
+    shortcut: "快捷键",
     search: "输入以搜索",
     image: "图片",
     empty: "还没有复制过内容",

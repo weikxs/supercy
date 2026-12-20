@@ -95,3 +95,6 @@ pub const ICON_VERSION: u32 = 0x0003_0000;
 /// `WM_APP + 2`: another start of Supercy asks this one to open the history.
 pub const WM_OPEN_HISTORY: u32 = WM_APP + 2;
 pub const MF_POPUP: u32 = 0x10;
+pub const ES_MULTILINE: u32 = 0x0004;
+pub const ES_AUTOVSCROLL: u32 = 0x0040;
+pub const ES_READONLY: u32 = 0x0800;
