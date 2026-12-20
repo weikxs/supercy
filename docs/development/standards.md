@@ -214,8 +214,8 @@ the default history size; a change that breaks a budget needs a recorded decisio
 
 ## 12. Documentation
 
-- Public docs are in English; `README.md` has a Simplified Chinese translation in `README.zh-CN.md`, updated in
-  the same change.
+- Public docs are in English; `README.md` and `CONTRIBUTING.md` have Simplified Chinese translations in
+  `README.zh-CN.md` and `CONTRIBUTING.zh-CN.md`, updated in the same change.
 - Statements in the docs must be true of the code: a supported platform is built and tested, a privacy promise
   is enforced by a test or a rule above.
 - Product requirements, designs and planning are internal and are not published (`docs/prd/` is git-ignored).
