@@ -35,6 +35,14 @@ pub fn from_wide(units: &[u16]) -> String {
     String::from_utf16_lossy(&units[..end])
 }
 
+/// `text` with Windows line breaks, as a multi-line edit control needs.
+#[must_use]
+pub fn crlf(text: &str) -> String {
+    text.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\n', "\r\n")
+}
+
 /// Bytes up to the first NUL (RTF and other 8-bit clipboard text end with one).
 #[must_use]
 pub fn until_nul(bytes: &[u8]) -> &[u8] {
@@ -64,6 +72,11 @@ mod tests {
         assert_eq!(from_utf16le(&bytes), "ab");
         assert_eq!(from_wide(&wide("cd")), "cd");
         assert_eq!(from_wide(&[0x68, 0x69]), "hi");
+    }
+
+    #[test]
+    fn line_breaks_become_crlf_once() {
+        assert_eq!(crlf("a\nb\r\nc\rd"), "a\r\nb\r\nc\r\nd");
     }
 
     #[test]

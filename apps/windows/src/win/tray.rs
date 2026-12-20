@@ -214,7 +214,7 @@ fn append_settings(menu: HMENU, strings: &Strings, settings: Option<&Settings>) 
             if preference.starts_group() {
                 AppendMenuW(submenu, MF_SEPARATOR, 0, null());
             }
-            let text = wide(preference.label(strings));
+            let text = wide(&preference.label(strings));
             let flags = MF_STRING
                 | if preference.is_on(settings) {
                     MF_CHECKED

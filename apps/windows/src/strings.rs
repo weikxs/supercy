@@ -41,6 +41,8 @@ pub struct Strings {
     pub search_regex: &'static str,
     /// Settings: mixed search.
     pub search_mixed: &'static str,
+    /// Settings: the history shortcut (followed by the keys).
+    pub shortcut: &'static str,
     /// The search field's placeholder.
     pub search: &'static str,
     /// An image row.
@@ -74,6 +76,7 @@ const ENGLISH: Strings = Strings {
     search_exact: "Search: Exact",
     search_regex: "Search: Regular Expression",
     search_mixed: "Search: Mixed",
+    shortcut: "Shortcut",
     search: "Type to search",
     image: "Image",
     empty: "Nothing copied yet",
@@ -101,6 +104,7 @@ const CHINESE: Strings = Strings {
     search_exact: "搜索：精确",
     search_regex: "搜索：正则表达式",
     search_mixed: "搜索：混合",
+    shortcut: "快捷键",
     search: "输入以搜索",
     image: "图片",
     empty: "还没有复制过内容",

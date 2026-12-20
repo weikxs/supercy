@@ -49,6 +49,8 @@ const TICK_TIMER: usize = 1;
 const PASTE_TIMER: usize = 2;
 /// Time for the app the user was in to take the keyboard back before Ctrl+V is pressed.
 const PASTE_DELAY_MS: u32 = 60;
+/// Characters of text shown in the preview.
+const PREVIEW_CHARS: usize = 4_000;
 /// Characters of a row title.
 const TITLE_CHARS: usize = 120;
 const MINUTE_MS: u64 = 60_000;
@@ -423,6 +425,16 @@ impl App {
         self.history = None;
     }
 
+    /// Shows the selected row's text beside the list.
+    fn show_preview(&self) {
+        let text = self
+            .history
+            .as_ref()
+            .map(|history| history.preview(PREVIEW_CHARS, self.strings.image))
+            .unwrap_or_default();
+        self.popup.set_preview(&text);
+    }
+
     fn refill(&self) {
         let Some(history) = &self.history else { return };
         let rows: Vec<String> = history
@@ -439,6 +451,7 @@ impl App {
             .collect();
         self.popup
             .fill(&rows, history.selected(), self.strings.empty);
+        self.show_preview();
     }
 
     /// A notification from a control: typing in the search field, a click or double click in the list.
@@ -456,6 +469,7 @@ impl App {
                 {
                     history.select(row);
                 }
+                self.show_preview();
             }
             (LIST_ID, LBN_DBLCLK) => self.command(Command::Choose {
                 plain: false,
@@ -475,6 +489,7 @@ impl App {
                 if let Some(row) = history.selected() {
                     self.popup.select(row);
                 }
+                self.show_preview();
             }
             Action::Reloaded => self.refill(),
             Action::Close => self.hide_history(),
@@ -502,6 +517,17 @@ impl App {
             Ok(saved) => {
                 self.strings = Strings::for_language(saved.language, system_is_chinese());
                 self.popup.set_hints(self.strings.hints);
+                if saved.history_shortcut != settings.history_shortcut {
+                    // SAFETY: plain call on our window; registering again replaces nothing else.
+                    unsafe { UnregisterHotKey(self.window, HOTKEY_ID) };
+                    if let Some((strings, used)) = self.register_shortcut() {
+                        message(
+                            strings.app_name,
+                            &strings.shortcut_taken.replace("{}", &used),
+                            MB_ICONINFORMATION,
+                        );
+                    }
+                }
             }
             Err(error) => message(self.strings.app_name, &error.to_string(), MB_ICONERROR),
         }
