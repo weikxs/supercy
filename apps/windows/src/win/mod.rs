@@ -16,6 +16,7 @@ mod capture;
 mod clipboard;
 mod consts;
 mod keystore;
+mod pins;
 mod popup;
 mod startup;
 mod system;

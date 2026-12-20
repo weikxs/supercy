@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use cy_ffi::{ItemKind, ItemSummary, SearchMode, SupercyEngine};
+use cy_ffi::{ImageFormat, ItemKind, ItemSummary, PasteRepresentation, SearchMode, SupercyEngine};
 
 use crate::input::Command;
 use crate::paste::{self, Output};
@@ -26,6 +26,8 @@ pub enum Action {
     Close,
     /// Put these formats on the clipboard, close, and paste when `paste` is true.
     Use(Choice),
+    /// Pin this PNG image to the screen.
+    PinImage(Vec<u8>),
     /// The core refused; the message says why.
     Failed(String),
 }
@@ -115,6 +117,7 @@ impl History {
             }
             Command::Number(number) => self.choose(number.saturating_sub(1), false, false, now_ms),
             Command::TogglePin => self.toggle_pin(now_ms),
+            Command::PinToScreen => self.pin_image(),
             Command::Delete => self.delete(),
             Command::Close => Action::Close,
         }
@@ -153,6 +156,28 @@ impl History {
         // Being used moves it up the list next time; failing to note that does not stop the paste.
         let _ = self.engine.mark_used(id, now_ms);
         Action::Use(Choice { outputs, paste })
+    }
+
+    /// The selected image, to pin to the screen; nothing for other kinds.
+    fn pin_image(&self) -> Action {
+        let Some(item) = self.items.get(self.selected) else {
+            return Action::Nothing;
+        };
+        if item.kind != ItemKind::Image {
+            return Action::Nothing;
+        }
+        let representations = self.engine.payload(item.id.clone()).unwrap_or_default();
+        representations
+            .into_iter()
+            .find_map(|representation| match representation {
+                PasteRepresentation::Image {
+                    format: ImageFormat::Png,
+                    bytes,
+                    ..
+                } => Some(Action::PinImage(bytes)),
+                _ => None,
+            })
+            .unwrap_or(Action::Nothing)
     }
 
     fn toggle_pin(&mut self, now_ms: u64) -> Action {
@@ -376,6 +401,39 @@ mod tests {
         assert_eq!(history.preview(5, "Image"), "first…");
         history.set_query("nothing like this");
         assert_eq!(history.preview(100, "Image"), "");
+    }
+
+    #[test]
+    fn images_can_be_pinned_to_the_screen_and_text_cannot() {
+        let (_dir, engine) = engine();
+        let png = crate::image::encode_png(&crate::image::Rgba {
+            width: 4,
+            height: 4,
+            pixels: vec![50; 64],
+        })
+        .unwrap();
+        let formats = vec![(
+            Format {
+                id: 0xC100,
+                name: Some("PNG".to_owned()),
+            },
+            Content::Data(png.clone()),
+        )];
+        engine
+            .ingest(snapshot::snapshot(formats, None, NOW))
+            .unwrap();
+        copy(&engine, "text", NOW + 1);
+        let mut history = History::new(engine);
+        assert_eq!(
+            history.apply(Command::PinToScreen, NOW),
+            Action::Nothing,
+            "text is not pinned"
+        );
+        history.select(1);
+        assert_eq!(
+            history.apply(Command::PinToScreen, NOW),
+            Action::PinImage(png)
+        );
     }
 
     #[test]
