@@ -549,7 +549,7 @@ fn a_version_1_history_is_migrated_and_keeps_its_items() {
     drop(store);
     let raw = rusqlite::Connection::open(dir.path().join(DATABASE_FILE)).unwrap();
     raw.execute_batch(
-        "ALTER TABLE items DROP COLUMN thumb;
+        "ALTER TABLE items DROP COLUMN annotation; ALTER TABLE items DROP COLUMN thumb;
          DROP INDEX items_pin_key; ALTER TABLE items DROP COLUMN pin_key; ALTER TABLE items DROP COLUMN copy_count;
          DROP TABLE meta; DROP INDEX items_expiry;
          CREATE INDEX items_expiry ON items(expires_at) WHERE expires_at IS NOT NULL;
@@ -680,6 +680,119 @@ fn thumbnails_are_sealed_bounded_and_go_with_their_item() {
     let mut store = Store::open(dir.path(), &keys).unwrap();
     store.delete(it.id).unwrap();
     assert_eq!(store.thumbnail(it.id).unwrap(), None);
+}
+
+#[test]
+fn annotations_round_trip_sealed_and_go_with_their_item() {
+    let dir = temp_dir();
+    let keys = MemoryKeyStore::new();
+    let mut store = Store::open(dir.path(), &keys).unwrap();
+    let it = item(&store, 1, image(64, 3));
+    store.save(&it, &Limits::default()).unwrap();
+    let record = b"demo annotation record, plaintext marker".to_vec();
+
+    assert_eq!(store.annotation(it.id).unwrap(), None);
+    assert!(store.save_annotation(it.id, &record).unwrap());
+    assert!(
+        !store
+            .save_annotation(ItemId::from_bytes([0xee; 16]), &record)
+            .unwrap()
+    );
+    assert_eq!(
+        store.annotation(it.id).unwrap().unwrap().expose(),
+        record.as_slice()
+    );
+    store
+        .save(
+            &it.clone().touched(Hlc::new(9_000, 0, DEVICE)),
+            &Limits::default(),
+        )
+        .unwrap();
+    assert!(
+        store.annotation(it.id).unwrap().is_some(),
+        "saving the item again keeps its annotation"
+    );
+    drop(store);
+    assert!(!files_contain(dir.path(), b"plaintext marker"));
+
+    let mut store = Store::open(dir.path(), &keys).unwrap();
+    store.delete(it.id).unwrap();
+    assert_eq!(store.annotation(it.id).unwrap(), None);
+}
+
+#[test]
+fn empty_and_oversized_annotations_are_refused() {
+    let dir = temp_dir();
+    let keys = MemoryKeyStore::new();
+    let mut store = Store::open(dir.path(), &keys).unwrap();
+    let it = item(&store, 1, image(64, 3));
+    store.save(&it, &Limits::default()).unwrap();
+
+    assert!(matches!(
+        store.save_annotation(it.id, &[]),
+        Err(StoreError::OutOfRange)
+    ));
+    assert!(matches!(
+        store.save_annotation(it.id, &vec![0; cy_store::MAX_ANNOTATION_BYTES + 1]),
+        Err(StoreError::OutOfRange)
+    ));
+    assert_eq!(store.annotation(it.id).unwrap(), None);
+}
+
+#[test]
+fn an_annotation_moved_to_another_item_does_not_open() {
+    let dir = temp_dir();
+    let keys = MemoryKeyStore::new();
+    let mut store = Store::open(dir.path(), &keys).unwrap();
+    let a = item(&store, 1, image(64, 3));
+    let b = item(&store, 2, image(64, 4));
+    store.save(&a, &Limits::default()).unwrap();
+    store.save(&b, &Limits::default()).unwrap();
+    store.save_annotation(a.id, b"demo record").unwrap();
+    drop(store);
+    let raw = rusqlite::Connection::open(dir.path().join(DATABASE_FILE)).unwrap();
+    raw.execute(
+        "UPDATE items SET annotation = (SELECT annotation FROM items WHERE id = ?1) WHERE id = ?2",
+        [a.id.as_bytes().as_slice(), b.id.as_bytes().as_slice()],
+    )
+    .unwrap();
+    drop(raw);
+
+    let store = Store::open(dir.path(), &keys).unwrap();
+
+    assert!(store.annotation(a.id).unwrap().is_some());
+    assert!(matches!(store.annotation(b.id), Err(StoreError::Unseal)));
+}
+
+#[test]
+fn a_version_4_history_is_migrated_and_keeps_its_items() {
+    let dir = temp_dir();
+    let keys = MemoryKeyStore::new();
+    let mut store = Store::open(dir.path(), &keys).unwrap();
+    let kept = item(&store, 1, image(64, 3));
+    store.save(&kept, &Limits::default()).unwrap();
+    store.set_thumbnail(kept.id, b"demo thumbnail").unwrap();
+    drop(store);
+    let raw = rusqlite::Connection::open(dir.path().join(DATABASE_FILE)).unwrap();
+    raw.execute_batch("ALTER TABLE items DROP COLUMN annotation; PRAGMA user_version = 4;")
+        .unwrap();
+    drop(raw);
+
+    let mut store = Store::open(dir.path(), &keys).unwrap();
+
+    assert_eq!(store.load().unwrap().items, vec![kept.clone()]);
+    assert_eq!(
+        store.thumbnail(kept.id).unwrap().unwrap().expose(),
+        b"demo thumbnail".as_slice()
+    );
+    assert_eq!(store.annotation(kept.id).unwrap(), None);
+    assert!(store.save_annotation(kept.id, b"demo record").unwrap());
+    drop(store);
+    let version = rusqlite::Connection::open(dir.path().join(DATABASE_FILE))
+        .unwrap()
+        .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+        .unwrap();
+    assert_eq!(version, SCHEMA_VERSION);
 }
 
 /// The sealed body of `id`, read straight from the file (the store must be closed).

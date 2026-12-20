@@ -8,7 +8,7 @@
 use cy_filter::{Capture, DropReason};
 use cy_model::{ImageFormat, PNG_SIGNATURE, Representation, SecretBytes, Sensitivity, SourceApp};
 
-use crate::{Engine, EngineError, IngestOutcome, IngestReport};
+use crate::{Engine, EngineError, IngestOutcome, IngestReport, SavedAnnotation};
 
 /// Largest screenshot or edited export kept, in bytes (D-10).
 pub const MAX_SCREENSHOT_BYTES: usize = 20 * 1024 * 1024;
@@ -30,7 +30,7 @@ pub enum ImageOrigin {
 }
 
 /// An encoded image made by Supercy, with the thumbnail the shell made for the list.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct OwnImage {
     /// PNG or JPEG.
     pub format: ImageFormat,
@@ -44,6 +44,8 @@ pub struct OwnImage {
     pub thumbnail: Option<Vec<u8>>,
     /// Screenshot or edited export.
     pub origin: ImageOrigin,
+    /// For an edited export, what the editor needs to reopen it; kept with the item when valid.
+    pub annotation: Option<SavedAnnotation>,
 }
 
 impl OwnImage {
@@ -109,10 +111,13 @@ impl Engine {
             };
             self.keep(capture, now_ms)?
         };
-        if let (IngestOutcome::Stored { id, .. } | IngestOutcome::Updated { id }, Some(thumbnail)) =
-            (&outcome, &image.thumbnail)
-        {
-            self.save_thumbnail(*id, thumbnail)?;
+        if let IngestOutcome::Stored { id, .. } | IngestOutcome::Updated { id } = &outcome {
+            if let Some(thumbnail) = &image.thumbnail {
+                self.save_thumbnail(*id, thumbnail)?;
+            }
+            if let Some(annotation) = &image.annotation {
+                self.save_annotation(*id, annotation)?;
+            }
         }
         Ok(IngestReport {
             outcome,

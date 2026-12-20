@@ -484,6 +484,7 @@ impl Editor {
             height: pixels.height,
             thumbnail,
             origin: ImageOrigin::Edited,
+            annotation: None,
         };
         let _ = self.engine.ingest_image(edited, now_ms());
     }

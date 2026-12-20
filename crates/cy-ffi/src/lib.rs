@@ -34,8 +34,8 @@ pub use engine::{
 };
 pub use error::{KeystoreError, SupercyError};
 pub use images::{
-    CapturedImage, ImageOrigin, annotation_source_id, max_saved_pins_bytes, max_screenshot_bytes,
-    screenshot_source_id,
+    CapturedImage, ImageOrigin, SavedAnnotation, annotation_source_id, max_saved_pins_bytes,
+    max_screenshot_bytes, screenshot_source_id,
 };
 pub use keystore::Keystore;
 pub use settings::{

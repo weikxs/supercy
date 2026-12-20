@@ -10,7 +10,7 @@
 use cy_annotate::{BaseImage, Command, Document, ExportFormat, Point, ShapeKind, Style, export};
 use cy_engine::{
     ANNOTATION_SOURCE_ID, DropReason, Engine, ImageOrigin, IngestOutcome, MAX_SCREENSHOT_BYTES,
-    OwnImage, SCREENSHOT_SOURCE_ID, Settings,
+    OwnImage, SCREENSHOT_SOURCE_ID, SavedAnnotation, Settings,
 };
 use cy_model::{ImageFormat, ItemId, PNG_SIGNATURE, RepKind, Representation};
 use cy_platform::MemoryKeyStore;
@@ -34,6 +34,7 @@ fn screenshot(bytes: Vec<u8>) -> OwnImage {
         height: 48,
         thumbnail: None,
         origin: ImageOrigin::Screenshot,
+        annotation: None,
     }
 }
 
@@ -255,4 +256,113 @@ fn an_edited_export_is_a_new_item_and_the_original_is_unchanged() {
     drop(engine);
     let reopened = open(&dir, &keys);
     assert_eq!(reopened.len(), 2);
+}
+
+fn saved(base_png: Vec<u8>, scale: f32) -> SavedAnnotation {
+    SavedAnnotation {
+        base_png,
+        scale,
+        document: b"demo document bytes".to_vec(),
+    }
+}
+
+fn edited(bytes: Vec<u8>, annotation: Option<SavedAnnotation>) -> OwnImage {
+    OwnImage {
+        origin: ImageOrigin::Edited,
+        annotation,
+        ..screenshot(bytes)
+    }
+}
+
+#[test]
+fn an_edited_export_keeps_its_annotation_source_across_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = MemoryKeyStore::new();
+    let mut engine = open(&dir, &keys);
+    let source = saved(demo_png(), 2.0);
+    let plain = stored(&mut engine, screenshot(png_like(300, 1)), T0);
+
+    let copy = stored(
+        &mut engine,
+        edited(png_like(400, 2), Some(source.clone())),
+        T0 + 1,
+    );
+
+    assert_eq!(engine.annotation(copy).unwrap(), Some(source.clone()));
+    assert_eq!(engine.annotation(plain).unwrap(), None);
+    drop(engine);
+    let reopened = open(&dir, &keys);
+    assert_eq!(reopened.annotation(copy).unwrap(), Some(source));
+}
+
+#[test]
+fn an_invalid_annotation_source_is_not_kept_but_the_image_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = MemoryKeyStore::new();
+    let mut engine = open(&dir, &keys);
+    let cases = [
+        saved(demo_png(), 0.25),
+        saved(demo_png(), 9.0),
+        saved(demo_png(), f32::NAN),
+        saved(b"not a png".to_vec(), 1.0),
+    ];
+    for (n, source) in cases.into_iter().enumerate() {
+        let fill = u8::try_from(n).unwrap() + 10;
+        let id = stored(&mut engine, edited(png_like(300, fill), Some(source)), T0);
+        assert_eq!(engine.annotation(id).unwrap(), None);
+    }
+    assert_eq!(engine.len(), 4);
+}
+
+#[test]
+fn the_same_export_again_replaces_its_annotation_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = MemoryKeyStore::new();
+    let mut engine = open(&dir, &keys);
+    let id = stored(
+        &mut engine,
+        edited(png_like(300, 5), Some(saved(demo_png(), 1.0))),
+        T0,
+    );
+    let newer = saved(demo_png(), 3.0);
+
+    let again = engine
+        .ingest_image(edited(png_like(300, 5), Some(newer.clone())), T0 + 1)
+        .unwrap();
+
+    assert_eq!(again.outcome, IngestOutcome::Updated { id });
+    assert_eq!(engine.annotation(id).unwrap(), Some(newer));
+}
+
+#[test]
+fn deleting_an_edited_item_deletes_its_annotation_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = MemoryKeyStore::new();
+    let mut engine = open(&dir, &keys);
+    let id = stored(
+        &mut engine,
+        edited(png_like(300, 6), Some(saved(demo_png(), 1.0))),
+        T0,
+    );
+
+    engine.delete(id).unwrap();
+
+    assert_eq!(engine.annotation(id).unwrap(), None);
+}
+
+#[test]
+fn a_damaged_annotation_record_reads_as_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = MemoryKeyStore::new();
+    let mut engine = open(&dir, &keys);
+    let id = stored(&mut engine, edited(png_like(300, 7), None), T0);
+    drop(engine);
+    let mut store = cy_store::Store::open(dir.path(), &keys).unwrap();
+    store.save_annotation(id, b"not a cbor record").unwrap();
+    drop(store);
+
+    let engine = open(&dir, &keys);
+
+    assert_eq!(engine.annotation(id).unwrap(), None);
+    assert_eq!(engine.len(), 1);
 }

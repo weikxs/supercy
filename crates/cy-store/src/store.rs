@@ -309,6 +309,27 @@ impl Store {
         crate::thumbs::read(&self.conn, &self.keys, id)
     }
 
+    /// Stores the annotation source of item `id` (sealed, at most
+    /// [`crate::MAX_ANNOTATION_BYTES`]), replacing any earlier one; returns whether the item
+    /// exists. Deleting or evicting the item deletes it too.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::OutOfRange`] for an empty or too large record; encryption or database
+    /// failures.
+    pub fn save_annotation(&mut self, id: ItemId, bytes: &[u8]) -> Result<bool, StoreError> {
+        crate::annotation::write(&self.conn, &self.keys, id, bytes)
+    }
+
+    /// The annotation source of item `id`, if it has one.
+    ///
+    /// # Errors
+    ///
+    /// Database failures, or [`StoreError::Unseal`] when it cannot be decrypted.
+    pub fn annotation(&self, id: ItemId) -> Result<Option<SecretBytes>, StoreError> {
+        crate::annotation::read(&self.conn, &self.keys, id)
+    }
+
     /// The sealed record stored under `key`, if any.
     ///
     /// # Errors

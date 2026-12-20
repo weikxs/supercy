@@ -15,9 +15,9 @@ use cy_ffi::{
     AnnotationColor, AnnotationCommand, AnnotationDocument, AnnotationError, AnnotationPoint,
     AnnotationRect, AnnotationShapeKind, AnnotationStyle, CapturedImage, DropReason,
     ExportImageFormat, FileNameParts, ImageFormat, ImageOrigin, IngestOutcome, Keystore,
-    KeystoreError, PasteRepresentation, ResizeHandle, SupercyEngine, annotation_file_name,
-    annotation_source_id, annotation_style_constants, annotation_target_path, max_screenshot_bytes,
-    screenshot_source_id,
+    KeystoreError, PasteRepresentation, ResizeHandle, SavedAnnotation, SupercyEngine, SupercyError,
+    annotation_file_name, annotation_source_id, annotation_style_constants, annotation_target_path,
+    max_screenshot_bytes, screenshot_source_id,
 };
 
 const T0: u64 = 1_700_000_000_000;
@@ -382,6 +382,7 @@ fn screenshots_and_edited_exports_enter_the_history() {
         height: 20,
         thumbnail: Some(png(3, 2)),
         origin,
+        annotation: None,
     };
     let original = match engine
         .ingest_image(image(shot.clone(), ImageOrigin::Screenshot), T0)
@@ -424,4 +425,94 @@ fn screenshots_and_edited_exports_enter_the_history() {
     );
     assert_eq!(max_screenshot_bytes(), 20 * 1024 * 1024);
     assert_ne!(screenshot_source_id(), annotation_source_id());
+}
+
+fn open_engine(dir: &tempfile::TempDir) -> Arc<SupercyEngine> {
+    SupercyEngine::open(
+        dir.path().to_string_lossy().into_owned(),
+        Arc::new(DemoKeychain::default()),
+        T0,
+    )
+    .unwrap()
+}
+
+fn stored_id(engine: &SupercyEngine, image: CapturedImage, at: u64) -> String {
+    match engine.ingest_image(image, at).unwrap().outcome {
+        IngestOutcome::Stored { id, .. } => id,
+        other => panic!("expected Stored, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_edited_export_reopens_in_the_editor_from_its_saved_annotation() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open_engine(&dir);
+    let base = png(40, 30);
+    let document = AnnotationDocument::from_png(base.clone(), 2.0).unwrap();
+    add(
+        &document,
+        AnnotationShapeKind::Line {
+            from: point(1.0, 1.0),
+            to: point(15.0, 12.0),
+        },
+    );
+    let saved = SavedAnnotation {
+        base_png: base,
+        scale: 2.0,
+        document: document.save().unwrap(),
+    };
+    let edited = CapturedImage {
+        format: ImageFormat::Png,
+        bytes: document.export(ExportImageFormat::Png).unwrap(),
+        width: 40,
+        height: 30,
+        thumbnail: None,
+        origin: ImageOrigin::Edited,
+        annotation: Some(saved.clone()),
+    };
+    let id = stored_id(&engine, edited, T0);
+
+    let back = engine.annotation(id).unwrap().unwrap();
+
+    assert_eq!(back, saved);
+    let reopened =
+        AnnotationDocument::from_saved(back.base_png, back.scale, back.document).unwrap();
+    assert_eq!(reopened.shapes(), document.shapes());
+}
+
+#[test]
+fn items_without_a_saved_annotation_read_as_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open_engine(&dir);
+    let plain = CapturedImage {
+        format: ImageFormat::Png,
+        bytes: png(10, 10),
+        width: 10,
+        height: 10,
+        thumbnail: None,
+        origin: ImageOrigin::Screenshot,
+        annotation: None,
+    };
+    let invalid = CapturedImage {
+        bytes: png(12, 12),
+        width: 12,
+        height: 12,
+        origin: ImageOrigin::Edited,
+        annotation: Some(SavedAnnotation {
+            base_png: png(12, 12),
+            scale: 0.0,
+            document: Vec::new(),
+        }),
+        ..plain.clone()
+    };
+    let plain_id = stored_id(&engine, plain, T0);
+    let invalid_id = stored_id(&engine, invalid, T0 + 1);
+
+    assert_eq!(engine.annotation(plain_id).unwrap(), None);
+    assert_eq!(engine.annotation(invalid_id).unwrap(), None);
+    assert_eq!(engine.annotation("0".repeat(32)).unwrap(), None);
+    assert!(matches!(
+        engine.annotation("not an id".into()),
+        Err(SupercyError::InvalidId { .. })
+    ));
 }

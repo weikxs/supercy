@@ -5,10 +5,10 @@ use rusqlite::Connection;
 use crate::StoreError;
 
 /// The newest schema this build reads and writes.
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 /// Migration `n` (0-based) moves the schema from version `n` to `n + 1`.
-const MIGRATIONS: &[&str] = &[V1, V2, V3, V4];
+const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5];
 
 const V1: &str = "
 CREATE TABLE items (
@@ -49,6 +49,9 @@ CREATE UNIQUE INDEX items_pin_key ON items(pin_key) WHERE pin_key IS NOT NULL;
 
 /// Version 4: a small sealed thumbnail per image item, for the history list.
 const V4: &str = "ALTER TABLE items ADD COLUMN thumb BLOB;";
+
+/// Version 5: the sealed annotation source of an edited image, so the editor can reopen it.
+const V5: &str = "ALTER TABLE items ADD COLUMN annotation BLOB;";
 
 /// The schema version stored in the database.
 pub(crate) fn version(conn: &Connection) -> Result<i64, StoreError> {

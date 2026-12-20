@@ -188,6 +188,7 @@ impl App {
             height: shot.height,
             thumbnail: shot.thumbnail,
             origin: ImageOrigin::Screenshot,
+            annotation: None,
         };
         if let Err(error) = self.engine.ingest_image(image, now_ms()) {
             self.notify(error.to_string(), true);
