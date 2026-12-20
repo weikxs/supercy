@@ -44,7 +44,7 @@ pub struct Strings {
     /// The annotation editor's title.
     pub editor_title: &'static str,
     /// The editor's tools, in `annotate::Tool::ALL` order.
-    pub tools: [&'static str; 9],
+    pub tools: [&'static str; 13],
     /// Editor buttons.
     pub color: &'static str,
     /// Editor buttons.
@@ -133,15 +133,19 @@ const ENGLISH: Strings = Strings {
     pins_skipped: "Empty, skipped",
     editor_title: "Supercy Annotation",
     tools: [
+        "Select",
         "Rectangle",
         "Ellipse",
         "Line",
         "Arrow",
         "Pen",
         "Highlighter",
+        "Text",
         "Step",
         "Mosaic",
         "Blur",
+        "Eraser",
+        "Crop",
     ],
     color: "Colour",
     width: "Width",
@@ -199,15 +203,19 @@ const CHINESE: Strings = Strings {
     pins_skipped: "内容为空，已跳过",
     editor_title: "Supercy 标注",
     tools: [
+        "选择",
         "矩形",
         "椭圆",
         "直线",
         "箭头",
         "画笔",
         "荧光笔",
+        "文字",
         "序号",
         "马赛克",
         "模糊",
+        "橡皮擦",
+        "裁剪",
     ],
     color: "颜色",
     width: "粗细",
