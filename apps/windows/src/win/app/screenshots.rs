@@ -295,7 +295,7 @@ fn frame_bounds(window: HWND) -> Option<RECT> {
     let read = unsafe {
         DwmGetWindowAttribute(
             window,
-            DWMWA_EXTENDED_FRAME_BOUNDS,
+            DWMWA_EXTENDED_FRAME_BOUNDS as u32,
             (&raw mut bounds).cast(),
             size_of::<RECT>() as u32,
         )
