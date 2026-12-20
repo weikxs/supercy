@@ -1375,7 +1375,8 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func annotation(id: String) throws  -> SavedAnnotation?
     
     /**
-     * Deletes the history (optionally keeping pinned items); returns how many items were deleted.
+     * Deletes the history now (optionally keeping pinned items); returns how many items were
+     * deleted.
      *
      * # Errors
      *
@@ -1393,7 +1394,7 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func createSnippetGroup(name: String) throws  -> String
     
     /**
-     * Deletes an item; returns whether it existed.
+     * Deletes an item now; returns whether it existed.
      *
      * # Errors
      *
@@ -1803,7 +1804,8 @@ open func annotation(id: String)throws  -> SavedAnnotation?  {
 }
     
     /**
-     * Deletes the history (optionally keeping pinned items); returns how many items were deleted.
+     * Deletes the history now (optionally keeping pinned items); returns how many items were
+     * deleted.
      *
      * # Errors
      *
@@ -1833,7 +1835,7 @@ open func createSnippetGroup(name: String)throws  -> String  {
 }
     
     /**
-     * Deletes an item; returns whether it existed.
+     * Deletes an item now; returns whether it existed.
      *
      * # Errors
      *
@@ -4594,6 +4596,22 @@ public struct Settings {
      * Interface language.
      */
     public var language: Language
+    /**
+     * Sync the history with paired devices (off by default).
+     */
+    public var syncEnabled: Bool
+    /**
+     * Sync is paused; items copied meanwhile are never synced.
+     */
+    public var syncPaused: Bool
+    /**
+     * Write items received from other devices to the clipboard (off by default).
+     */
+    public var syncWriteToClipboard: Bool
+    /**
+     * Clearing the history clears unpinned items on the other devices too (on by default).
+     */
+    public var syncClear: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4705,7 +4723,19 @@ public struct Settings {
          */hideDesktopIcons: Bool, 
         /**
          * Interface language.
-         */language: Language) {
+         */language: Language, 
+        /**
+         * Sync the history with paired devices (off by default).
+         */syncEnabled: Bool, 
+        /**
+         * Sync is paused; items copied meanwhile are never synced.
+         */syncPaused: Bool, 
+        /**
+         * Write items received from other devices to the clipboard (off by default).
+         */syncWriteToClipboard: Bool, 
+        /**
+         * Clearing the history clears unpinned items on the other devices too (on by default).
+         */syncClear: Bool) {
         self.maxItems = maxItems
         self.maxTextBytes = maxTextBytes
         self.maxImageBytes = maxImageBytes
@@ -4742,6 +4772,10 @@ public struct Settings {
         self.restorePins = restorePins
         self.hideDesktopIcons = hideDesktopIcons
         self.language = language
+        self.syncEnabled = syncEnabled
+        self.syncPaused = syncPaused
+        self.syncWriteToClipboard = syncWriteToClipboard
+        self.syncClear = syncClear
     }
 }
 
@@ -4860,6 +4894,18 @@ extension Settings: Equatable, Hashable {
         if lhs.language != rhs.language {
             return false
         }
+        if lhs.syncEnabled != rhs.syncEnabled {
+            return false
+        }
+        if lhs.syncPaused != rhs.syncPaused {
+            return false
+        }
+        if lhs.syncWriteToClipboard != rhs.syncWriteToClipboard {
+            return false
+        }
+        if lhs.syncClear != rhs.syncClear {
+            return false
+        }
         return true
     }
 
@@ -4900,6 +4946,10 @@ extension Settings: Equatable, Hashable {
         hasher.combine(restorePins)
         hasher.combine(hideDesktopIcons)
         hasher.combine(language)
+        hasher.combine(syncEnabled)
+        hasher.combine(syncPaused)
+        hasher.combine(syncWriteToClipboard)
+        hasher.combine(syncClear)
     }
 }
 
@@ -4947,7 +4997,11 @@ public struct FfiConverterTypeSettings: FfiConverterRustBuffer {
                 captureDefault: FfiConverterTypeCaptureDefault.read(from: &buf), 
                 restorePins: FfiConverterBool.read(from: &buf), 
                 hideDesktopIcons: FfiConverterBool.read(from: &buf), 
-                language: FfiConverterTypeLanguage.read(from: &buf)
+                language: FfiConverterTypeLanguage.read(from: &buf), 
+                syncEnabled: FfiConverterBool.read(from: &buf), 
+                syncPaused: FfiConverterBool.read(from: &buf), 
+                syncWriteToClipboard: FfiConverterBool.read(from: &buf), 
+                syncClear: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -4988,6 +5042,10 @@ public struct FfiConverterTypeSettings: FfiConverterRustBuffer {
         FfiConverterBool.write(value.restorePins, into: &buf)
         FfiConverterBool.write(value.hideDesktopIcons, into: &buf)
         FfiConverterTypeLanguage.write(value.language, into: &buf)
+        FfiConverterBool.write(value.syncEnabled, into: &buf)
+        FfiConverterBool.write(value.syncPaused, into: &buf)
+        FfiConverterBool.write(value.syncWriteToClipboard, into: &buf)
+        FfiConverterBool.write(value.syncClear, into: &buf)
     }
 }
 
@@ -8748,13 +8806,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_annotation() != 65358) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_clear() != 27353) {
+    if (uniffi_cy_ffi_checksum_method_supercyengine_clear() != 17840) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_create_snippet_group() != 65528) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_delete() != 54983) {
+    if (uniffi_cy_ffi_checksum_method_supercyengine_delete() != 50670) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_delete_snippet() != 52757) {
