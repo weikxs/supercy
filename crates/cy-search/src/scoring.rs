@@ -251,29 +251,13 @@ pub(crate) fn lower(c: char) -> char {
 }
 
 /// Bit set of the characters in a text, for cheap rejection: a term can only match a text whose
-/// mask contains the term's mask. ASCII letters and digits have a bit each (case-insensitive);
-/// other characters share the remaining bits.
+/// mask contains the term's mask.
 pub(crate) fn char_mask(chars: impl Iterator<Item = char>) -> u64 {
     chars.fold(0, |mask, c| mask | bit(c))
 }
 
-/// Bits for the letters `a` to `z` and the digits `0` to `9`.
-const ALPHANUMERIC_BITS: u32 = 36;
-
 fn bit(c: char) -> u64 {
-    let c = c.to_ascii_lowercase();
-    let index = match c {
-        'a'..='z' => u32::from(c) - u32::from('a'),
-        '0'..='9' => 26 + u32::from(c) - u32::from('0'),
-        _ => ALPHANUMERIC_BITS + spread(u32::from(c), u64::BITS - ALPHANUMERIC_BITS),
-    };
-    1 << index
-}
-
-/// Hashes `value` into `0..range` without dividing (this runs for every indexed character).
-fn spread(value: u32, range: u32) -> u32 {
-    let hashed = u64::from(value.wrapping_mul(0x9E37_79B9));
-    u32::try_from((hashed * u64::from(range)) >> 32).unwrap_or(0)
+    1 << (u32::from(c.to_ascii_lowercase()) % 64)
 }
 
 #[cfg(test)]

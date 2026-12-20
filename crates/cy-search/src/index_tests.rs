@@ -18,7 +18,7 @@ fn text(max: usize) -> impl Strategy<Value = String> {
         .prop_map(|chars| chars.into_iter().collect::<String>())
 }
 
-/// Search as it was before scoring was rewritten: the old mask, the old scorer, every hit
+/// Search as it was before scoring was rewritten: the mask, the old scorer, every hit
 /// sorted.
 fn reference_search(
     index: &SearchIndex,
@@ -37,9 +37,9 @@ fn reference_search(
             .filter(|e| kind_matches(kind, e.kind))
             .filter(|e| {
                 let hays: Vec<&str> = e.haystacks(true).collect();
-                let mask = reference::char_mask(hays.iter().flat_map(|h| h.chars()));
+                let mask = char_mask(hays.iter().flat_map(|h| h.chars()));
                 query.terms().iter().all(|t| {
-                    let m = reference::char_mask(t.iter().copied());
+                    let m = char_mask(t.iter().copied());
                     mask & m == m
                 })
             })

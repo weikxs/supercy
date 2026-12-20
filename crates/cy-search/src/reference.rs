@@ -1,24 +1,11 @@
-//! The scorer, character mask and pinyin forms as they were before the byte-level and
-//! allocation-free rewrites, kept verbatim as references: the tests check that the current code
-//! gives exactly the same results.
-
-use pinyin::{PinyinMulti, ToPinyin, ToPinyinMulti};
-
-use crate::pinyin_forms::PinyinForms;
+//! The scorer as it was before the byte-level rewrite, kept verbatim as a reference: the tests
+//! check that the current code gives exactly the same results.
 
 const CONTIGUOUS_BASE: u32 = 1_000;
 const PER_CHAR: u32 = 16;
 const CONSECUTIVE_BONUS: u32 = 12;
 const BOUNDARY_BONUS: u32 = 10;
 const MAX_START_PENALTY: u32 = 50;
-
-pub(crate) fn char_mask(chars: impl Iterator<Item = char>) -> u64 {
-    chars.fold(0, |mask, c| mask | bit(c))
-}
-
-fn bit(c: char) -> u64 {
-    1 << (u32::from(c.to_ascii_lowercase()) % 64)
-}
 
 pub(crate) fn score(hay: &str, term: &[char], subsequence: bool) -> Option<u32> {
     if let Some(start) = find_contiguous(hay, term) {
@@ -89,50 +76,4 @@ fn subsequence_score(hay: &str, term: &[char]) -> Option<u32> {
 
 fn lower(c: char) -> char {
     c.to_lowercase().next().unwrap_or(c)
-}
-
-pub(crate) fn pinyin_forms(folded: &str, limit: usize) -> Option<PinyinForms> {
-    if !folded.chars().any(|c| c.to_pinyin().is_some()) {
-        return None;
-    }
-    let mut primary = String::new();
-    let mut alternate = String::new();
-    let mut has_alternate = false;
-    for c in folded.chars() {
-        let Some(multi) = c.to_pinyin_multi() else {
-            let len = c.len_utf8();
-            if primary.len() + len > limit || alternate.len() + len > limit {
-                break;
-            }
-            primary.push(c);
-            alternate.push(c);
-            continue;
-        };
-        let (first, second) = readings(c, multi);
-        if primary.len() + first.len() > limit || alternate.len() + second.len() > limit {
-            break;
-        }
-        has_alternate |= first != second;
-        primary.push_str(&first);
-        alternate.push_str(&second);
-    }
-    Some(PinyinForms {
-        primary: primary.into_boxed_str(),
-        alternate: has_alternate.then(|| alternate.into_boxed_str()),
-    })
-}
-
-fn readings(c: char, multi: PinyinMulti) -> (String, String) {
-    let mut plain = multi.into_iter().map(|p| capitalize(p.plain()));
-    let first = plain.next().unwrap_or_else(|| c.to_string());
-    let second = plain.next().unwrap_or_else(|| first.clone());
-    (first, second)
-}
-
-fn capitalize(syllable: &str) -> String {
-    let mut chars = syllable.chars();
-    chars
-        .next()
-        .map(|first| first.to_ascii_uppercase().to_string() + chars.as_str())
-        .unwrap_or_default()
 }

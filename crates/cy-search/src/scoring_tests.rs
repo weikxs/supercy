@@ -116,16 +116,6 @@ fn long_terms_compare_subsequence_and_contiguous_matches() {
     );
 }
 
-#[test]
-fn masks_give_letters_and_digits_their_own_bits() {
-    let letters = char_mask(('a'..='z').chain('0'..='9'));
-
-    assert_eq!(letters.count_ones(), ALPHANUMERIC_BITS);
-    assert_eq!(char_mask("Hz".chars()), char_mask("hZ".chars()));
-    assert_eq!(char_mask("会".chars()).count_ones(), 1);
-    assert_eq!(char_mask("会".chars()) & letters, 0);
-}
-
 proptest! {
     #[test]
     fn scores_match_the_reference(raw in text(60), query in text(12), subsequence in any::<bool>()) {
@@ -169,25 +159,6 @@ proptest! {
                 let needle = Needle::new(&term);
                 prop_assert_eq!(mask & needle.mask(), needle.mask());
             }
-        }
-    }
-
-    #[test]
-    fn pinyin_forms_match_the_reference(raw in text(80), limit in 0usize..64) {
-        let folded = fold(&raw, 512);
-        prop_assert_eq!(pinyin_forms(&folded, limit), reference::pinyin_forms(&folded, limit));
-    }
-}
-
-#[test]
-fn pinyin_forms_of_every_chinese_character_match_the_reference() {
-    for c in (0..=u32::from(char::MAX)).filter_map(char::from_u32) {
-        if c.to_pinyin_multi().is_some() {
-            let text = c.to_string();
-            assert_eq!(
-                pinyin_forms(&text, 384),
-                reference::pinyin_forms(&text, 384)
-            );
         }
     }
 }

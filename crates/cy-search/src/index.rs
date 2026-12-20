@@ -104,10 +104,7 @@ struct Entry {
     copy_count: u32,
     text: Box<str>,
     pinyin: Option<Box<PinyinForms>>,
-    /// Character mask of the text and the pinyin forms (fuzzy matching).
     mask: u64,
-    /// Character mask of the text alone (exact matching).
-    text_mask: u64,
 }
 
 impl Entry {
@@ -119,8 +116,7 @@ impl Entry {
                 .chars()
                 .chain(p.alternate.iter().flat_map(|a| a.chars()))
         });
-        let text_mask = char_mask(text.chars());
-        let mask = text_mask | char_mask(pinyin_chars);
+        let mask = char_mask(text.chars().chain(pinyin_chars));
         Self {
             id: doc.id,
             kind: doc.kind,
@@ -132,7 +128,6 @@ impl Entry {
             text: text.into_boxed_str(),
             pinyin,
             mask,
-            text_mask,
         }
     }
 
@@ -145,12 +140,7 @@ impl Entry {
 
     /// Every term matches the text (or, for subsequence matching, a pinyin form).
     fn term_score(&self, needles: &[Needle<'_>], subsequence: bool) -> Option<u32> {
-        let mask = if subsequence {
-            self.mask
-        } else {
-            self.text_mask
-        };
-        if !needles.iter().all(|n| mask & n.mask() == n.mask()) {
+        if !needles.iter().all(|n| self.mask & n.mask() == n.mask()) {
             return None;
         }
         needles.iter().try_fold(0u32, |total, needle| {
