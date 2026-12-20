@@ -63,8 +63,8 @@ TESTS = swift_files("Tests/SupercyKitTests")
 SCREENSHOTS = swift_files("Tests/SupercyScreenshots")
 # The app's sources the screenshots compile: all but the entry point.
 APP_LIBRARY = [path for path in APP if pathlib.Path(path).name != "main.swift"]
-# The fakes (front app, system integration, in-memory engine) the screenshots share with the tests.
-TEST_SUPPORT = "Tests/SupercyKitTests/TestSupport.swift"
+# The fakes (front app, system integration, in-memory engine, demo sync) the screenshots share with the tests.
+TEST_SUPPORT = ["Tests/SupercyKitTests/TestSupport.swift", "Tests/SupercyKitTests/SyncDemo.swift"]
 
 objects: dict[str, dict] = {}
 
@@ -222,7 +222,7 @@ APP_TARGET = target("Supercy", APP_PRODUCT, "com.apple.product-type.application"
 TEST_TARGET = target("SupercyKitTests", TEST_PRODUCT, "com.apple.product-type.bundle.unit-test",
                      KIT + TESTS + [BINDINGS], TEST_SETTINGS)
 SCREENSHOTS_TARGET = target("SupercyScreenshots", SCREENSHOTS_PRODUCT, "com.apple.product-type.bundle.unit-test",
-                            KIT + APP_LIBRARY + [TEST_SUPPORT] + SCREENSHOTS + [BINDINGS], SCREENSHOTS_SETTINGS)
+                            KIT + APP_LIBRARY + TEST_SUPPORT + SCREENSHOTS + [BINDINGS], SCREENSHOTS_SETTINGS)
 
 ROOT = oid("project", "Supercy")
 objects[ROOT] = {

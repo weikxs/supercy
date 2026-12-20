@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 
 /// The README's screenshots: the app's real windows (history panel, settings, editor, a pin)
@@ -66,6 +67,50 @@ final class ScreenshotTests: XCTestCase {
             SettingsWindow.show(model, in: window, offscreen: false)
             WindowRenderer.settle(2)
             try write(window, "macos-settings-\(name)")
+            window.orderOut(nil)
+        }
+    }
+
+    func testSettingsDevicesTab() throws {
+        for (name, appearance) in Self.appearances {
+            NSApp.appearance = NSAppearance(named: appearance)
+            let model = try SettingsModel(engine: try makeEngine(self), system: FakeSystem())
+            model.update { $0.syncEnabled = true }
+            let control = FakeSyncControl()
+            control.overview = SyncDemo.overview(now: demoNow)
+            let devices = DevicesViewModel(control: control, scheduler: ManualScheduler(), clock: ManualClock(demoNow),
+                                           suggestedName: "Demo Mac")
+            let window = SettingsWindow.make()
+            window.isReleasedWhenClosed = false
+            SettingsWindow.show(model, devices: devices, tab: .devices, in: window, offscreen: false)
+            WindowRenderer.settle(2)
+            try write(window, "macos-settings-devices-\(name)")
+            window.orderOut(nil)
+        }
+    }
+
+    func testPairingWindow() throws {
+        for (name, appearance) in Self.appearances {
+            NSApp.appearance = NSAppearance(named: appearance)
+            let control = FakeSyncControl()
+            control.overview = SyncDemo.overview(now: demoNow)
+            let devices = DevicesViewModel(control: control, scheduler: ManualScheduler(), clock: ManualClock(demoNow),
+                                           suggestedName: "Demo Mac")
+            devices.addDevice()
+            let invite = SyncDemo.invite
+            control.pairing.invite = PairingState.Invite(qrText: invite.qrText, code: invite.code,
+                                                         shortFingerprint: invite.shortFingerprint,
+                                                         expiresAtMs: invite.expiresAtMs)
+            control.pairing.peerConnected = true
+            devices.pollPairing()
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 300), styleMask: [.titled],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: PairingView(model: devices))
+            window.center()
+            window.orderFront(nil)
+            WindowRenderer.settle(1)
+            try write(window, "macos-pairing-\(name)")
             window.orderOut(nil)
         }
     }
