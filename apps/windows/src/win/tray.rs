@@ -6,15 +6,18 @@ use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::Shell::{NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, DestroyIcon, DestroyMenu,
-    GetSystemMetrics, HICON, LoadIconW, PostMessageW, SetForegroundWindow, TrackPopupMenu,
+    GetSystemMetrics, HICON, HMENU, LoadIconW, PostMessageW, SetForegroundWindow, TrackPopupMenu,
 };
 
 use super::consts::{
-    ICON_VERSION, IDI_APPLICATION, MF_CHECKED, MF_SEPARATOR, MF_STRING, NIF_ICON, NIF_MESSAGE,
-    NIF_TIP, NIM_ADD, NIM_DELETE, SM_CXSMICON, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    WM_APP,
+    ICON_VERSION, IDI_APPLICATION, MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, NIF_ICON,
+    NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, SM_CXSMICON, TPM_NONOTIFY, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, WM_APP,
 };
 use super::system::cursor;
+use cy_ffi::Settings;
+
+use crate::preferences::{ALL, Preference};
 use crate::strings::Strings;
 use crate::text::wide;
 
@@ -108,14 +111,30 @@ pub fn remove(window: HWND) {
     unsafe { Shell_NotifyIconW(NIM_DELETE, &raw const data) };
 }
 
-/// Shows the menu at the pointer and returns the chosen item. Pausing shows only Resume while
-/// paused, and the pause choices otherwise.
-pub fn choose(
-    window: HWND,
-    strings: &Strings,
-    paused: bool,
-    starts_with_windows: bool,
-) -> Option<MenuItem> {
+/// What the menu shows ticked or hidden.
+pub struct MenuState {
+    /// Recording is paused: only Resume is offered, not the pause choices.
+    pub paused: bool,
+    /// Windows starts Supercy at sign-in.
+    pub starts_with_windows: bool,
+    /// The settings, for the Settings submenu (left out when they cannot be read).
+    pub settings: Option<Settings>,
+}
+
+/// What was chosen in the menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chosen {
+    /// A command of the main menu.
+    Item(MenuItem),
+    /// An entry of the Settings submenu.
+    Preference(Preference),
+}
+
+/// Ids of the Settings submenu's entries start here, after the main menu's.
+const PREFERENCE_BASE: usize = 100;
+
+/// Shows the menu at the pointer and returns what was chosen.
+pub fn choose(window: HWND, strings: &Strings, state: &MenuState) -> Option<Chosen> {
     let label = |item: MenuItem| match item {
         MenuItem::Open => strings.open_history,
         MenuItem::Pause15 => strings.pause_15,
@@ -128,11 +147,13 @@ pub fn choose(
         MenuItem::Quit => strings.quit,
     };
     let shown = |item: MenuItem| match item {
-        MenuItem::Pause15 | MenuItem::Pause60 | MenuItem::PauseOpen => !paused,
-        MenuItem::Resume => paused,
+        MenuItem::Pause15 | MenuItem::Pause60 | MenuItem::PauseOpen => !state.paused,
+        MenuItem::Resume => state.paused,
         _ => true,
     };
-    // SAFETY: the menu is created, shown modally, and destroyed here; labels live for each call.
+    let tick = |on: bool| if on { MF_CHECKED } else { 0 };
+    // SAFETY: the menus are created, shown modally, and destroyed here (the submenu with its
+    // parent); labels live for each call.
     let chosen = unsafe {
         let menu = CreatePopupMenu();
         if menu.is_null() {
@@ -142,11 +163,14 @@ pub fn choose(
             if matches!(item, MenuItem::SkipNext | MenuItem::StartWithWindows) {
                 AppendMenuW(menu, MF_SEPARATOR, 0, null());
             }
+            if item == MenuItem::Quit {
+                append_settings(menu, strings, state.settings.as_ref());
+            }
             let text = wide(label(item));
-            let checked = item == MenuItem::StartWithWindows && starts_with_windows;
+            let checked = item == MenuItem::StartWithWindows && state.starts_with_windows;
             AppendMenuW(
                 menu,
-                MF_STRING | if checked { MF_CHECKED } else { 0 },
+                MF_STRING | tick(checked),
                 item as usize,
                 text.as_ptr(),
             );
@@ -167,5 +191,39 @@ pub fn choose(
         DestroyMenu(menu);
         chosen
     };
-    ITEMS.into_iter().find(|item| *item as i32 == chosen)
+    let chosen = usize::try_from(chosen).ok()?;
+    if let Some(index) = chosen.checked_sub(PREFERENCE_BASE) {
+        return ALL.get(index).copied().map(Chosen::Preference);
+    }
+    ITEMS
+        .into_iter()
+        .find(|item| *item as usize == chosen)
+        .map(Chosen::Item)
+}
+
+/// Adds the Settings submenu to `menu`, with the current choices ticked.
+fn append_settings(menu: HMENU, strings: &Strings, settings: Option<&Settings>) {
+    let Some(settings) = settings else { return };
+    // SAFETY: the submenu is handed to `menu`, which destroys it; labels live for each call.
+    unsafe {
+        let submenu = CreatePopupMenu();
+        if submenu.is_null() {
+            return;
+        }
+        for (index, preference) in ALL.into_iter().enumerate() {
+            if preference.starts_group() {
+                AppendMenuW(submenu, MF_SEPARATOR, 0, null());
+            }
+            let text = wide(preference.label(strings));
+            let flags = MF_STRING
+                | if preference.is_on(settings) {
+                    MF_CHECKED
+                } else {
+                    0
+                };
+            AppendMenuW(submenu, flags, PREFERENCE_BASE + index, text.as_ptr());
+        }
+        let title = wide(strings.settings);
+        AppendMenuW(menu, MF_POPUP, submenu as usize, title.as_ptr());
+    }
 }

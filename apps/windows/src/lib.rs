@@ -12,6 +12,7 @@ pub mod image;
 pub mod input;
 pub mod keystore;
 pub mod paste;
+pub mod preferences;
 pub mod snapshot;
 pub mod startup;
 pub mod strings;

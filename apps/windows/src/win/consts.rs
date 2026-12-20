@@ -94,3 +94,4 @@ pub const SM_CXSMICON: i32 = 49;
 pub const ICON_VERSION: u32 = 0x0003_0000;
 /// `WM_APP + 2`: another start of Supercy asks this one to open the history.
 pub const WM_OPEN_HISTORY: u32 = WM_APP + 2;
+pub const MF_POPUP: u32 = 0x10;
