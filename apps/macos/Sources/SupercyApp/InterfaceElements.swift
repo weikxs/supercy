@@ -18,19 +18,28 @@ enum InterfaceElements {
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(app, Float(point.x + origin.x), Float(point.y + origin.y), &hit) == .success,
               let element = hit,
-              let position: CGPoint = value(of: element, kAXPositionAttribute, as: .cgPoint, zero: .zero),
-              let size: CGSize = value(of: element, kAXSizeAttribute, as: .cgSize, zero: .zero)
+              let position = axPosition(of: element), let size = axSize(of: element)
         else { return nil }
         return CGRect(origin: CGPoint(x: position.x - origin.x, y: position.y - origin.y), size: size)
     }
 
-    private static func value<T>(of element: AXUIElement, _ attribute: String, as type: AXValueType, zero: T) -> T? {
+    private static func axPosition(of element: AXUIElement) -> CGPoint? {
+        guard let value = axValue(of: element, kAXPositionAttribute) else { return nil }
+        var point = CGPoint.zero
+        return AXValueGetValue(value, .cgPoint, &point) ? point : nil
+    }
+
+    private static func axSize(of element: AXUIElement) -> CGSize? {
+        guard let value = axValue(of: element, kAXSizeAttribute) else { return nil }
+        var size = CGSize.zero
+        return AXValueGetValue(value, .cgSize, &size) ? size : nil
+    }
+
+    private static func axValue(of element: AXUIElement, _ attribute: String) -> AXValue? {
         var raw: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &raw) == .success, let raw,
               CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
-        var result = zero
         // The type was checked above: this is an AXValue.
-        let axValue = unsafeBitCast(raw, to: AXValue.self)
-        return AXValueGetValue(axValue, type, &result) ? result : nil
+        return unsafeBitCast(raw, to: AXValue.self)
     }
 }
