@@ -39,10 +39,12 @@ pub enum MenuItem {
     SkipNext,
     Clear,
     StartWithWindows,
+    ExportPins,
+    ImportPins,
     Quit,
 }
 
-const ITEMS: [MenuItem; 10] = [
+const ITEMS: [MenuItem; 12] = [
     MenuItem::Open,
     MenuItem::Capture,
     MenuItem::Pause15,
@@ -52,6 +54,8 @@ const ITEMS: [MenuItem; 10] = [
     MenuItem::SkipNext,
     MenuItem::Clear,
     MenuItem::StartWithWindows,
+    MenuItem::ExportPins,
+    MenuItem::ImportPins,
     MenuItem::Quit,
 ];
 
@@ -147,6 +151,8 @@ pub fn choose(window: HWND, strings: &Strings, state: &MenuState) -> Option<Chos
         MenuItem::SkipNext => strings.skip_next,
         MenuItem::Clear => strings.clear_history,
         MenuItem::StartWithWindows => strings.start_with_windows,
+        MenuItem::ExportPins => strings.export_pins,
+        MenuItem::ImportPins => strings.import_pins,
         MenuItem::Quit => strings.quit,
     };
     let shown = |item: MenuItem| match item {
@@ -163,7 +169,10 @@ pub fn choose(window: HWND, strings: &Strings, state: &MenuState) -> Option<Chos
             return None;
         }
         for item in ITEMS.into_iter().filter(|item| shown(*item)) {
-            if matches!(item, MenuItem::SkipNext | MenuItem::StartWithWindows) {
+            if matches!(
+                item,
+                MenuItem::SkipNext | MenuItem::StartWithWindows | MenuItem::ExportPins
+            ) {
                 AppendMenuW(menu, MF_SEPARATOR, 0, null());
             }
             if item == MenuItem::Quit {

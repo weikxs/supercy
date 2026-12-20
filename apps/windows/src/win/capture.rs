@@ -21,7 +21,7 @@ use super::consts::{
     GWLP_USERDATA, SW_SHOW, WM_KEYDOWN, WM_LBUTTONUP, WM_RBUTTONUP, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_POPUP,
 };
-use super::system::instance;
+use super::system::{held_keys, instance};
 use crate::capture::{Area, Frozen, Point};
 use crate::input::vk;
 use crate::text::wide;
@@ -127,6 +127,8 @@ pub enum Intent {
     Pin,
     /// Copy the text in it (Ctrl).
     Read,
+    /// Save it to a file (Alt).
+    Save,
 }
 
 /// What the user chose.
@@ -298,7 +300,9 @@ fn handle(
             if let Some(start) = selecting.start.take() {
                 let area = Area::between(start, point_of(lparam, bounds), bounds);
                 if area.is_area() {
-                    let intent = if wparam & MK_CONTROL != 0 {
+                    let intent = if held_keys().alt {
+                        Intent::Save
+                    } else if wparam & MK_CONTROL != 0 {
                         Intent::Read
                     } else if wparam & MK_SHIFT != 0 {
                         Intent::Pin
