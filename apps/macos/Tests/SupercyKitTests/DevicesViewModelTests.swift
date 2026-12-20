@@ -28,6 +28,46 @@ final class DevicesViewModelTests: XCTestCase {
         XCTAssertTrue(scheduler.activeRepeating.isEmpty)
     }
 
+    func testAChangeReloadsTheShownPageOnceForABurst() throws {
+        model.appeared()
+        let loads = control.requests.count
+        control.overview.connected = 2
+
+        model.syncChanged()
+        model.syncChanged()
+        model.syncChanged()
+        XCTAssertEqual(control.requests.count, loads, "nothing is asked before the burst is over")
+        XCTAssertEqual(scheduler.once.count, 1)
+        try XCTUnwrap(scheduler.pendingOnce).block()
+
+        XCTAssertEqual(control.requests.count, loads + 1)
+        XCTAssertEqual(control.requests.last, .overview)
+        XCTAssertEqual(model.overview.connected, 2)
+        XCTAssertEqual(scheduler.activeRepeating.map(\.interval), [DevicesViewModel.refreshInterval])
+    }
+
+    func testAChangeAsksNothingWhenNeitherThePageNorAPairingIsShown() {
+        model.appeared()
+        model.disappeared()
+        let asked = control.requests.count
+
+        model.syncChanged()
+
+        XCTAssertTrue(scheduler.once.isEmpty)
+        XCTAssertEqual(control.requests.count, asked)
+    }
+
+    func testAPairingChangeIsAskedForWithoutReloadingAHiddenPage() throws {
+        model.addDevice()
+        control.pairing.phase = .paired
+
+        model.syncChanged()
+        try XCTUnwrap(scheduler.pendingOnce).block()
+
+        XCTAssertEqual(control.requests, [.openPairing(name: "Demo Mac (2)"), .pairingState])
+        XCTAssertEqual(model.pairing.phase, .paired)
+    }
+
     func testThisDevicesNameReplacesTheSuggestionButNotWhatIsBeingTyped() {
         control.overview = .empty
         model.refresh()
@@ -61,16 +101,17 @@ final class DevicesViewModelTests: XCTestCase {
         ])
     }
 
-    func testAddingADeviceShowsThePairingWindowAndFollowsIt() {
+    func testAddingADeviceShowsThePairingWindowAndFollowsIt() throws {
         model.addDevice()
 
         XCTAssertTrue(model.isPairingShown)
         XCTAssertEqual(control.requests, [.openPairing(name: "Demo Mac (2)")])
         XCTAssertEqual(model.pairing.phase, .waiting)
-        XCTAssertEqual(scheduler.activeRepeating.map(\.interval), [DevicesViewModel.pairingInterval])
+        XCTAssertTrue(scheduler.activeRepeating.isEmpty, "the pairing is not polled")
 
         control.pairing.phase = .confirm
-        scheduler.fireRepeating()
+        model.syncChanged()
+        try XCTUnwrap(scheduler.pendingOnce).block()
         XCTAssertEqual(model.pairing.phase, .confirm)
         model.answer(matches: true)
         XCTAssertEqual(control.requests.last, .answerPairing(matches: true))

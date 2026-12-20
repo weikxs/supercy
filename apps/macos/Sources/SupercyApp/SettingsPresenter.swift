@@ -41,6 +41,7 @@ final class SettingsPresenter {
             }
         )
         self.process = process
+        sync?.onChange = { [weak process] in process?.syncChanged() }
         var arguments: [String] = []
         if launchMode == .trial { arguments.append("--trial") }
         if offscreen { arguments.append("--offscreen") }
@@ -65,6 +66,7 @@ final class SettingsPresenter {
             DevicesViewModel(control: $0, scheduler: TimerScheduler(), clock: SystemClock(),
                              suggestedName: Host.current().localizedName)
         }
+        sync?.onChange = { [weak devices] in devices?.syncChanged() }
         SettingsWindow.show(model, devices: devices, tab: tab, in: window, offscreen: offscreen)
     }
 }

@@ -5,6 +5,7 @@ import AppKit
 /// quits when the window closes or the main process closes the pipe.
 final class SettingsUIApp: NSObject, NSWindowDelegate {
     private var window: NSWindow?
+    private var devices: DevicesViewModel?
     private let replies = DispatchSemaphore(value: 0)
     private var reply: String?
     private let lock = NSLock()
@@ -29,10 +30,16 @@ final class SettingsUIApp: NSObject, NSWindowDelegate {
         let devices = open.sync ? DevicesViewModel(control: RemoteSyncControl(send: send, receive: receive),
                                                    scheduler: TimerScheduler(), clock: SystemClock(),
                                                    suggestedName: Host.current().localizedName) : nil
+        self.devices = devices
         show(model, devices: devices, tab: SettingsTab.from(arguments: arguments), offscreen: arguments.contains("--offscreen"))
     }
 
     private func deliver(_ line: String) {
+        // Said unasked: the devices page or the pairing asks again; never the answer awaited.
+        if SettingsChannel.isSyncChanged(line) {
+            DispatchQueue.main.async { [weak self] in self?.devices?.syncChanged() }
+            return
+        }
         lock.lock()
         reply = line
         lock.unlock()

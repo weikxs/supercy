@@ -52,3 +52,34 @@ public final class TimerScheduler: Scheduling {
         return TimerToken(timer)
     }
 }
+
+/// Runs slow work and hands its result back on the main thread. The app reads the pasteboard on
+/// a background queue; tests and the isolated mode run everything at once.
+public protocol Working: AnyObject {
+    func run<Result>(_ work: @escaping () -> Result, then done: @escaping (Result) -> Void)
+}
+
+/// Runs work on one serial background queue (in order) and its result on the main queue.
+public final class QueueWorker: Working {
+    private let queue: DispatchQueue
+
+    public init(label: String) {
+        queue = DispatchQueue(label: label, qos: .userInitiated)
+    }
+
+    public func run<Result>(_ work: @escaping () -> Result, then done: @escaping (Result) -> Void) {
+        queue.async {
+            let result = work()
+            DispatchQueue.main.async { done(result) }
+        }
+    }
+}
+
+/// Runs work and its result at once, on the calling thread.
+public final class InlineWorker: Working {
+    public init() {}
+
+    public func run<Result>(_ work: @escaping () -> Result, then done: @escaping (Result) -> Void) {
+        done(work())
+    }
+}

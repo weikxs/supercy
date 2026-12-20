@@ -48,6 +48,12 @@ final class SettingsProcess {
         readLines(from: output.fileHandleForReading)
     }
 
+    /// Tells the settings that sync changed, so an open devices page or pairing asks again.
+    func syncChanged() {
+        guard process?.isRunning == true else { return }
+        send(SettingsChannel.syncChangedMessage)
+    }
+
     /// Closes the settings (closing the pipe asks the process to quit).
     func close() {
         try? toChild?.close()

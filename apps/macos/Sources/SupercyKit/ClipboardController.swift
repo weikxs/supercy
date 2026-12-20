@@ -9,10 +9,15 @@ public final class ClipboardController {
     private let paster: Pasting
     private let scheduler: Scheduling
     private let clock: Clock
+    /// Reads the pasteboard's data and makes the thumbnail, off the main thread in the app.
+    private let worker: Working
     private var watcher: PasteboardWatcher!
     private var tickTimer: Cancellable?
     /// Between `start` and `stop`.
     private var started = false
+    /// Counts pasteboard changes and own writes; a read whose number is no longer the latest is
+    /// thrown away, so a newer change wins.
+    private var readGeneration = 0
 
     /// Called after the history changed (new copy, expiry, ...), on the main thread.
     public var onHistoryChange: (() -> Void)?
@@ -25,7 +30,8 @@ public final class ClipboardController {
         frontApp: FrontAppProviding,
         paster: Pasting,
         scheduler: Scheduling,
-        clock: Clock
+        clock: Clock,
+        worker: Working = InlineWorker()
     ) {
         self.engine = engine
         self.pasteboard = pasteboard
@@ -33,6 +39,7 @@ public final class ClipboardController {
         self.paster = paster
         self.scheduler = scheduler
         self.clock = clock
+        self.worker = worker
         let interval = Double((try? engine.settings().pollIntervalMs) ?? 500) / 1000
         watcher = PasteboardWatcher(pasteboard: pasteboard, scheduler: scheduler, interval: interval) { [weak self] in
             self?.pasteboardChanged()
@@ -48,6 +55,7 @@ public final class ClipboardController {
 
     public func stop() {
         started = false
+        readGeneration += 1
         watcher.stop()
         tickTimer?.cancel()
         tickTimer = nil
@@ -55,8 +63,32 @@ public final class ClipboardController {
 
     // MARK: Recording
 
+    /// Takes a pasteboard change. The type names come first, on the main thread: a copy the core
+    /// drops on them alone (paused, skipped, concealed or transient, ignored type or app) goes to
+    /// the core without any data read. Otherwise only the data the core uses is read, on the
+    /// worker, and handed to the core on the main thread unless a newer change came meanwhile.
     func pasteboardChanged() {
-        ingest(reader.snapshot(at: clock.nowMs()))
+        readGeneration += 1
+        let change = reader.change(at: clock.nowMs())
+        if dropsWithoutData(change) {
+            ingest(reader.typesOnly(change))
+            return
+        }
+        let generation = readGeneration
+        let reader = self.reader
+        worker.run({ reader.read(change) }, then: { [weak self] snapshot in
+            guard let self, let snapshot, generation == self.readGeneration else { return }
+            self.ingest(snapshot)
+        })
+    }
+
+    /// Whether the core drops `change` before reading its content (see `CaptureTypes`). When the
+    /// settings or the pause state cannot be read, the data is read and the core decides.
+    private func dropsWithoutData(_ change: PasteboardChange) -> Bool {
+        guard let settings = try? engine.settings(),
+              let pause = try? engine.pauseStatus(nowMs: change.capturedAtMs)
+        else { return false }
+        return CaptureTypes.dropsWithoutData(change.types, app: change.frontApp, settings: settings, pause: pause)
     }
 
     /// Records content Supercy made itself (a screenshot) as one history item, as copied from
@@ -187,12 +219,19 @@ public final class ClipboardController {
         let items = PasteboardWriter.items(for: representations, plainText: false)
             .map { $0 + PasteboardWriter.receivedMarkers }
         pasteboard.writeLocalOnly(items: items)
-        watcher.resync()
+        acceptOwnWrite()
     }
 
     /// Puts `items` on the pasteboard without the watcher recording them again.
     private func writeOwn(_ items: [[PasteboardEntry]]) {
         pasteboard.write(items: items)
+        acceptOwnWrite()
+    }
+
+    /// Accepts what Supercy just wrote without recording it, as the newest change: a read of an
+    /// earlier change still running is thrown away.
+    private func acceptOwnWrite() {
+        readGeneration += 1
         watcher.resync()
     }
 

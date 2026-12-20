@@ -2,8 +2,9 @@ import Combine
 import Foundation
 
 /// The devices page and the pairing window: what sync shows and the person's requests. Sync
-/// changes on its own (devices come online, items are deleted elsewhere), so while the page is
-/// shown it asks again every few seconds, and every half second while pairing.
+/// changes on its own (devices come online, items are deleted elsewhere, a pairing moves on):
+/// the main process says so (`syncChanged`), and the page or the pairing asks again then. While
+/// the page is shown it also asks every half minute, for anything that changed without a word.
 public final class DevicesViewModel: ObservableObject {
     @Published public private(set) var overview: SyncOverview = .empty
     @Published public private(set) var pairing: PairingState = .idle
@@ -17,11 +18,13 @@ public final class DevicesViewModel: ObservableObject {
     private let scheduler: Scheduling
     private let clock: Clock
     private var refreshTimer: Cancellable?
-    private var pairingTimer: Cancellable?
+    /// A pending answer to `syncChanged`: a burst of changes is asked about once.
+    private var changeTimer: Cancellable?
     /// This device's name in the group, as last loaded.
     private var knownName: String?
-    static let refreshInterval: TimeInterval = 2
-    static let pairingInterval: TimeInterval = 0.5
+    static let refreshInterval: TimeInterval = 30
+    /// How long `syncChanged` waits for more changes before asking.
+    static let changeDelay: TimeInterval = 0.1
 
     /// `suggestedName` is the computer's name, offered as this device's name before pairing.
     public init(control: SyncControl, scheduler: Scheduling, clock: Clock, suggestedName: String?) {
@@ -46,6 +49,18 @@ public final class DevicesViewModel: ObservableObject {
     public func disappeared() {
         refreshTimer?.cancel()
         refreshTimer = nil
+    }
+
+    /// The main process says sync changed: asks again shortly (once for a burst) for what is
+    /// shown, the page or the pairing; nothing when neither is.
+    public func syncChanged() {
+        guard changeTimer == nil, refreshTimer != nil || pairing.isActive else { return }
+        changeTimer = scheduler.after(Self.changeDelay) { [weak self] in
+            guard let self else { return }
+            self.changeTimer = nil
+            self.pollPairing()
+            if self.refreshTimer != nil { self.refresh(quietly: true) }
+        }
     }
 
     /// Loads the page again; `quietly` keeps an error shown by the person's last request.
@@ -118,13 +133,11 @@ public final class DevicesViewModel: ObservableObject {
     public func closePairing() {
         if pairing.isActive { run(.cancelPairing) }
         isPairingShown = false
-        pairingTimer?.cancel()
-        pairingTimer = nil
         pairing = .idle
         refresh()
     }
 
-    /// Asks for the pairing's state (the timer does this while the window is shown).
+    /// Asks for the pairing's state (after the main process said it changed).
     public func pollPairing() {
         guard pairing.isActive else { return }
         run(.pairingState, quietly: true)
@@ -132,8 +145,6 @@ public final class DevicesViewModel: ObservableObject {
 
     private func showPairing() {
         isPairingShown = true
-        pairingTimer?.cancel()
-        pairingTimer = scheduler.every(Self.pairingInterval) { [weak self] in self?.pollPairing() }
     }
 
     // MARK: Requests

@@ -69,6 +69,27 @@ final class SyncChannelTests: XCTestCase {
         XCTAssertEqual(SettingsChannel.parseOpen(SettingsChannel.openMessage(settings, language: .english))?.sync, false)
     }
 
+    func testTheSyncChangedNoticeIsNeverTakenForAnAnswer() throws {
+        let notice = SettingsChannel.syncChangedMessage
+
+        XCTAssertTrue(SettingsChannel.isSyncChanged(notice))
+        XCTAssertFalse(SettingsChannel.isSyncChanged(#"{"type":"synced","reply":{}}"#))
+        XCTAssertFalse(SettingsChannel.isSyncChanged("not json"))
+        XCTAssertThrowsError(try SettingsChannel.reply(notice, type: "synced"))
+    }
+
+    func testThePairingsChangesAreAnnounced() throws {
+        let control = EngineSyncControl(engine: try makeEngine(self), clock: ManualClock(demoNow))
+        var changes = 0
+        control.onChange = { changes += 1 }
+
+        _ = control.pairing.begin(.joining, code: "12345678")
+        control.pairing.reset()
+        control.changed()
+
+        XCTAssertEqual(changes, 3)
+    }
+
     func testTheEngineReportsTheNetworkItWasGiven() throws {
         let engine = try makeEngine(self)
         let observation = NetworkObservation(interface: "en0", ssid: nil, gatewayMac: Data([0x02, 0, 0, 0, 0, 0x01]))

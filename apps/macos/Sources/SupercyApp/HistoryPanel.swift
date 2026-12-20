@@ -91,6 +91,11 @@ final class HistoryPanelController: NSObject, NSWindowDelegate {
         model?.refresh()
     }
 
+    /// Takes saved settings into the open panel's view model.
+    func settingsChanged() {
+        model?.reloadSettings()
+    }
+
     func close() {
         if let panel { lastOrigin = panel.frame.origin }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
