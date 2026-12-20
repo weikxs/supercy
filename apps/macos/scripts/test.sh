@@ -25,5 +25,4 @@ env HOME="$SANDBOX/home" CFFIXED_USER_HOME="$SANDBOX/home" TMPDIR="$SANDBOX/tmp/
     -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath "$SANDBOX/DerivedData" \
     -jobs "$BUILD_JOBS" -parallel-testing-enabled NO \
-    2>&1 | grep -E '^(Test Suite|Test Case .* (passed|failed)|.*error:|.*warning:|\*\* (TEST|BUILD) )|Executed' || true
-test "${PIPESTATUS[0]}" -eq 0
+    2>&1 | { grep -E '^(Test Suite|Test Case .* (passed|failed)|.*error:|.*warning:|\*\* (TEST|BUILD) )|Executed' || true; }
