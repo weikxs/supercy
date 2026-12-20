@@ -447,6 +447,11 @@ void*_Nonnull uniffi_cy_ffi_fn_constructor_supercyengine_open(RustBuffer data_di
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_add_snippet(void*_Nonnull ptr, RustBuffer group_id, RustBuffer title, RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_ANNOTATION
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_ANNOTATION
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_annotation(void*_Nonnull ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CLEAR
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_CLEAR
 uint64_t uniffi_cy_ffi_fn_method_supercyengine_clear(void*_Nonnull ptr, int8_t keep_pinned, RustCallStatus *_Nonnull out_status
@@ -1165,6 +1170,12 @@ uint16_t uniffi_cy_ffi_checksum_method_keystore_delete(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_ADD_SNIPPET
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_ADD_SNIPPET
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_add_snippet(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_ANNOTATION
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_ANNOTATION
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_annotation(void
     
 );
 #endif
