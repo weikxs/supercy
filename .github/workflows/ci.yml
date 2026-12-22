@@ -9,7 +9,8 @@ name: CI
 # nothing, since the pull request was already tested. The macOS app build and its Swift tests, the
 # benchmarks and fuzzing are in full.yml, started by hand before a release; the release workflow
 # runs every check again before it publishes anything. Branch rules require this job, `check`. A
-# second job, `windows`, builds and tests the Windows tray app on Windows.
+# second job, `windows`, builds and tests the Windows tray app on Windows; a third, `linux`, builds,
+# tests and packages the Linux tray app on Arch Linux.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -87,3 +88,55 @@ jobs:
           name: supercy-windows-x64
           path: target/release/supercy.exe
           retention-days: 14
+
+  # The Linux tray app (apps/linux): GTK 4 and X11, in an Arch Linux container. Its plain-Rust
+  # modules are already tested by `check` (without GTK); here the GTK shell is linted and tested
+  # too, started headless under Xvfb with a throwaway GNOME Keyring (apps/linux/scripts/smoke.sh),
+  # and packaged by makepkg as a normal user (packaging/arch/PKGBUILD), then installed.
+  linux:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Shared with the makepkg user below.
+      RUSTUP_HOME: /opt/rustup
+      CARGO_HOME: /opt/cargo
+    steps:
+      - name: System packages
+        run: >-
+          pacman -Syu --noconfirm --needed git rustup gtk4 dbus gnome-keyring xorg-server-xvfb
+          xclip xdotool ttf-dejavu
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain (from rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+      - name: Clippy (with and without the test hooks)
+        run: |
+          cargo clippy -p supercy-linux --features gui --all-targets --locked -- -D warnings
+          cargo clippy -p supercy-linux --features test-hooks --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test -p supercy-linux --features gui --locked
+      # GNOME Keyring will not run as root (it aborts dropping capabilities), and makepkg refuses
+      # root: both run as a normal user.
+      - name: A normal user
+        run: |
+          useradd --create-home builder
+          chmod -R a+rwX "$RUSTUP_HOME" "$CARGO_HOME"
+      - name: Smoke test under Xvfb
+        run: |
+          cargo build -p supercy-linux --features test-hooks --locked
+          chown -R builder: "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE' && apps/linux/scripts/smoke.sh target/debug/supercy-linux"
+      - name: makepkg as a normal user, then install
+        run: |
+          chown -R builder: "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && RUSTUP_HOME='$RUSTUP_HOME' CARGO_HOME='$CARGO_HOME' makepkg --noconfirm"
+          pacman -U --noconfirm packaging/arch/supercy-*.pkg.tar.zst
+          pacman -Ql supercy
+          test -x /usr/bin/supercy

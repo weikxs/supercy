@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Supercy
+GenericName=Clipboard History
+GenericName[zh_CN]=剪贴板历史
+Comment=Clipboard history with search, pins and paste
+Comment[zh_CN]=带搜索、置顶和粘贴的剪贴板历史
+Exec=supercy
+Icon=io.github.weikxs.Supercy
+Terminal=false
+Categories=Utility;
+Keywords=clipboard;history;paste;
+StartupNotify=false

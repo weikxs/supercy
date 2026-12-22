@@ -1,0 +1,42 @@
+# Supercy for Linux (X11), built from the source tree this file is in:
+#
+#   cd packaging/arch && makepkg -si
+#
+# The build output goes to makepkg's own folder ($srcdir), never into the source tree. The tests run
+# in CI (the `linux` job), not here.
+
+pkgname=supercy
+pkgver=0.0.0
+pkgrel=1
+pkgdesc='Clipboard history with search, pins and paste (X11)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/weikxs/supercy'
+# No license has been chosen yet: all rights reserved (see LICENSE).
+license=('LicenseRef-all-rights-reserved')
+depends=('gtk4' 'dbus')
+makedepends=('cargo')
+optdepends=('gnome-keyring: keeps the history key (or another Secret Service: KWallet, KeePassXC)')
+options=('!lto' '!debug')
+source=()
+sha256sums=()
+
+_tree() {
+  realpath "$startdir/../.."
+}
+
+build() {
+  cd "$(_tree)"
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo build --release --locked -p supercy-linux --features gui
+}
+
+package() {
+  local tree
+  tree=$(_tree)
+  install -Dm755 "$srcdir/target/release/supercy-linux" "$pkgdir/usr/bin/supercy"
+  install -Dm644 "$tree/packaging/arch/io.github.weikxs.Supercy.desktop" \
+    "$pkgdir/usr/share/applications/io.github.weikxs.Supercy.desktop"
+  install -Dm644 "$tree/design/icons/app-icon.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.weikxs.Supercy.svg"
+  install -Dm644 "$tree/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
