@@ -5,7 +5,7 @@
 //! loop); the clipboard watcher and the shortcut each wait for X events on a thread of their own
 //! and send what happened to the main thread over a channel. Sync runs on the core's threads,
 //! which queue notes and wake the main thread the same way; the network watch looks at the
-//! networks on a thread of its own.
+//! networks on a thread of its own, and the history window's pictures are decoded on another.
 
 mod app;
 mod clipboard;
@@ -14,6 +14,7 @@ mod hooks;
 mod hotkey;
 mod keys;
 mod keystore;
+mod pictures;
 mod popup;
 mod sync;
 mod tray;
@@ -28,7 +29,7 @@ use crate::session;
 pub const APP_ID: &str = "io.github.weikxs.Supercy";
 
 /// What the other threads tell the main thread.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum Event {
     /// A clipboard change was handled; the outcome's name, for the test log.
     Recorded(&'static str),
@@ -43,6 +44,15 @@ pub(crate) enum Event {
     Tray(tray::TrayAction),
     /// Sync or a pairing queued notes for the main thread.
     SyncNote,
+    /// A picture of the history window was decoded (`None`: the item has none).
+    Picture {
+        /// The image item.
+        id: String,
+        /// The larger picture of the selected row, not a row's thumbnail.
+        preview: bool,
+        /// The pixels.
+        image: Option<crate::image::Rgba>,
+    },
 }
 
 /// Starts the tray app and runs until Quit; on Wayland it says it needs X11 and quits.

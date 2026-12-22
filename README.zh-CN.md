@@ -167,7 +167,7 @@ flowchart LR
 |---|---|
 | macOS 14 或更新版本，Apple 芯片与 Intel | 菜单栏应用：以上全部功能 |
 | Windows 10 与 11，64 位 | 托盘应用：历史、搜索与粘贴、片段、区域截图、标注编辑器、贴图、识别文字和同步 |
-| Linux（X11，先支持 Arch） | 进行中（X11）：托盘应用，含历史、搜索和粘贴，以及同步；暂无截图 |
+| Linux（X11，先支持 Arch） | 进行中（X11）：托盘应用，含历史、搜索和粘贴、图片缩略图与预览、片段，以及同步；暂无截图 |
 | iOS 与 Android | 最后做；只能手动发送和接收，因为系统不允许应用在后台读取剪贴板 |
 
 ## 路线图
@@ -231,7 +231,7 @@ cd packaging/arch
 makepkg -si
 ```
 
-然后从应用菜单启动 **Supercy**。它需要 X11 会话（在 Wayland 下会提示后退出），还需要一个正在运行且已解锁的 Secret Service（如 GNOME Keyring、KWallet 或 KeePassXC）来保存加密历史的密钥；没有的话 Supercy 不会启动，而不是把密钥存进文件。Super+Shift+V 打开历史（该快捷键被其他应用占用时改用 Ctrl+Alt+V）。托盘图标需要 StatusNotifierItem 宿主（KDE、Xfce、Cinnamon、MATE；GNOME 需装 AppIndicator 扩展）。历史保存在 `~/.local/share/supercy`，外壳偏好在 `~/.config/supercy/preferences.conf`（例如终端用户可设 `paste_keys = ctrl+shift+v`），托盘菜单可开启 **登录时启动**。
+然后从应用菜单启动 **Supercy**。它需要 X11 会话（在 Wayland 下会提示后退出），还需要一个正在运行且已解锁的 Secret Service（如 GNOME Keyring、KWallet 或 KeePassXC）来保存加密历史的密钥；没有的话 Supercy 不会启动，而不是把密钥存进文件。Super+Shift+V 打开历史（该快捷键被其他应用占用时改用 Ctrl+Alt+V）。托盘图标需要 StatusNotifierItem 宿主（KDE、Xfce、Cinnamon、MATE；GNOME 需装 AppIndicator 扩展）。历史保存在 `~/.local/share/supercy`，外壳偏好在 `~/.config/supercy/preferences.conf`（例如终端用户可设 `paste_keys = ctrl+shift+v`），托盘菜单可开启 **登录时启动**。历史窗口沿用 Windows 的按键：Alt+D 把选中的文本加入片段，Ctrl+[ 和 Ctrl+] 在历史与各片段分组之间切换，Alt+I 不再记录选中条目来源的应用（在 **偏好设置 → 忽略的应用** 中可恢复记录）。
 
 同步与 Windows 上相同，在托盘菜单的 **同步** 子菜单中操作：**添加设备…** 显示二维码和配对码，**加入设备…** 输入另一台设备的配对码，**设备…** 列出组内设备。网络以默认网关的硬件地址识别，NetworkManager 运行时再加上 Wi-Fi 名称；只保存它们的带密钥哈希。发现设备使用 mDNS（UDP 5353 端口），会话使用随机 TCP 端口：如果开着防火墙（`ufw`、`firewalld`），请放行 mDNS 和来自局域网的入站 TCP，同步才能连上。
 

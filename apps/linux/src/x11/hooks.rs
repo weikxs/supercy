@@ -1,9 +1,9 @@
 //! Hooks for the headless smoke test in CI, built only with the `test-hooks` feature (never in
 //! a package): an event log the test waits on (`SUPERCY_TEST_LOG`), `--dump-history`, which
-//! opens the store with the key from the Secret Service and lists the newest items,
-//! `--test-watcher`, a stand-in for a panel's `StatusNotifierWatcher`, and a pairing driven
-//! without clicks (`SUPERCY_TEST_SYNC`, see [`sync_test`]). Without the feature they all do
-//! nothing.
+//! opens the store with the key from the Secret Service and lists the newest items and the
+//! snippets, `--test-watcher`, a stand-in for a panel's `StatusNotifierWatcher`, and a pairing
+//! driven without clicks (`SUPERCY_TEST_SYNC`, see [`sync_test`]). Without the feature they all
+//! do nothing.
 
 #[cfg(feature = "test-hooks")]
 mod watcher;
@@ -101,8 +101,9 @@ pub(crate) fn hand_over(test: &SyncTest, qr_text: &str) {
     });
 }
 
-/// Prints the kind and title of the newest items, one per line; fails when the store does not
-/// open (no Secret Service, or no key in it).
+/// Prints the kind and title of the newest items, one per line, then each snippet (`Snippet`,
+/// its group and its text); fails when the store does not open (no Secret Service, or no key
+/// in it).
 #[cfg(feature = "test-hooks")]
 fn dump_history() -> ExitCode {
     use std::io::Write;
@@ -133,6 +134,11 @@ fn dump_history() -> ExitCode {
     let mut out = std::io::stdout().lock();
     for item in &items {
         let _ = writeln!(out, "{:?}\t{}", item.kind, row_title(item, 200, "image"));
+    }
+    for group in engine.snippet_groups().unwrap_or_default() {
+        for snippet in engine.snippets(group.id).unwrap_or_default() {
+            let _ = writeln!(out, "Snippet\t{}\t{}", group.name, snippet.text);
+        }
     }
     ExitCode::SUCCESS
 }

@@ -177,7 +177,7 @@ The main keys in the history; every key is listed in the app's settings and menu
 |---|---|
 | macOS 14 or newer, Apple silicon and Intel | Menu-bar app: everything above |
 | Windows 10 and 11, 64-bit | Tray app: history, search and paste, snippets, region screenshots, the annotation editor, pins, text recognition and sync |
-| Linux (X11; Arch first) | In progress (X11): tray app with history, search and paste, and sync; no screenshots yet |
+| Linux (X11; Arch first) | In progress (X11): tray app with history, search and paste, image thumbnails and previews, snippets, and sync; no screenshots yet |
 | iOS and Android | Last; send and receive by hand only, because they do not let apps read the clipboard in the background |
 
 ## Roadmap
@@ -261,7 +261,9 @@ without one Supercy does not start rather than keep the key in a file. Super+Shi
 when another app has that shortcut). The tray icon needs a StatusNotifierItem host (KDE, Xfce, Cinnamon, MATE; on
 GNOME the AppIndicator extension). The history is in `~/.local/share/supercy`, the shell's preferences in
 `~/.config/supercy/preferences.conf` (for example `paste_keys = ctrl+shift+v` for terminals), and the tray menu
-turns on **Start at Login**.
+turns on **Start at Login**. The history window takes the Windows keys: Alt+D adds the selected text to the
+snippets, Ctrl+[ and Ctrl+] switch between the history and the snippet groups, and Alt+I stops recording the app
+the selected item came from (**Preferences → Ignored Apps** records it again).
 
 Sync works as on Windows, from the tray menu's **Sync** submenu: **Add a Device…** shows a QR code and a code,
 **Join a Device…** takes the other device's code, and **Devices…** lists the group. A network is identified by

@@ -2,6 +2,7 @@
 //! sync, and handles what they report on the main thread, where GTK runs.
 
 mod sync;
+mod window;
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -20,7 +21,8 @@ use gtk4::{gdk, gio, glib};
 use super::hotkey::Shortcut;
 use super::keys::Keys;
 use super::keystore::SecretServiceKeystore;
-use super::popup::Popup;
+use super::pictures::Loader;
+use super::popup::{self, Popup};
 use super::tray::{MenuState, Tray, TrayAction};
 use super::{APP_ID, Event, clipboard, dialogs, hooks, log, now_ms};
 use crate::autostart;
@@ -28,6 +30,7 @@ use crate::config::{self, Config};
 use crate::dirs::Dirs;
 use crate::history::{self, Action, History};
 use crate::input::{self, FALLBACK_SHORTCUT, Held, HotKey};
+use crate::pictures::{CACHE_CAPACITY, Cache};
 use crate::preferences::Preference;
 use crate::session::Session;
 use crate::strings::{self, Strings};
@@ -35,6 +38,8 @@ use sync::SyncUi;
 
 /// Characters of a row title.
 const TITLE_CHARS: usize = 160;
+/// Characters of text shown beside the list (as on Windows).
+const PREVIEW_CHARS: usize = 4_000;
 /// Time for the history window to go away before the window in front gets the focus back.
 const REFOCUS_DELAY: Duration = Duration::from_millis(60);
 /// Time for that window to take the focus before the paste keys are pressed.
@@ -122,6 +127,12 @@ pub(crate) struct App {
     keys: Option<Keys>,
     tray: RefCell<Option<Tray>>,
     sync: SyncUi,
+    /// Decodes the window's pictures off the main thread.
+    pictures: Loader,
+    /// Decoded thumbnails, the most recently shown kept.
+    thumbnails: RefCell<Cache<gdk::Texture>>,
+    /// The image item whose larger picture is shown or asked for.
+    previewed: RefCell<Option<String>>,
 }
 
 impl App {
@@ -156,6 +167,7 @@ impl App {
         let keys = Keys::connect()
             .inspect_err(|error| log(&format!("pasting is off: {error}")))
             .ok();
+        let pictures = Loader::start(Arc::clone(&engine), sender.clone());
         let app = Rc::new(Self {
             application: application.clone(),
             _hold: application.hold(),
@@ -171,6 +183,9 @@ impl App {
             keys,
             tray: RefCell::new(None),
             sync: SyncUi::new(sender.clone()),
+            pictures,
+            thumbnails: RefCell::new(Cache::new(CACHE_CAPACITY)),
+            previewed: RefCell::new(None),
         });
         app.connect_popup();
         app.grab_shortcut();
@@ -205,6 +220,14 @@ impl App {
             }
             Event::Tray(action) => self.tray_action(action),
             Event::SyncNote => self.take_sync_notes(),
+            Event::Picture { id, preview, image } => {
+                let texture = image.and_then(popup::texture);
+                if preview {
+                    self.show_preview_picture(&id, texture.as_ref());
+                } else {
+                    self.show_thumbnail(&id, texture);
+                }
+            }
         }
     }
 
@@ -228,6 +251,7 @@ impl App {
             TrayAction::Preference(preference) => self.change(preference),
             TrayAction::ToggleStartAtLogin => self.toggle_start_at_login(),
             TrayAction::ClearHistory => self.ask_to_clear(),
+            TrayAction::RecordAgain(index) => self.record_again(index),
             TrayAction::Sync(item) => self.sync_menu(item),
             TrayAction::Quit => self.application.quit(),
         }
@@ -237,7 +261,8 @@ impl App {
     /// Shows the history; `previous` is the window to paste into afterwards.
     fn open_history(&self, previous: Option<u32>, time: u32) {
         self.previous.set(previous);
-        *self.history.borrow_mut() = Some(History::new(Arc::clone(&self.engine)));
+        let default_group = self.strings.get().default_group;
+        *self.history.borrow_mut() = Some(History::new(Arc::clone(&self.engine), default_group));
         self.show_rows();
         self.popup.show(time);
         hooks::note("opened");
@@ -246,15 +271,9 @@ impl App {
     fn close_history(&self) {
         self.popup.hide();
         *self.history.borrow_mut() = None;
-    }
-
-    fn show_rows(&self) {
-        let history = self.history.borrow();
-        let Some(history) = history.as_ref() else {
-            return;
-        };
-        let titles = history.titles(TITLE_CHARS, self.strings.get().image);
-        self.popup.set_rows(&titles, history.selected());
+        *self.previewed.borrow_mut() = None;
+        self.popup.set_preview_picture(None);
+        hooks::note("closed");
     }
 
     fn connect_popup(self: &Rc<Self>) {
@@ -337,6 +356,7 @@ impl App {
             Action::Moved => {
                 let selected = self.history.borrow().as_ref().and_then(History::selected);
                 self.popup.select(selected);
+                self.show_preview();
             }
             Action::Reloaded => self.show_rows(),
             Action::Close => self.close_history(),
@@ -346,6 +366,19 @@ impl App {
                 hooks::note(if written { "used" } else { "write-failed" });
                 if written && choice.paste {
                     self.paste_later();
+                }
+            }
+            Action::Added(group) => {
+                let note = self.strings.get().added_to_group.replace("{}", &group);
+                self.popup.set_hint(&note);
+                hooks::note(&format!("added {group}"));
+            }
+            Action::IgnoreApp { id, name } => {
+                if self.ignore_app(id) {
+                    let note = self.strings.get().app_ignored.replace("{}", &name);
+                    self.popup.set_hint(&note);
+                    hooks::note(&format!("ignored {name}"));
+                    self.update_tray();
                 }
             }
             Action::Failed(message) => log(&message),
