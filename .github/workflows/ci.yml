@@ -122,14 +122,19 @@ jobs:
           cargo clippy -p supercy-linux --features test-hooks --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test -p supercy-linux --features gui --locked
-      - name: Smoke test under Xvfb
-        run: |
-          cargo build -p supercy-linux --features test-hooks --locked
-          apps/linux/scripts/smoke.sh target/debug/supercy-linux
-      - name: makepkg as a normal user, then install
+      # GNOME Keyring will not run as root (it aborts dropping capabilities), and makepkg refuses
+      # root: both run as a normal user.
+      - name: A normal user
         run: |
           useradd --create-home builder
           chmod -R a+rwX "$RUSTUP_HOME" "$CARGO_HOME"
+      - name: Smoke test under Xvfb
+        run: |
+          cargo build -p supercy-linux --features test-hooks --locked
+          chown -R builder: "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE' && apps/linux/scripts/smoke.sh target/debug/supercy-linux"
+      - name: makepkg as a normal user, then install
+        run: |
           chown -R builder: "$GITHUB_WORKSPACE"
           su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && RUSTUP_HOME='$RUSTUP_HOME' CARGO_HOME='$CARGO_HOME' makepkg --noconfirm"
           pacman -U --noconfirm packaging/arch/supercy-*.pkg.tar.zst
