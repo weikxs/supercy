@@ -184,8 +184,9 @@ pub(super) fn entries(properties: &Properties) -> Vec<DictEntry<String, Variant>
         .collect()
 }
 
-/// An item's properties as `a{sv}`, in their order.
-pub(super) fn properties(properties: &Properties) -> Variant {
+/// An item's properties as `a{sv}`, in their order (the tests look at them this way).
+#[cfg(test)]
+fn properties(properties: &Properties) -> Variant {
     entries(properties).to_variant()
 }
 
