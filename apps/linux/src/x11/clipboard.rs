@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use async_channel::Sender;
 use cy_ffi::{IngestOutcome, SourceApp, SupercyEngine};
+use gtk4::prelude::*;
 use gtk4::{gdk, glib};
 use x11rb::connection::Connection;
 use x11rb::protocol::Event as XEvent;
