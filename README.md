@@ -36,10 +36,10 @@ recognition. Private by default: encrypted on disk, no account, no cloud, no tel
 | ⌨️ **Keyboard first** | One global shortcut opens the history; every action has a key. Paste straight back into the app you were using, with or without formatting. |
 | 📌 **Pins and snippets** | Pin items with their own letter keys. Keep addresses, signatures and other texts in named snippet groups, apart from the history. |
 | ✏️ **Edit and merge** | Change a text before pasting it; merge several items into one (macOS). |
-| 📸 **Screenshots** | On macOS: a region, a window, a single interface element or the whole display, with a magnifier and colour picker, and the desktop icons can be left out. On Windows: a region dragged out on the frozen screen. |
+| 📸 **Screenshots** | On macOS: a region, a window, a single interface element or the whole display, with a magnifier and colour picker, and the desktop icons can be left out. On Windows and Linux (X11): a region dragged out on the frozen screen. |
 | 🖍️ **Annotation** | Rectangles, ellipses, lines, arrows, pen, highlighter, text, numbered steps, mosaic and blur, with select, eraser, crop, undo and redo. An image made in the editor keeps its shapes, so they can be changed again later. |
 | 🖼️ **Pins on screen** | Float any screenshot or history image above other windows; drag, zoom, copy or close it. On macOS also turn it, change its opacity, let clicks pass through, and pin a text as a card. |
-| 🔤 **Text recognition** | Copy the text in a screenshot, a pin or any image in the history. Chinese and English, recognised on the device by the system. |
+| 🔤 **Text recognition** | Copy the text in a screenshot, a pin or any image in the history. Chinese and English, recognised on the device by the system (macOS and Windows; not on Linux yet). |
 | 🔒 **Private by default** | Content that password managers mark as concealed or transient is never stored; apps can be ignored; sensitive items expire; the history is encrypted on disk with its key in the system keystore. |
 | 🪶 **Light** | Native apps (SwiftUI/AppKit on macOS, Win32 on Windows), no web view. Target: at most 30 MB of memory and no CPU use while idle (not measured on a release yet). |
 | 🔄 **Sync** | Between your own Macs, Windows PCs and Linux (X11) computers on the local network, end-to-end encrypted, after pairing with a QR code or a one-time code and comparing a check code. Only on networks you approve; deletes can be restored for 7 days; sensitive items never leave the device. No server. |
@@ -177,7 +177,7 @@ The main keys in the history; every key is listed in the app's settings and menu
 |---|---|
 | macOS 14 or newer, Apple silicon and Intel | Menu-bar app: everything above |
 | Windows 10 and 11, 64-bit | Tray app: history, search and paste, snippets, region screenshots, the annotation editor, pins, text recognition and sync |
-| Linux (X11; Arch first) | In progress (X11): tray app with history, search and paste, image thumbnails and previews, snippets, and sync; no screenshots yet |
+| Linux (X11; Arch first) | In progress (X11): tray app with history, search and paste, image thumbnails and previews, snippets, region screenshots, the annotation editor, pins and sync; no text recognition |
 | iOS and Android | Last; send and receive by hand only, because they do not let apps read the clipboard in the background |
 
 ## Roadmap
@@ -264,6 +264,13 @@ GNOME the AppIndicator extension). The history is in `~/.local/share/supercy`, t
 turns on **Start at Login**. The history window takes the Windows keys: Alt+D adds the selected text to the
 snippets, Ctrl+[ and Ctrl+] switch between the history and the snippet groups, and Alt+I stops recording the app
 the selected item came from (**Preferences → Ignored Apps** records it again).
+
+Screenshots work as on Windows: Ctrl+Alt+A or **Take Screenshot** in the tray menu freezes the screen, and the
+area dragged out is copied; hold Shift to pin it, Alt to save it, Ctrl+Shift to open it in the annotation editor
+(Enter takes the whole screen, Esc cancels). The editor has the Windows tools and keys, and pins float above the
+other windows (drag to move, the wheel zooms, Esc or a double click closes, a right click offers Copy, Save As and
+Close). In the history, Alt+T pins the selected image and Ctrl+E opens it in the editor. Text recognition is not
+available on Linux yet. Some window managers move windows with Alt and a drag: save with the editor's Ctrl+S then.
 
 Sync works as on Windows, from the tray menu's **Sync** submenu: **Add a Device…** shows a QR code and a code,
 **Join a Device…** takes the other device's code, and **Devices…** lists the group. A network is identified by

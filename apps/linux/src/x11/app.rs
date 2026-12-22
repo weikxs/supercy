@@ -1,6 +1,7 @@
 //! The tray app: opens the store, starts the clipboard watcher, the shortcut, the tray icon and
 //! sync, and handles what they report on the main thread, where GTK runs.
 
+mod shots;
 mod sync;
 mod window;
 
@@ -18,18 +19,22 @@ use gtk4::glib::translate::IntoGlib;
 use gtk4::prelude::*;
 use gtk4::{gdk, gio, glib};
 
-use super::hotkey::Shortcut;
+use super::hotkey::{Purpose, Shortcut};
 use super::keys::Keys;
 use super::keystore::SecretServiceKeystore;
 use super::pictures::Loader;
 use super::popup::{self, Popup};
+use super::screen::Screen;
+use super::shots::Desk;
 use super::tray::{MenuState, Tray, TrayAction};
 use super::{APP_ID, Event, clipboard, dialogs, hooks, log, now_ms};
 use crate::autostart;
 use crate::config::{self, Config};
 use crate::dirs::Dirs;
 use crate::history::{self, Action, History};
-use crate::input::{self, FALLBACK_SHORTCUT, Held, HotKey};
+use crate::input::{
+    self, FALLBACK_CAPTURE_SHORTCUT, FALLBACK_SHORTCUT, Held, HotKey, capture_shortcut,
+};
 use crate::pictures::{CACHE_CAPACITY, Cache};
 use crate::preferences::Preference;
 use crate::session::Session;
@@ -133,6 +138,10 @@ pub(crate) struct App {
     thumbnails: RefCell<Cache<gdk::Texture>>,
     /// The image item whose larger picture is shown or asked for.
     previewed: RefCell<Option<String>>,
+    /// What screenshots, pins and the editor share.
+    desk: Rc<Desk>,
+    /// A screenshot is being taken (the area is being chosen).
+    capturing: Cell<bool>,
 }
 
 impl App {
@@ -168,6 +177,14 @@ impl App {
             .inspect_err(|error| log(&format!("pasting is off: {error}")))
             .ok();
         let pictures = Loader::start(Arc::clone(&engine), sender.clone());
+        let screen = Screen::connect()
+            .inspect_err(|error| log(&format!("screenshots are off: {error}")))
+            .ok();
+        let desk = Rc::new(Desk {
+            application: application.clone(),
+            engine: Arc::clone(&engine),
+            screen,
+        });
         let app = Rc::new(Self {
             application: application.clone(),
             _hold: application.hold(),
@@ -186,9 +203,12 @@ impl App {
             pictures,
             thumbnails: RefCell::new(Cache::new(CACHE_CAPACITY)),
             previewed: RefCell::new(None),
+            desk,
+            capturing: Cell::new(false),
         });
         app.connect_popup();
         app.grab_shortcut();
+        app.grab_capture_shortcut();
         *app.tray.borrow_mut() = Tray::start(&app.menu_state(), sender);
         listen(&app, receiver);
         app.start_sync();
@@ -199,7 +219,7 @@ impl App {
 
     fn stop(&self) {
         self.stop_sync();
-        self.shortcut.release();
+        self.shortcut.release_all();
     }
 
     fn handle(self: &Rc<Self>, event: Event) {
@@ -218,6 +238,7 @@ impl App {
                     self.open_history(previous, time);
                 }
             }
+            Event::CaptureKey => self.capture(false),
             Event::Tray(action) => self.tray_action(action),
             Event::SyncNote => self.take_sync_notes(),
             Event::Picture { id, preview, image } => {
@@ -234,6 +255,7 @@ impl App {
     fn tray_action(self: &Rc<Self>, action: TrayAction) {
         match action {
             TrayAction::OpenHistory => self.open_history(None, 0),
+            TrayAction::Capture => self.capture(true),
             TrayAction::TogglePause => {
                 let paused = self
                     .engine
@@ -381,6 +403,23 @@ impl App {
                     self.update_tray();
                 }
             }
+            Action::PinImage(png) => {
+                self.close_history();
+                self.pin_image(&png);
+            }
+            Action::EditImage(png) => {
+                self.close_history();
+                self.edit_image(png);
+            }
+            Action::EditSaved(saved) => {
+                self.close_history();
+                self.edit_saved(saved);
+            }
+            Action::NoTextRecognition => {
+                self.popup
+                    .set_hint(self.strings.get().shots.no_text_recognition);
+                hooks::note("no-ocr");
+            }
             Action::Failed(message) => log(&message),
         }
     }
@@ -445,12 +484,14 @@ impl App {
             .ok()
             .and_then(|settings| HotKey::parse(&settings.history_shortcut))
             .unwrap_or(FALLBACK_SHORTCUT);
-        if self.shortcut.grab(wanted) {
+        if self.shortcut.grab(Purpose::History, wanted) {
             hooks::note(&format!("shortcut {}", wanted.label()));
             return;
         }
         let strings = self.strings.get();
-        let notice = if wanted != FALLBACK_SHORTCUT && self.shortcut.grab(FALLBACK_SHORTCUT) {
+        let notice = if wanted != FALLBACK_SHORTCUT
+            && self.shortcut.grab(Purpose::History, FALLBACK_SHORTCUT)
+        {
             hooks::note(&format!("shortcut {}", FALLBACK_SHORTCUT.label()));
             strings.shortcut_taken_notice(&wanted.label(), &FALLBACK_SHORTCUT.label())
         } else {
@@ -464,6 +505,26 @@ impl App {
             &[strings.ok],
             |_| {},
         );
+    }
+
+    /// Grabs the screenshot shortcut of the settings, or Ctrl+Alt+A when it is taken or is still
+    /// the macOS default (as on Windows). The tray menu takes screenshots either way, so only the
+    /// log says when neither could be grabbed.
+    fn grab_capture_shortcut(&self) {
+        let wanted = self
+            .engine
+            .settings()
+            .ok()
+            .map_or(FALLBACK_CAPTURE_SHORTCUT, |settings| {
+                capture_shortcut(&settings.capture_shortcut)
+            });
+        let grabbed = [wanted, FALLBACK_CAPTURE_SHORTCUT]
+            .into_iter()
+            .find(|key| self.shortcut.grab(Purpose::Capture, *key));
+        match grabbed {
+            Some(key) => hooks::note(&format!("capture shortcut {}", key.label())),
+            None => log("the screenshot shortcut is used by another app; use the tray menu"),
+        }
     }
 
     fn ask_to_clear(self: &Rc<Self>) {

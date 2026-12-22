@@ -2,11 +2,12 @@
 //! (the history or a snippet group), which row is selected, and what choosing, pinning, deleting
 //! or clearing does (as on Windows).
 
+mod images;
 mod snippets;
 
 use std::sync::Arc;
 
-use cy_ffi::{ItemKind, ItemSummary, SearchMode, Snippet, SupercyEngine};
+use cy_ffi::{ItemKind, ItemSummary, SavedAnnotation, SearchMode, Snippet, SupercyEngine};
 
 use crate::input::Command;
 use crate::paste::{self, Output};
@@ -19,7 +20,7 @@ pub const PAGE_ROWS: usize = 10;
 pub const PIN_MARK: &str = "★ ";
 
 /// What the window does after a command.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum Action {
     /// Nothing to do (no row, or nothing changed).
     Nothing,
@@ -40,6 +41,14 @@ pub enum Action {
     },
     /// The selected text was added to the snippet group of this name.
     Added(String),
+    /// Pin this PNG image to the screen.
+    PinImage(Vec<u8>),
+    /// Annotate this PNG image.
+    EditImage(Vec<u8>),
+    /// Change the shapes of an image made in the editor.
+    EditSaved(SavedAnnotation),
+    /// Reading the text in an image was asked for; Linux cannot (the window says so).
+    NoTextRecognition,
     /// The core refused; the message says why.
     Failed(String),
 }
@@ -187,6 +196,19 @@ impl History {
             Command::TogglePin => self.toggle_pin(now_ms),
             Command::AddToSnippets => self.add_to_snippets(),
             Command::IgnoreSource => self.source_app(),
+            Command::PinToScreen => self
+                .selected_png()
+                .map_or(Action::Nothing, Action::PinImage),
+            Command::Edit => self.selected_annotation().map_or_else(
+                || {
+                    self.selected_png()
+                        .map_or(Action::Nothing, Action::EditImage)
+                },
+                Action::EditSaved,
+            ),
+            Command::CopyText => self
+                .selected_png()
+                .map_or(Action::Nothing, |_| Action::NoTextRecognition),
             Command::Delete => self.delete(),
             Command::Up
             | Command::Down
