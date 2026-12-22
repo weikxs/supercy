@@ -31,8 +31,16 @@ pub mod keysym {
     pub const ONE: u32 = 0x31;
     /// `` ` ``.
     pub const GRAVE: u32 = 0x60;
+    /// `[`.
+    pub const BRACKET_LEFT: u32 = 0x5b;
+    /// `]`.
+    pub const BRACKET_RIGHT: u32 = 0x5d;
     /// The letter `a`; the other letters follow.
     pub const A: u32 = 0x61;
+    /// The letter `d`.
+    pub const D: u32 = 0x64;
+    /// The letter `i`.
+    pub const I: u32 = 0x69;
     /// The letter `p`.
     pub const P: u32 = 0x70;
     /// The letter `v`.
@@ -216,6 +224,14 @@ pub enum Command {
     Number(usize),
     /// Pin or unpin the selected item.
     TogglePin,
+    /// Add the selected text to a snippet group.
+    AddToSnippets,
+    /// Stop recording copies from the app the selected item came from.
+    IgnoreSource,
+    /// List the next of the history and the snippet groups.
+    NextSource,
+    /// List the previous of the history and the snippet groups.
+    PreviousSource,
     /// Delete the selected item.
     Delete,
     /// Close the window.
@@ -258,6 +274,10 @@ pub fn command(key: u32, held: Held) -> Option<Command> {
             Some(Command::Delete)
         }
         keysym::P if alt => Some(Command::TogglePin),
+        keysym::D if alt => Some(Command::AddToSnippets),
+        keysym::I if alt => Some(Command::IgnoreSource),
+        keysym::BRACKET_RIGHT if ctrl => Some(Command::NextSource),
+        keysym::BRACKET_LEFT if ctrl => Some(Command::PreviousSource),
         key if ctrl && (keysym::ONE..keysym::ONE + 9).contains(&key) => {
             usize::try_from(key - keysym::ONE + 1)
                 .ok()
@@ -407,6 +427,23 @@ mod tests {
             Some(Command::TogglePin)
         );
         assert_eq!(command(keysym::P, none), None);
+        assert_eq!(command(keysym::D, alt), Some(Command::AddToSnippets));
+        assert_eq!(
+            command(0x44, alt),
+            Some(Command::AddToSnippets),
+            "with Shift"
+        );
+        assert_eq!(command(keysym::D, none), None, "typing a d searches");
+        assert_eq!(command(keysym::I, alt), Some(Command::IgnoreSource));
+        assert_eq!(
+            command(keysym::BRACKET_RIGHT, ctrl),
+            Some(Command::NextSource)
+        );
+        assert_eq!(
+            command(keysym::BRACKET_LEFT, ctrl),
+            Some(Command::PreviousSource)
+        );
+        assert_eq!(command(keysym::BRACKET_RIGHT, none), None);
         assert_eq!(command(keysym::ESCAPE, none), Some(Command::Close));
         assert_eq!(command(keysym::PAGE_DOWN, none), Some(Command::PageDown));
         assert_eq!(command(keysym::PAGE_UP, none), Some(Command::PageUp));

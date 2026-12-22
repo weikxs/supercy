@@ -15,6 +15,7 @@ pub mod image;
 pub mod input;
 pub mod keystore;
 pub mod paste;
+pub mod pictures;
 pub mod preferences;
 pub mod session;
 pub mod strings;

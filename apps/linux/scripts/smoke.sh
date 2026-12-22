@@ -5,11 +5,14 @@
 #
 # 1. Without a Secret Service the history does not open: the app says so and writes no key.
 # 2. With an unlocked GNOME Keyring under Xvfb, text and an image copied with xclip reach the
-#    history, the shortcut opens it, Enter puts the chosen item back on the clipboard (which is
-#    not recorded again), and the store opens again later with the key from the keyring.
+#    history, the shortcut opens it, the image row gets its thumbnail and the larger picture
+#    beside the list, Enter puts the chosen item back on the clipboard (which is not recorded
+#    again), and the store opens again later with the key from the keyring.
 # 3. Without a desktop, a stand-in StatusNotifierWatcher (`--test-watcher`) takes the tray item's
 #    registration; gdbus reads the item and its DBusMenu, clicks Pause and the icon, and the item
 #    registers again when the watcher restarts.
+# 4. Snippets: Alt+D adds two texts to a snippet group (made on the first one), Ctrl+] lists the
+#    group, typing searches it, and Ctrl+Enter puts the found snippet on the clipboard.
 #
 # Usage: apps/linux/scripts/smoke.sh <supercy-linux built with --features test-hooks>
 set -euo pipefail
@@ -156,7 +159,12 @@ wait_for_line "$log" "opened"
 window=$(xdotool search --sync --onlyvisible --name '^Supercy$' | head -n 1)
 [[ -n "$window" ]] || fail "the history window is not on screen"
 xdotool windowfocus --sync "$window"
-# The image is the newest row; the text is the second.
+# The image is the newest row, selected: its thumbnail and its larger picture are decoded off
+# the main thread and shown.
+wait_for_line "$log" "thumbnail"
+wait_for_line "$log" "preview image"
+echo "smoke: the image row shows its thumbnail and the larger picture beside the list"
+# The text is the second row.
 xdotool key Down Return
 wait_for_line "$log" "used"
 wait_for_line "$log" "recorded own"
@@ -240,6 +248,36 @@ tray_call /StatusNotifierItem org.kde.StatusNotifierItem.Activate 0 0 >/dev/null
 wait_for_count "$log" "opened" 2
 echo "smoke: the item registered again with a new watcher; a click on the icon opens the history"
 
+# 4. Snippets. The click on the icon left the history open: close it first.
+window=$(xdotool search --onlyvisible --name '^Supercy$' | head -n 1 || true)
+if [[ -n "$window" ]]; then
+  xdotool windowfocus --sync "$window"
+  xdotool key Escape
+fi
+wait_for_count "$log" "closed" 2
+snippet="kumquat snippet $RANDOM"
+printf '%s' "$snippet" | xclip -selection clipboard -i
+wait_for_count "$log" "recorded stored" 3
+xdotool key "$keys"
+wait_for_count "$log" "opened" 3
+window=$(xdotool search --sync --onlyvisible --name '^Supercy$' | head -n 1)
+xdotool windowfocus --sync "$window"
+# The new text is the first row; the text chosen before is the second (used, so above the image).
+xdotool key alt+d
+wait_for_line "$log" "^added " regex
+group=$(sed -n 's/^added //p' "$log" | head -n 1)
+xdotool key Down alt+d
+wait_for_count "$log" "added $group" 2
+xdotool key ctrl+bracketright
+wait_for_line "$log" "listed $group 2"
+xdotool type --delay 50 kumquat
+wait_for_line "$log" "rows 1"
+xdotool key ctrl+Return
+wait_for_count "$log" "used" 2
+pasted=$(xclip -selection clipboard -o)
+[[ "$pasted" == "$snippet" ]] || fail "the clipboard holds '$pasted', not the snippet"
+echo "smoke: two texts went to the snippet group '$group'; it was listed, searched and used"
+
 kill "$app" "$watcher"
 wait "$app" 2>/dev/null || true
 wait "$watcher" 2>/dev/null || true
@@ -247,5 +285,9 @@ trap - EXIT
 "$bin" --dump-history >"$work/history.out" 2>"$work/dump.err" || fail "the history did not open again"
 grep -Fq "$text" "$work/history.out" || fail "the text is not in the history"
 grep -q "^Image" "$work/history.out" || fail "the image is not in the history"
-[[ $(wc -l <"$work/history.out") -eq 2 ]] || fail "the history holds $(wc -l <"$work/history.out") items, not 2"
+items=$(grep -vc '^Snippet' "$work/history.out" || true)
+[[ "$items" -eq 3 ]] || fail "the history holds $items items, not 3"
+[[ $(grep -c '^Snippet' "$work/history.out" || true) -eq 2 ]] || fail "the group does not hold 2 snippets"
+grep -Fxq "$(printf 'Snippet\t%s\t%s' "$group" "$snippet")" "$work/history.out" ||
+  fail "the snippet is not kept"
 echo "smoke: the history opens again with the key from the keyring; all passed"

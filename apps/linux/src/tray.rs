@@ -25,6 +25,8 @@ pub enum TrayAction {
     ToggleStartAtLogin,
     /// Clear the history (after asking).
     ClearHistory,
+    /// Record the copies of the ignored app at this index of the settings' list again.
+    RecordAgain(usize),
     /// An entry of the Sync submenu.
     Sync(SyncItem),
     /// Quit.
@@ -188,6 +190,13 @@ fn preferences_items(state: &MenuState) -> Vec<MenuItem> {
                 TrayAction::Preference(switch),
             ));
         }
+        if !settings.ignored_apps.is_empty() {
+            items.push(MenuItem::separator());
+            items.push(MenuItem::submenu(
+                strings.ignored_apps,
+                ignored_items(&settings.ignored_apps),
+            ));
+        }
         items.push(MenuItem::separator());
     }
     items.push(MenuItem::check(
@@ -196,6 +205,14 @@ fn preferences_items(state: &MenuState) -> Vec<MenuItem> {
         TrayAction::ToggleStartAtLogin,
     ));
     items
+}
+
+/// The ignored apps, each ticked; choosing one records its copies again.
+fn ignored_items(apps: &[String]) -> Vec<MenuItem> {
+    apps.iter()
+        .enumerate()
+        .map(|(index, app)| MenuItem::check(app, true, TrayAction::RecordAgain(index)))
+        .collect()
 }
 
 /// A group of choices, exactly one of them chosen (the first when the settings match none).
@@ -479,6 +496,29 @@ mod tests {
         );
         assert_eq!(items[1].action, Some(TrayAction::TogglePause));
         assert_eq!(items[8].action, Some(TrayAction::Quit));
+    }
+
+    #[test]
+    fn ignored_apps_are_listed_ticked_and_chosen_to_record_again() {
+        let mut settings = settings();
+        settings.ignored_apps = vec!["XTerm".to_owned(), "Calculator".to_owned()];
+        let state = MenuState {
+            settings: Some(settings),
+            ..state()
+        };
+        let items = items(&state);
+        let preferences = &items[3].children;
+        let ignored = preferences
+            .iter()
+            .find(|item| item.label == "Ignored Apps (choose to record again)")
+            .unwrap();
+        assert_eq!(labels(&ignored.children), ["XTerm", "Calculator"]);
+        assert_eq!(ignored.children[1].kind, Kind::Check(true));
+        assert_eq!(ignored.children[1].action, Some(TrayAction::RecordAgain(1)));
+        assert_eq!(
+            preferences.last().map(|item| item.label.as_str()),
+            Some("Start at Login")
+        );
     }
 
     #[test]

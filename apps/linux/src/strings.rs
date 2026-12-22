@@ -61,6 +61,16 @@ pub struct Strings {
     pub hints: &'static str,
     /// The history is empty.
     pub empty: &'static str,
+    /// The key hints while a snippet group is listed (after its name).
+    pub snippet_hints: &'static str,
+    /// The group made when text is first added to the snippets.
+    pub default_group: &'static str,
+    /// Text was added to a snippet group; `{}` is its name.
+    pub added_to_group: &'static str,
+    /// An app was added to the ignore list; `{}` is its name.
+    pub app_ignored: &'static str,
+    /// Preferences: the ignored apps, each ticked; choosing one records it again.
+    pub ignored_apps: &'static str,
     /// Shown on Wayland, then Supercy quits.
     pub x11_only: &'static str,
     /// The history could not be opened; the reason follows.
@@ -103,8 +113,14 @@ const ENGLISH: Strings = Strings {
     image: "Image",
     search_placeholder: "Search",
     hints: "Enter paste · Shift+Enter plain text · Ctrl+Enter copy only · Alt+P pin · \
-            Alt+Backspace delete · Esc close",
+            Alt+Backspace delete · Alt+D to snippets · Ctrl+] snippets · Esc close",
     empty: "Nothing copied yet.",
+    snippet_hints: "Enter paste · Ctrl+Enter copy · Alt+Backspace delete · Ctrl+[ Ctrl+] switch · \
+                    Esc close",
+    default_group: "Snippets",
+    added_to_group: "Added to “{}” · Ctrl+] to see it",
+    app_ignored: "Copies from {} are no longer recorded. Preferences → Ignored Apps lists them.",
+    ignored_apps: "Ignored Apps (choose to record again)",
     x11_only: "Supercy for Linux works in X11 sessions only for now. Choose an X11 session \
                on the login screen (for example “GNOME on Xorg” or “Plasma (X11)”) to use it.",
     open_failed: "Supercy could not open its history.",
@@ -143,8 +159,13 @@ const CHINESE: Strings = Strings {
     image: "图片",
     search_placeholder: "搜索",
     hints: "回车 粘贴 · Shift+回车 纯文本 · Ctrl+回车 仅复制 · Alt+P 置顶 · Alt+退格 删除 · \
-            Esc 关闭",
+            Alt+D 加入片段 · Ctrl+] 片段 · Esc 关闭",
     empty: "还没有复制任何内容。",
+    snippet_hints: "回车 粘贴 · Ctrl+回车 仅复制 · Alt+退格 删除 · Ctrl+[ Ctrl+] 切换 · Esc 关闭",
+    default_group: "常用片段",
+    added_to_group: "已加入“{}” · Ctrl+] 查看",
+    app_ignored: "不再记录来自 {} 的复制。可在“偏好设置 → 忽略的应用”中查看。",
+    ignored_apps: "忽略的应用（点选即恢复记录）",
     x11_only: "Supercy 的 Linux 版目前只支持 X11 会话。请在登录界面选择 X11 会话（例如\
                “GNOME on Xorg”或“Plasma (X11)”）后再使用。",
     open_failed: "Supercy 无法打开历史记录。",
@@ -259,6 +280,9 @@ mod tests {
             ];
             assert!(texts.iter().all(|text| !text.is_empty()));
             assert_eq!(strings.shortcut_taken.matches("{}").count(), 2);
+            assert_eq!(strings.added_to_group.matches("{}").count(), 1);
+            assert_eq!(strings.app_ignored.matches("{}").count(), 1);
+            assert!(!strings.snippet_hints.is_empty() && !strings.default_group.is_empty());
         }
     }
 }
