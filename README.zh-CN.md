@@ -20,7 +20,7 @@
 </div>
 
 > [!NOTE]
-> Supercy 处于**早期开发**阶段，还没有可下载的版本。macOS 应用（剪贴板历史、截图、标注、贴图与识别文字）和具备其中大部分功能的 Windows 托盘应用都能从源码构建，并通过了 CI 里的自动测试；首个版本发布前两者都还要人工试用。两者之间的局域网同步已完成并通过 CI 测试，但还没有在真实设备之间试过。
+> Supercy 处于**早期开发**阶段，还没有可下载的版本。macOS 应用（剪贴板历史、截图、标注、贴图与识别文字）和具备其中大部分功能的 Windows 托盘应用都能从源码构建，并通过了 CI 里的自动测试；首个版本发布前两者都还要人工试用。它们之间以及与 Linux（X11）外壳之间的局域网同步已完成并通过 CI 测试（CI 中两个 Linux 实例会配对并同步），但还没有在真实设备之间试过。
 
 ## 功能
 
@@ -36,7 +36,7 @@
 | 🔤 **识别文字** | 复制截图、贴图或历史图片中的文字。中英文，由系统在本机识别。 |
 | 🔒 **默认保护隐私** | 密码管理器标记为隐藏或临时的内容一律不保存；可忽略指定应用；敏感条目自动过期；历史在磁盘上加密，密钥放在系统密钥库。 |
 | 🪶 **轻** | 原生应用（macOS 用 SwiftUI/AppKit，Windows 用 Win32），不用网页视图。目标：内存不超过 30 MB，空闲时不占 CPU（尚未在发布版上实测）。 |
-| 🔄 **同步** | 在局域网内你自己的 Mac 与 PC 之间同步，端到端加密，用二维码或一次性码配对并核对校验码。只在你批准的网络上同步；删除可在 7 天内恢复；敏感条目不会离开本机。不需要服务器。 |
+| 🔄 **同步** | 在局域网内你自己的 Mac、Windows 电脑与 Linux（X11）电脑之间同步，端到端加密，用二维码或一次性码配对并核对校验码。只在你批准的网络上同步；删除可在 7 天内恢复；敏感条目不会离开本机。不需要服务器。 |
 
 Supercy 唯一的联网请求是你自己点 **检查更新** 时发出的那一次。
 
@@ -167,7 +167,7 @@ flowchart LR
 |---|---|
 | macOS 14 或更新版本，Apple 芯片与 Intel | 菜单栏应用：以上全部功能 |
 | Windows 10 与 11，64 位 | 托盘应用：历史、搜索与粘贴、片段、区域截图、标注编辑器、贴图、识别文字和同步 |
-| Linux（X11，先支持 Arch） | 进行中（X11）：托盘应用，含历史、搜索和粘贴；暂无截图和同步 |
+| Linux（X11，先支持 Arch） | 进行中（X11）：托盘应用，含历史、搜索和粘贴，以及同步；暂无截图 |
 | iOS 与 Android | 最后做；只能手动发送和接收，因为系统不允许应用在后台读取剪贴板 |
 
 ## 路线图
@@ -233,6 +233,8 @@ makepkg -si
 
 然后从应用菜单启动 **Supercy**。它需要 X11 会话（在 Wayland 下会提示后退出），还需要一个正在运行且已解锁的 Secret Service（如 GNOME Keyring、KWallet 或 KeePassXC）来保存加密历史的密钥；没有的话 Supercy 不会启动，而不是把密钥存进文件。Super+Shift+V 打开历史（该快捷键被其他应用占用时改用 Ctrl+Alt+V）。托盘图标需要 StatusNotifierItem 宿主（KDE、Xfce、Cinnamon、MATE；GNOME 需装 AppIndicator 扩展）。历史保存在 `~/.local/share/supercy`，外壳偏好在 `~/.config/supercy/preferences.conf`（例如终端用户可设 `paste_keys = ctrl+shift+v`），托盘菜单可开启 **登录时启动**。
 
+同步与 Windows 上相同，在托盘菜单的 **同步** 子菜单中操作：**添加设备…** 显示二维码和配对码，**加入设备…** 输入另一台设备的配对码，**设备…** 列出组内设备。网络以默认网关的硬件地址识别，NetworkManager 运行时再加上 Wi-Fi 名称；只保存它们的带密钥哈希。发现设备使用 mDNS（UDP 5353 端口），会话使用随机 TCP 端口：如果开着防火墙（`ufw`、`firewalld`），请放行 mDNS 和来自局域网的入站 TCP，同步才能连上。
+
 ### 卸载（macOS）
 
 退出 Supercy，然后删除 `Supercy.app`（或运行 `brew uninstall --cask supercy`）。你的历史仍保存在 `~/Library/Application Support/Supercy`，密钥在登录钥匙串中（`io.github.weikxs.Supercy`）；要彻底清除，请把两者都删除。
@@ -286,7 +288,7 @@ make macos-trial-clean   # 退出试用并删除 /tmp/supercy
 
 Windows 应用（`apps/windows`，Rust 与 Win32）直接使用核心。与平台无关的部分由 `make test` 测试；Windows 上的构建、Clippy 和测试在 CI 的 `windows` 任务中运行。`supercy.exe --screenshots <目录>` 会在临时的演示历史上把各个窗口画成 PNG 文件后退出，不碰你的数据、剪贴板和凭据管理器。
 
-Linux 应用（`apps/linux`，Rust、GTK 4 与 X11）同样如此：与平台无关的部分由 `make test` 在不装 GTK 的情况下测试；启用 `gui` 特性后的 Clippy、测试、在 Xvfb 下配合临时密钥环的无头冒烟测试以及 `makepkg`，都在 CI 的 `linux` 任务中于 Arch Linux 上运行。
+Linux 应用（`apps/linux`，Rust、GTK 4 与 X11）同样如此：与平台无关的部分由 `make test` 在不装 GTK 的情况下测试；启用 `gui` 特性后的 Clippy、测试、在 Xvfb 下配合临时密钥环的无头冒烟测试、两个实例配对并同步的同步测试以及 `makepkg`，都在 CI 的 `linux` 任务中于 Arch Linux 上运行。
 
 图标以 SVG 绘制在 `design/icons`，在容器中渲染（`scripts/docker-test.sh icons`），说明见 [docs/design/icons.md](docs/design/icons.md)。
 

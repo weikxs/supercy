@@ -18,6 +18,7 @@ pub mod paste;
 pub mod preferences;
 pub mod session;
 pub mod strings;
+pub mod sync;
 
 #[cfg(feature = "gui")]
 pub mod x11;

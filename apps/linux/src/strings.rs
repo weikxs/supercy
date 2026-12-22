@@ -1,6 +1,10 @@
 //! The interface texts, in English and Simplified Chinese.
 
+mod sync;
+
 use cy_ffi::Language;
+
+pub use sync::SyncStrings;
 
 /// Every text the Linux shell shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +71,10 @@ pub struct Strings {
     pub shortcut_taken: &'static str,
     /// No shortcut could be grabbed at all.
     pub no_shortcut: &'static str,
+    /// Closes a window.
+    pub close: &'static str,
+    /// The texts of sync.
+    pub sync: SyncStrings,
 }
 
 const ENGLISH: Strings = Strings {
@@ -105,6 +113,8 @@ const ENGLISH: Strings = Strings {
                    unlocked, then start Supercy again.",
     shortcut_taken: "The shortcut {} is used by another app; the history opens with {} instead.",
     no_shortcut: "No shortcut could be registered; open the history from the tray icon.",
+    close: "Close",
+    sync: sync::SYNC_ENGLISH,
 };
 
 const CHINESE: Strings = Strings {
@@ -142,6 +152,8 @@ const CHINESE: Strings = Strings {
                    KeePassXC）中。请确认其中之一正在运行并已解锁，然后重新启动 Supercy。",
     shortcut_taken: "快捷键 {} 已被其他应用占用，改用 {} 打开历史。",
     no_shortcut: "无法注册任何快捷键，请从托盘图标打开历史。",
+    close: "关闭",
+    sync: sync::SYNC_CHINESE,
 };
 
 impl Strings {

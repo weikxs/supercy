@@ -3,7 +3,7 @@
 //! the main thread.
 
 use async_channel::Sender;
-use cy_ffi::Settings;
+use cy_ffi::{Settings, SyncState};
 use ksni::blocking::{Handle, TrayMethods as _};
 use ksni::menu::{CheckmarkItem, RadioGroup, RadioItem, StandardItem, SubMenu};
 use ksni::{Icon, MenuItem};
@@ -12,6 +12,7 @@ use super::{APP_ID, Event, log};
 use crate::image;
 use crate::preferences::{self, LANGUAGES, Preference, SEARCH_MODES, SHORTCUTS};
 use crate::strings::Strings;
+use crate::sync::menu::{self as sync_menu, SyncItem, SyncMenuState};
 
 /// What the tray asks the app to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +27,8 @@ pub(crate) enum TrayAction {
     ToggleStartAtLogin,
     /// Clear the history (after asking).
     ClearHistory,
+    /// An entry of the Sync submenu.
+    Sync(SyncItem),
     /// Quit.
     Quit,
 }
@@ -41,6 +44,8 @@ pub(crate) struct MenuState {
     pub(crate) start_at_login: bool,
     /// The core settings; `None` when they could not be read.
     pub(crate) settings: Option<Settings>,
+    /// What the Sync submenu shows; `None` when sync's state could not be read.
+    pub(crate) sync: Option<SyncMenuState>,
 }
 
 /// The running tray icon.
@@ -108,6 +113,22 @@ impl ksni::Tray for SupercyTray {
         self.icon.clone()
     }
 
+    fn tool_tip(&self) -> ksni::ToolTip {
+        let strings = self.state.strings;
+        let description = self
+            .state
+            .sync
+            .as_ref()
+            .filter(|sync| sync.status.state != SyncState::NotSetUp)
+            .map(|sync| sync_menu::status_line(sync.status, &strings.sync))
+            .unwrap_or_default();
+        ksni::ToolTip {
+            title: strings.app_name.to_owned(),
+            description,
+            ..ksni::ToolTip::default()
+        }
+    }
+
     fn activate(&mut self, _x: i32, _y: i32) {
         self.send(TrayAction::OpenHistory);
     }
@@ -141,8 +162,62 @@ fn menu(state: &MenuState) -> Vec<MenuItem<SupercyTray>> {
         .into(),
         standard(strings.clear_history, TrayAction::ClearHistory),
         MenuItem::Separator,
+        SubMenu {
+            label: strings.sync.menu.to_owned(),
+            submenu: sync_items(state),
+            ..SubMenu::default()
+        }
+        .into(),
+        MenuItem::Separator,
         standard(strings.quit, TrayAction::Quit),
     ]
+}
+
+/// The Sync submenu: sync's state, then each entry, offered only when it can be done.
+fn sync_items(state: &MenuState) -> Vec<MenuItem<SupercyTray>> {
+    let strings = &state.strings.sync;
+    let Some(sync) = &state.sync else {
+        return Vec::new();
+    };
+    let mut items = vec![
+        StandardItem {
+            label: sync_menu::status_line(sync.status, strings),
+            enabled: false,
+            ..StandardItem::default()
+        }
+        .into(),
+    ];
+    for entry in sync_menu::entries(sync) {
+        if entry.separated {
+            items.push(MenuItem::Separator);
+        }
+        let label = sync_menu::label(entry.item, strings).to_owned();
+        let action = TrayAction::Sync(entry.item);
+        let activate = Box::new(move |tray: &mut SupercyTray| tray.send(action));
+        let checkable = matches!(
+            entry.item,
+            SyncItem::Enabled | SyncItem::Paused | SyncItem::ThisNetwork
+        );
+        items.push(if checkable {
+            CheckmarkItem {
+                label,
+                checked: entry.checked,
+                enabled: entry.enabled,
+                activate,
+                ..CheckmarkItem::default()
+            }
+            .into()
+        } else {
+            StandardItem {
+                label,
+                enabled: entry.enabled,
+                activate,
+                ..StandardItem::default()
+            }
+            .into()
+        });
+    }
+    items
 }
 
 fn preferences_menu(state: &MenuState) -> Vec<MenuItem<SupercyTray>> {

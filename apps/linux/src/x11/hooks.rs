@@ -1,9 +1,36 @@
 //! Hooks for the headless smoke test in CI, built only with the `test-hooks` feature (never in
-//! a package): an event log the test waits on (`SUPERCY_TEST_LOG`), and `--dump-history`, which
-//! opens the store with the key from the Secret Service and lists the newest items. Without the
-//! feature both do nothing.
+//! a package): an event log the test waits on (`SUPERCY_TEST_LOG`), `--dump-history`, which
+//! opens the store with the key from the Secret Service and lists the newest items, and a pairing
+//! driven without clicks (`SUPERCY_TEST_SYNC`, see [`sync_test`]). Without the feature they all
+//! do nothing.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
+
+/// A pairing the sync smoke test asks for: `SUPERCY_TEST_SYNC=add:<file>` opens a pairing window
+/// and writes its QR text to the file; `join:<file>` waits for the file and joins with it. Both
+/// answer the check code by themselves, then switch sync and writing to the clipboard on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(feature = "test-hooks"),
+    allow(dead_code, reason = "made by the test hooks only")
+)]
+pub(crate) struct SyncTest {
+    /// This instance opens the window (otherwise it joins).
+    pub(crate) add: bool,
+    /// Where the QR text goes.
+    pub(crate) file: PathBuf,
+}
+
+/// The pairing the smoke test asks for; never one without the feature.
+#[cfg(not(feature = "test-hooks"))]
+pub(crate) fn sync_test() -> Option<SyncTest> {
+    None
+}
+
+/// Hands the QR text to the joining instance; nothing without the feature.
+#[cfg(not(feature = "test-hooks"))]
+pub(crate) fn hand_over(_test: &SyncTest, _qr_text: &str) {}
 
 /// Runs a test tool named on the command line; `None` to start the app.
 #[cfg(not(feature = "test-hooks"))]
@@ -35,6 +62,35 @@ pub(crate) fn note(event: &str) {
     if let Ok(mut file) = file {
         let _ = writeln!(file, "{event}");
     }
+}
+
+/// The pairing the smoke test asks for in `SUPERCY_TEST_SYNC`.
+#[cfg(feature = "test-hooks")]
+pub(crate) fn sync_test() -> Option<SyncTest> {
+    let value = std::env::var("SUPERCY_TEST_SYNC").ok()?;
+    let (role, file) = value.split_once(':')?;
+    let add = match role {
+        "add" => true,
+        "join" => false,
+        _ => return None,
+    };
+    Some(SyncTest {
+        add,
+        file: PathBuf::from(file),
+    })
+}
+
+/// Writes the QR text for the joining instance, whole (written aside, then renamed).
+#[cfg(feature = "test-hooks")]
+pub(crate) fn hand_over(test: &SyncTest, qr_text: &str) {
+    let aside = test.file.with_extension("part");
+    let written =
+        std::fs::write(&aside, qr_text).and_then(|()| std::fs::rename(&aside, &test.file));
+    note(if written.is_ok() {
+        "invite"
+    } else {
+        "invite-failed"
+    });
 }
 
 /// Prints the kind and title of the newest items, one per line; fails when the store does not

@@ -3,7 +3,8 @@
 //!
 //! Threads: GTK runs on the main thread; the clipboard watcher and the shortcut each wait for X
 //! events on a thread of their own and send what happened to the main thread over a channel; the
-//! tray icon runs on `ksni`'s thread.
+//! tray icon runs on `ksni`'s thread. Sync runs on the core's threads, which queue notes and wake
+//! the main thread the same way; the network watch looks at the networks on a thread of its own.
 
 mod app;
 mod clipboard;
@@ -13,6 +14,7 @@ mod hotkey;
 mod keys;
 mod keystore;
 mod popup;
+mod sync;
 mod tray;
 
 use std::io::Write;
@@ -38,6 +40,8 @@ pub(crate) enum Event {
     },
     /// A tray menu entry or a click on the icon.
     Tray(tray::TrayAction),
+    /// Sync or a pairing queued notes for the main thread.
+    SyncNote,
 }
 
 /// Starts the tray app and runs until Quit; on Wayland it says it needs X11 and quits.

@@ -11,6 +11,13 @@ Nothing has been released yet. This section records what exists on `main` so far
 
 ### Added
 
+- LAN sync on Linux (X11): the tray's Sync submenu, the Add a Device and Join a Device windows (QR code, one-time
+  code, check code) and the Devices window work as on Windows, so Linux computers pair and sync with Macs,
+  Windows PCs and each other. A network is identified by the default gateway's hardware address and, when
+  NetworkManager runs, the Wi-Fi name (only keyed hashes are kept); changes are noticed through GIO's network
+  monitor and checked again every half minute. Items from other devices written to the clipboard carry
+  Supercy's own marker (not recorded or sent again) and the hint that keeps them out of other clipboard
+  managers. CI pairs two instances in the Arch container and checks that a copy arrives on the other one.
 - LAN sync between your own devices (macOS side): a Devices tab in Settings switches sync on, pauses it, and
   chooses whether received items also go on the clipboard (marked transient and kept off Universal Clipboard)
   and whether clearing the history clears the other devices. Add a Device… shows a QR code and a one-time code
