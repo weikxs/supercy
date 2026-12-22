@@ -20,7 +20,7 @@ readonly CARGO_LLVM_COV_VERSION=0.9.1
 readonly CARGO_FUZZ_VERSION=0.13.2
 # Unmaintained (not a vulnerability), build time only, via uniffi -> askama; see deny.toml.
 # Advisories ignored on purpose; deny.toml gives the reason for each.
-readonly AUDIT_IGNORE=(RUSTSEC-2026-0374 RUSTSEC-2026-0620)
+readonly AUDIT_IGNORE=(RUSTSEC-2026-0374 RUSTSEC-2026-0620 RUSTSEC-2026-0370 RUSTSEC-2026-0371 RUSTSEC-2026-0372)
 readonly COVER_MIN="${COVER_MIN:-80}"
 readonly FUZZ_SECONDS="${FUZZ_SECONDS:-30}"
 

@@ -13,6 +13,12 @@ ignore = [
   # when 4.x is compiled with a nightly compiler; the workspace builds with stable only. Remove this once
   # spake2 depends on curve25519-dalek 5.1 or newer.
   { id = "RUSTSEC-2026-0620", reason = "nightly-only AVX-512 backend in curve25519-dalek 4.x; we build on stable" },
+  # Unmaintained (not vulnerabilities): zbus 5's helper crates, merged into zbus 6. Only the Linux tray
+  # icon pulls them in, via ksni 0.3 (its latest release, still on zbus 5). Remove these once ksni moves
+  # to zbus 6, or once the tray speaks StatusNotifierItem over zbus 6 itself.
+  { id = "RUSTSEC-2026-0370", reason = "zvariant: unmaintained, merged into zbus 6; via ksni -> zbus 5 (Linux tray only)" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names: unmaintained, merged into zbus 6; via ksni -> zbus 5 (Linux tray only)" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: unmaintained, merged into zbus 6; via ksni -> zbus 5 (Linux tray only)" },
 ]
 
 [licenses]
