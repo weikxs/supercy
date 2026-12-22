@@ -152,11 +152,14 @@ fn connect_keys(pin: &Rc<Pin>) {
     pin.window.add_controller(keys);
 }
 
+/// A menu entry: its action name and what it does.
+type MenuEntry = (&'static str, fn(&Pin));
+
 /// The right-click menu: Copy, Save As, Close.
 fn connect_menu(pin: &Rc<Pin>) {
     let shots = &pin.strings.shots;
     let actions = gio::SimpleActionGroup::new();
-    let entries: [(&str, fn(&Pin)); 3] = [
+    let entries: [MenuEntry; 3] = [
         ("copy", Pin::copy),
         ("save", Pin::save),
         ("close", |pin| pin.window.destroy()),

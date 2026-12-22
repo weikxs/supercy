@@ -12,6 +12,7 @@ use super::{App, with};
 use crate::image;
 use crate::screenshot::{Frozen, Intent};
 use crate::x11::editor;
+use crate::x11::screen::Screen;
 use crate::x11::shots::overlay::{self, Selected};
 use crate::x11::shots::{copy_png, pins, saving};
 use crate::x11::{dialogs, hooks, log};
@@ -36,11 +37,11 @@ impl App {
             Duration::ZERO
         };
         let weak = Rc::downgrade(self);
-        glib::timeout_add_local_once(delay, move || with(&weak, |app| app.choose_area()));
+        glib::timeout_add_local_once(delay, move || with(&weak, App::choose_area));
     }
 
     fn choose_area(self: &Rc<Self>) {
-        let Some(frozen) = self.desk.screen.as_ref().and_then(|screen| screen.grab()) else {
+        let Some(frozen) = self.desk.screen.as_ref().and_then(Screen::grab) else {
             self.capturing.set(false);
             self.tell(self.strings.get().shots.grab_failed);
             return;

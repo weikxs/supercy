@@ -115,7 +115,7 @@ fn draw_gesture(
                 return;
             }
             let _ = context.save();
-            context.translate((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+            context.translate(f64::midpoint(x0, x1), f64::midpoint(y0, y1));
             context.scale(width / 2.0, height / 2.0);
             context.arc(0.0, 0.0, 1.0, 0.0, std::f64::consts::TAU);
             let _ = context.restore();
