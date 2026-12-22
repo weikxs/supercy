@@ -220,7 +220,7 @@ pub(crate) mod tests {
         let laptop = device(Some("Demo Laptop"), "1A2B");
         assert_eq!(
             row(&laptop, NOW, strings),
-            "Demo Laptop · 1A2B · macOS · added by Office computer · joined 3 days ago · last seen 5 min ago"
+            "Demo Laptop · 1A2B · macOS · added by Office PC · joined 3 days ago · last seen 5 min ago"
         );
         let online = SyncDevice {
             online: true,
