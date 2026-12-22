@@ -18,6 +18,7 @@ default = []
 # The GTK 4 / X11 / D-Bus shell.
 gui = [
   "dep:async-channel",
+  "dep:gdk4-x11",
   "dep:gtk4",
   "dep:secret-service",
   "dep:x11rb",
@@ -33,6 +34,8 @@ png.workspace = true
 qrcode.workspace = true
 
 async-channel = { version = "2.5", optional = true }
+# The X11 window ids of GTK's windows, to keep pins above the others and place them.
+gdk4-x11 = { version = "0.11", optional = true }
 gtk4 = { version = "0.11", optional = true }
 # The store key in the Secret Service (GNOME Keyring, KWallet, KeePassXC), sent encrypted over
 # the bus; its blocking calls bring their own small runtime.

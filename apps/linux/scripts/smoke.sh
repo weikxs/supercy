@@ -13,6 +13,13 @@
 #    registers again when the watcher restarts.
 # 4. Snippets: Alt+D adds two texts to a snippet group (made on the first one), Ctrl+] lists the
 #    group, typing searches it, and Ctrl+Enter puts the found snippet on the clipboard.
+# 5. Screenshots on a root window painted one colour: the screenshot shortcut (and the tray's
+#    Take Screenshot) open the overlay, xdotool drags out an area; without keys it is copied (the
+#    clipboard's PNG has the area's size and colour), with Shift it is pinned (a window above the
+#    others and out of the taskbar, per xprop, at the area's place; Esc closes it), with Ctrl+Shift
+#    it opens in the editor, where a rectangle is drawn (`SUPERCY_TEST_ANNOTATE`) and Ctrl+C
+#    copies the result with the rectangle's edge in red. In the history, Ctrl+Shift+C says there
+#    is no text recognition, Alt+T pins the edited image and Ctrl+E opens it in the editor again.
 #
 # Usage: apps/linux/scripts/smoke.sh <supercy-linux built with --features test-hooks>
 set -euo pipefail
@@ -138,12 +145,13 @@ start_watcher() {
 }
 start_watcher "$work/watcher.log"
 
-SUPERCY_TEST_LOG="$log" "$bin" >"$work/app.err" 2>&1 &
+SUPERCY_TEST_LOG="$log" SUPERCY_TEST_ANNOTATE=1 "$bin" >"$work/app.err" 2>&1 &
 app=$!
 trap 'kill "$app" "$watcher" 2>/dev/null || true' EXIT
 wait_for_line "$log" "ready"
 wait_for_line "$log" "^shortcut " regex
-echo "smoke: started ($(grep '^shortcut ' "$log"))"
+wait_for_line "$log" "capture shortcut Ctrl+Alt+A"
+echo "smoke: started ($(grep '^shortcut ' "$log"); screenshots with Ctrl+Alt+A)"
 
 text="smoke text $RANDOM"
 printf '%s' "$text" | xclip -selection clipboard -i
@@ -213,7 +221,7 @@ wait_for_entry() {
   fail "the menu never showed '$1'"
 }
 read_menu
-for label in "Open History" "Pause Recording" "Preferences" "Language" "System Language" \
+for label in "Open History" "Take Screenshot" "Pause Recording" "Preferences" "Language" "System Language" \
   "Search" "Shortcut" "Paste Automatically" "Start at Login" "Sync" "Quit Supercy"; do
   grep -Fq "'label': <'$label'>" "$work/menu.out" || fail "the menu lacks '$label'"
 done
@@ -278,15 +286,120 @@ pasted=$(xclip -selection clipboard -o)
 [[ "$pasted" == "$snippet" ]] || fail "the clipboard holds '$pasted', not the snippet"
 echo "smoke: two texts went to the snippet group '$group'; it was listed, searched and used"
 
+# 5. Screenshots, pins and the editor, on a root window of one colour (no other window is open).
+xsetroot -solid '#3366cc'
+readonly BLUE="51 102 204"
+# Drags out the area at $1,$2 of $3 x $4 pixels on the overlay, holding the keys $5 (if any).
+drag_area() {
+  local x=$1 y=$2 width=$3 height=$4 held=${5:-}
+  xdotool mousemove "$x" "$y"
+  if [[ -n "$held" ]]; then xdotool keydown "$held"; fi
+  xdotool mousedown 1
+  xdotool mousemove $((x + width / 2)) $((y + height / 2))
+  xdotool mousemove $((x + width)) $((y + height))
+  xdotool mouseup 1
+  if [[ -n "$held" ]]; then xdotool keyup "$held"; fi
+}
+# Prints the clipboard's PNG size and the RGBA of pixel $1,$2: "width height r g b a".
+clipboard_pixel() {
+  xclip -selection clipboard -t image/png -o >"$work/clipboard.png" || fail "no PNG on the clipboard"
+  "$bin" --png-pixel "$work/clipboard.png" "$1" "$2" || fail "the clipboard's PNG could not be read"
+}
+overlay_open() {
+  wait_for_count "$log" "overlay" "$1"
+  # The overlay is mapped; give it a moment to take the pointer.
+  sleep 0.5
+}
+
+xdotool key ctrl+alt+a
+overlay_open 1
+drag_area 100 100 64 48
+wait_for_line "$log" "captured copy 64x48"
+pixel=$(clipboard_pixel 10 10)
+[[ "$pixel" == "64 48 $BLUE 255" ]] || fail "the copied screenshot is '$pixel', not 64 x 48 of blue"
+echo "smoke: the shortcut froze the screen; the area dragged out was copied as a 64 x 48 PNG"
+
+read_menu
+shoot=$(menu_id "Take Screenshot")
+[[ -n "$shoot" ]] || fail "no Take Screenshot entry in the menu"
+tray_call /MenuBar com.canonical.dbusmenu.Event "$shoot" clicked '<0>' 0 >/dev/null ||
+  fail "the click on Take Screenshot was refused"
+overlay_open 2
+drag_area 200 150 48 40 shift
+wait_for_line "$log" "captured pin 48x40"
+wait_for_line "$log" "^pinned [0-9]+$" regex
+pin=$(sed -n 's/^pinned //p' "$log" | head -n 1)
+[[ "$pin" != 0 ]] || fail "the pin has no X11 window"
+xprop -id "$pin" _NET_WM_STATE >"$work/pin-state.out" || fail "the pin's state could not be read"
+for state in _NET_WM_STATE_ABOVE _NET_WM_STATE_SKIP_TASKBAR _NET_WM_STATE_SKIP_PAGER; do
+  grep -q "$state" "$work/pin-state.out" || fail "the pin lacks $state: $(cat "$work/pin-state.out")"
+done
+xdotool getwindowgeometry "$pin" >"$work/pin-geometry.out"
+grep -q "Position: 200,150" "$work/pin-geometry.out" || fail "the pin is not where the area was"
+grep -q "Geometry: 48x40" "$work/pin-geometry.out" || fail "the pin is not the area's size"
+xdotool windowfocus --sync "$pin"
+xdotool key Escape
+wait_for_line "$log" "pin closed"
+echo "smoke: the tray's Take Screenshot with Shift pinned the area above the others; Esc closed it"
+
+xdotool key ctrl+alt+a
+overlay_open 3
+drag_area 300 200 80 60 ctrl+shift
+wait_for_line "$log" "captured edit 80x60"
+wait_for_line "$log" "editor"
+wait_for_line "$log" "annotated"
+editor=$(xdotool search --sync --onlyvisible --name '^Supercy Annotation$' | head -n 1)
+[[ -n "$editor" ]] || fail "the editor is not on screen"
+xdotool windowfocus --sync "$editor"
+xdotool key ctrl+c
+wait_for_line "$log" "editor copied"
+read -r width height red green blue _ <<<"$(clipboard_pixel 8 20)"
+[[ "$width x $height" == "80 x 60" ]] || fail "the edited image is $width x $height, not 80 x 60"
+((red > 200 && green < 120 && blue < 120)) || fail "the rectangle's edge is $red $green $blue, not red"
+pixel=$(clipboard_pixel 24 20)
+[[ "$pixel" == "80 60 $BLUE 255" ]] || fail "inside the rectangle is '$pixel', not the screen's blue"
+echo "smoke: Ctrl+Shift opened the area in the editor; the rectangle drawn there was copied"
+
+xdotool key "$keys"
+wait_for_count "$log" "opened" 4
+window=$(xdotool search --sync --onlyvisible --name '^Supercy$' | head -n 1)
+xdotool windowfocus --sync "$window"
+# The edited image is the newest row, selected.
+xdotool key ctrl+shift+c
+wait_for_line "$log" "no-ocr"
+xdotool key alt+t
+wait_for_count "$log" "closed" 4
+for ((i = 0; i < STEP_SECONDS * 10; i++)); do
+  (($(grep -Ec '^pinned [0-9]+$' "$log" || true) >= 2)) && break
+  sleep 0.1
+done
+pin=$(sed -n 's/^pinned //p' "$log" | sed -n 2p)
+[[ -n "$pin" && "$pin" != 0 ]] || fail "Alt+T pinned no window"
+xdotool windowfocus --sync "$pin"
+xdotool key Escape
+wait_for_count "$log" "pin closed" 2
+xdotool key "$keys"
+wait_for_count "$log" "opened" 5
+window=$(xdotool search --sync --onlyvisible --name '^Supercy$' | head -n 1)
+xdotool windowfocus --sync "$window"
+xdotool key ctrl+e
+wait_for_count "$log" "editor" 2
+editor=$(xdotool search --sync --onlyvisible --name '^Supercy Annotation$' | head -n 1)
+xdotool windowfocus --sync "$editor"
+xdotool key Escape
+wait_for_line "$log" "editor closed"
+echo "smoke: in the history Ctrl+Shift+C said no, Alt+T pinned the image and Ctrl+E opened it again"
+
 kill "$app" "$watcher"
 wait "$app" 2>/dev/null || true
 wait "$watcher" 2>/dev/null || true
 trap - EXIT
 "$bin" --dump-history >"$work/history.out" 2>"$work/dump.err" || fail "the history did not open again"
 grep -Fq "$text" "$work/history.out" || fail "the text is not in the history"
-grep -q "^Image" "$work/history.out" || fail "the image is not in the history"
+images=$(grep -c "^Image" "$work/history.out" || true)
+[[ "$images" -eq 5 ]] || fail "the history holds $images images, not the copied one and 4 screenshots"
 items=$(grep -vc '^Snippet' "$work/history.out" || true)
-[[ "$items" -eq 3 ]] || fail "the history holds $items items, not 3"
+[[ "$items" -eq 7 ]] || fail "the history holds $items items, not 7"
 [[ $(grep -c '^Snippet' "$work/history.out" || true) -eq 2 ]] || fail "the group does not hold 2 snippets"
 grep -Fxq "$(printf 'Snippet\t%s\t%s' "$group" "$snippet")" "$work/history.out" ||
   fail "the snippet is not kept"

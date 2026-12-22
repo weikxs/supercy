@@ -5,6 +5,7 @@
 //! the top are plain Rust and tested on every platform, without GTK; only `x11` (the `gui`
 //! feature) talks to the X server, GTK and D-Bus.
 
+pub mod annotate;
 pub mod autostart;
 pub mod capture;
 pub mod config;
@@ -16,7 +17,10 @@ pub mod input;
 pub mod keystore;
 pub mod paste;
 pub mod pictures;
+pub mod pin;
 pub mod preferences;
+pub mod saving;
+pub mod screenshot;
 pub mod session;
 pub mod strings;
 pub mod sync;

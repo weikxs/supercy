@@ -1,6 +1,7 @@
-//! The global shortcut: a key grab on the root window (`XGrabKey`), with and without Caps Lock
-//! and Num Lock. A thread waits for the key presses; the main thread grabs and releases on the
-//! same connection, which x11rb allows from several threads.
+//! The global shortcuts, one to open the history and one to take a screenshot: key grabs on the
+//! root window (`XGrabKey`), with and without Caps Lock and Num Lock. A thread waits for the key
+//! presses; the main thread grabs and releases on the same connection, which x11rb allows from
+//! several threads.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -15,18 +16,39 @@ use super::keys::{active_window, intern};
 use super::{Event, log};
 use crate::input::{HotKey, keycode_of};
 
-/// The grabbed shortcut and its key code.
+/// What a shortcut does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// Opens the history.
+    History,
+    /// Takes a screenshot.
+    Capture,
+}
+
+impl Purpose {
+    fn index(self) -> usize {
+        match self {
+            Self::History => 0,
+            Self::Capture => 1,
+        }
+    }
+}
+
+/// A grabbed shortcut and its key code.
 #[derive(Clone, Copy, Debug)]
 struct Grabbed {
     key: HotKey,
     keycode: u8,
 }
 
-/// The shortcut that opens the history.
+/// The grabbed shortcuts, by [`Purpose::index`].
+type Grabs = [Option<Grabbed>; 2];
+
+/// The shortcuts that open the history and take screenshots.
 pub(crate) struct Shortcut {
     conn: Arc<RustConnection>,
     root: Window,
-    grabbed: Arc<Mutex<Option<Grabbed>>>,
+    grabbed: Arc<Mutex<Grabs>>,
 }
 
 impl Shortcut {
@@ -41,7 +63,7 @@ impl Shortcut {
             .ok_or("the X server has no such screen")?;
         let net_active = intern(&conn, "_NET_ACTIVE_WINDOW").map_err(|error| error.to_string())?;
         let conn = Arc::new(conn);
-        let grabbed = Arc::new(Mutex::new(None));
+        let grabbed = Arc::new(Mutex::new([None; 2]));
         let listener = Listener {
             conn: Arc::clone(&conn),
             root,
@@ -60,10 +82,10 @@ impl Shortcut {
         })
     }
 
-    /// Grabs `key` in place of the current shortcut; false when another app holds it (then
-    /// nothing is grabbed).
-    pub(crate) fn grab(&self, key: HotKey) -> bool {
-        self.release();
+    /// Grabs `key` in place of the shortcut for `purpose`; false when another app holds it
+    /// (then nothing is grabbed for it).
+    pub(crate) fn grab(&self, purpose: Purpose, key: HotKey) -> bool {
+        self.release(purpose);
         let Some(keycode) = self.keycode(key.keysym) else {
             return false;
         };
@@ -86,18 +108,21 @@ impl Shortcut {
             }
             done.push(modifiers);
         }
-        *self.grabbed.lock().unwrap_or_else(PoisonError::into_inner) =
+        self.grabbed.lock().unwrap_or_else(PoisonError::into_inner)[purpose.index()] =
             Some(Grabbed { key, keycode });
         true
     }
 
-    /// Lets the current shortcut go.
-    pub(crate) fn release(&self) {
-        let previous = self
-            .grabbed
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+    /// Lets every shortcut go.
+    pub(crate) fn release_all(&self) {
+        self.release(Purpose::History);
+        self.release(Purpose::Capture);
+    }
+
+    /// Lets the shortcut for `purpose` go.
+    pub(crate) fn release(&self, purpose: Purpose) {
+        let previous =
+            self.grabbed.lock().unwrap_or_else(PoisonError::into_inner)[purpose.index()].take();
         if let Some(previous) = previous {
             self.ungrab(previous.keycode, &previous.key.grab_masks());
         }
@@ -133,7 +158,7 @@ struct Listener {
     conn: Arc<RustConnection>,
     root: Window,
     net_active: Atom,
-    grabbed: Arc<Mutex<Option<Grabbed>>>,
+    grabbed: Arc<Mutex<Grabs>>,
     events: Sender<Event>,
 }
 
@@ -142,17 +167,21 @@ impl Listener {
         loop {
             match self.conn.wait_for_event() {
                 Ok(XEvent::KeyPress(press)) => {
-                    let current = *self.grabbed.lock().unwrap_or_else(PoisonError::into_inner);
-                    let pressed = current.is_some_and(|grabbed| {
-                        grabbed.keycode == press.detail
-                            && grabbed.key.matches_state(u16::from(press.state))
-                    });
-                    if pressed {
+                    let grabs = *self.grabbed.lock().unwrap_or_else(PoisonError::into_inner);
+                    let pressed = |purpose: Purpose| {
+                        grabs[purpose.index()].is_some_and(|grabbed| {
+                            grabbed.keycode == press.detail
+                                && grabbed.key.matches_state(u16::from(press.state))
+                        })
+                    };
+                    if pressed(Purpose::History) {
                         let previous = active_window(&*self.conn, self.root, self.net_active);
                         let _ = self.events.try_send(Event::HotKey {
                             previous,
                             time: press.time,
                         });
+                    } else if pressed(Purpose::Capture) {
+                        let _ = self.events.try_send(Event::CaptureKey);
                     }
                 }
                 Ok(_) => {}

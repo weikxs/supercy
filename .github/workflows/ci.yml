@@ -111,7 +111,7 @@ jobs:
       - name: System packages
         run: >-
           pacman -Syu --noconfirm --needed git rustup gtk4 dbus gnome-keyring xorg-server-xvfb
-          xclip xdotool ttf-dejavu
+          xclip xdotool xorg-xsetroot xorg-xprop ttf-dejavu
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain (from rust-toolchain.toml)
         run: |

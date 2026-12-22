@@ -1,5 +1,7 @@
 //! The X11 shell: GTK 4 for the windows, x11rb for the clipboard events, the shortcut and the
-//! paste keys, D-Bus for the tray icon and the Secret Service.
+//! paste keys, D-Bus for the tray icon and the Secret Service. Screenshots read the root window
+//! with x11rb; the overlay, the annotation editor and the pins are GTK windows (`shots`,
+//! `editor`), kept above the others with the window manager hints of `screen`.
 //!
 //! Threads: GTK runs on the main thread, and so does the tray icon (GIO's D-Bus, in the GTK main
 //! loop); the clipboard watcher and the shortcut each wait for X events on a thread of their own
@@ -10,12 +12,15 @@
 mod app;
 mod clipboard;
 mod dialogs;
+mod editor;
 mod hooks;
 mod hotkey;
 mod keys;
 mod keystore;
 mod pictures;
 mod popup;
+mod screen;
+mod shots;
 mod sync;
 mod tray;
 
@@ -40,6 +45,8 @@ pub(crate) enum Event {
         /// The key event's time, for focusing the history window.
         time: u32,
     },
+    /// The screenshot shortcut was pressed.
+    CaptureKey,
     /// A tray menu entry or a click on the icon.
     Tray(tray::TrayAction),
     /// Sync or a pairing queued notes for the main thread.

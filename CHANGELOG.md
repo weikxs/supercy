@@ -11,6 +11,15 @@ Nothing has been released yet. This section records what exists on `main` so far
 
 ### Added
 
+- Screenshots, annotation and pins on Linux (X11), as on Windows: Ctrl+Alt+A or the tray's Take Screenshot
+  freezes every monitor (the root window, read with `GetImage`; HiDPI scale taken into account), one overlay per
+  monitor shows it with the size of the area being dragged out, and the keys held at the end copy, pin (Shift),
+  save (Alt) or annotate (Ctrl+Shift) it; screenshots are kept in the history. The GTK editor has the Windows
+  tools, palette and keys and renders through the shared annotation core; pins are borderless windows above the
+  others and out of the taskbar that move, zoom with the wheel, copy, save and close. The history window's Alt+T
+  and Ctrl+E pin and annotate the selected image; Ctrl+Shift+C says text recognition is not available on Linux.
+  CI's smoke test drags out areas under Xvfb and checks the clipboard's pixels, the pin's window state and an
+  edit made in the editor.
 - LAN sync on Linux (X11): the tray's Sync submenu, the Add a Device and Join a Device windows (QR code, one-time
   code, check code) and the Devices window work as on Windows, so Linux computers pair and sync with Macs,
   Windows PCs and each other. A network is identified by the default gateway's hardware address and, when

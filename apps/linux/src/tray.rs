@@ -17,6 +17,8 @@ pub const ITEM_ID: &str = "supercy";
 pub enum TrayAction {
     /// Show the history.
     OpenHistory,
+    /// Take a screenshot.
+    Capture,
     /// Pause or resume recording.
     TogglePause,
     /// Change a core setting.
@@ -122,6 +124,7 @@ pub fn items(state: &MenuState) -> Vec<MenuItem> {
     };
     vec![
         MenuItem::standard(strings.open_history, TrayAction::OpenHistory),
+        MenuItem::standard(strings.shots.take_screenshot, TrayAction::Capture),
         MenuItem::standard(pause, TrayAction::TogglePause),
         MenuItem::separator(),
         MenuItem::submenu(strings.preferences, preferences_items(state)),
@@ -471,6 +474,7 @@ mod tests {
             labels(&items),
             [
                 "Open History",
+                "Take Screenshot",
                 "Pause Recording",
                 "",
                 "Preferences",
@@ -481,7 +485,7 @@ mod tests {
                 "Quit Supercy"
             ]
         );
-        let preferences = &items[3].children;
+        let preferences = &items[4].children;
         assert_eq!(
             labels(preferences),
             [
@@ -496,8 +500,9 @@ mod tests {
                 "Start at Login"
             ]
         );
-        assert_eq!(items[1].action, Some(TrayAction::TogglePause));
-        assert_eq!(items[8].action, Some(TrayAction::Quit));
+        assert_eq!(items[1].action, Some(TrayAction::Capture));
+        assert_eq!(items[2].action, Some(TrayAction::TogglePause));
+        assert_eq!(items[9].action, Some(TrayAction::Quit));
     }
 
     #[test]
@@ -509,7 +514,7 @@ mod tests {
             ..state()
         };
         let items = items(&state);
-        let preferences = &items[3].children;
+        let preferences = &items[4].children;
         let ignored = preferences
             .iter()
             .find(|item| item.label == "Ignored Apps (choose to record again)")
@@ -530,8 +535,8 @@ mod tests {
             ..state()
         };
         let items = items(&paused);
-        assert_eq!(items[1].label, "Resume Recording");
-        assert_eq!(items[1].action, Some(TrayAction::TogglePause));
+        assert_eq!(items[2].label, "Resume Recording");
+        assert_eq!(items[2].action, Some(TrayAction::TogglePause));
     }
 
     #[test]
@@ -543,7 +548,7 @@ mod tests {
             ..state()
         };
         let items = items(&state);
-        let search = &items[3].children[1];
+        let search = &items[4].children[1];
         let chosen: Vec<_> = search.children.iter().map(|item| item.kind).collect();
         assert_eq!(
             chosen,
@@ -570,14 +575,14 @@ mod tests {
             ..state()
         };
         let items = items(&state);
-        assert_eq!(labels(&items[3].children), ["Start at Login"]);
-        assert_eq!(items[3].children[0].kind, Kind::Check(false));
+        assert_eq!(labels(&items[4].children), ["Start at Login"]);
+        assert_eq!(items[4].children[0].kind, Kind::Check(false));
     }
 
     #[test]
     fn the_sync_submenu_starts_with_its_state_and_greys_what_cannot_be_done() {
         let items = items(&state());
-        let sync = &items[6].children;
+        let sync = &items[7].children;
         assert_eq!(sync[0].label, "Sync: not set up");
         assert!(!sync[0].enabled);
         assert_eq!(sync[0].action, None);
@@ -604,7 +609,7 @@ mod tests {
             sync: None,
             ..state()
         };
-        assert!(items(&state)[6].children.is_empty());
+        assert!(items(&state)[7].children.is_empty());
     }
 
     #[test]
@@ -634,14 +639,15 @@ mod tests {
     fn ids_number_the_tree_depth_first_from_the_root() {
         let menu = Menu::new(items(&state()));
         let root = menu.node(0).unwrap();
-        assert_eq!(root.children.len(), 9);
+        assert_eq!(root.children.len(), 10);
         assert_eq!(root.children[0], 1);
         assert_eq!(menu.node(1).unwrap().item.label, "Open History");
-        assert_eq!(menu.node(2).unwrap().item.label, "Pause Recording");
-        // Preferences (4) comes right after the separator (3), and its submenu follows it.
-        assert_eq!(menu.node(4).unwrap().item.label, "Preferences");
-        assert_eq!(menu.node(5).unwrap().item.label, "Language");
-        assert_eq!(menu.node(6).unwrap().item.label, "System Language");
+        assert_eq!(menu.node(2).unwrap().item.label, "Take Screenshot");
+        assert_eq!(menu.node(3).unwrap().item.label, "Pause Recording");
+        // Preferences (5) comes right after the separator (4), and its submenu follows it.
+        assert_eq!(menu.node(5).unwrap().item.label, "Preferences");
+        assert_eq!(menu.node(6).unwrap().item.label, "Language");
+        assert_eq!(menu.node(7).unwrap().item.label, "System Language");
         let ids: Vec<i32> = menu.ids().collect();
         assert_eq!(
             ids,
@@ -673,9 +679,10 @@ mod tests {
         let menu = Menu::new(items(&state()));
         assert_eq!(menu.action(0), None, "the root");
         assert_eq!(menu.action(1), Some(TrayAction::OpenHistory));
-        assert_eq!(menu.action(2), Some(TrayAction::TogglePause));
-        assert_eq!(menu.action(3), None, "a separator");
-        assert_eq!(menu.action(4), None, "a submenu");
+        assert_eq!(menu.action(2), Some(TrayAction::Capture));
+        assert_eq!(menu.action(3), Some(TrayAction::TogglePause));
+        assert_eq!(menu.action(4), None, "a separator");
+        assert_eq!(menu.action(5), None, "a submenu");
         let (switch, _) = find(&menu, "Sync On");
         assert_eq!(menu.action(switch), None, "grey before pairing");
         let (join, _) = find(&menu, "Join a Device…");
@@ -696,11 +703,11 @@ mod tests {
             [("label", text("Open History"))]
         );
         assert_eq!(
-            menu.properties(3, &[]).unwrap(),
+            menu.properties(4, &[]).unwrap(),
             [("type", Value::Str("separator"))]
         );
         assert_eq!(
-            menu.properties(4, &[]).unwrap(),
+            menu.properties(5, &[]).unwrap(),
             [
                 ("label", text("Preferences")),
                 ("children-display", Value::Str("submenu"))
@@ -758,9 +765,9 @@ mod tests {
         let menu = Menu::new(items(&state()));
         let full = menu.layout(0, -1, &[]).unwrap();
         assert_eq!(full.id, 0);
-        assert_eq!(full.children.len(), 9);
-        let preferences = &full.children[3];
-        assert_eq!(preferences.id, 4);
+        assert_eq!(full.children.len(), 10);
+        let preferences = &full.children[4];
+        assert_eq!(preferences.id, 5);
         assert_eq!(
             preferences.children.len(),
             9,
@@ -769,15 +776,15 @@ mod tests {
         assert_eq!(preferences.children[0].children.len(), 3, "the languages");
 
         let top = menu.layout(0, 1, &[]).unwrap();
-        assert_eq!(top.children.len(), 9);
-        assert!(top.children[3].children.is_empty());
+        assert_eq!(top.children.len(), 10);
+        assert!(top.children[4].children.is_empty());
         assert_eq!(
-            top.children[3].properties, preferences.properties,
+            top.children[4].properties, preferences.properties,
             "a submenu still says it has one"
         );
 
         assert!(menu.layout(0, 0, &[]).unwrap().children.is_empty());
-        let sub = menu.layout(4, -1, &[]).unwrap();
+        let sub = menu.layout(5, -1, &[]).unwrap();
         assert_eq!(sub, *preferences);
         assert!(menu.layout(500, -1, &[]).is_none());
     }
@@ -791,6 +798,6 @@ mod tests {
             layout.children[0].properties,
             [("label", text("Open History"))]
         );
-        assert!(layout.children[2].properties.is_empty(), "a separator");
+        assert!(layout.children[3].properties.is_empty(), "a separator");
     }
 }

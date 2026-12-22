@@ -1,9 +1,11 @@
 //! The interface texts, in English and Simplified Chinese.
 
+mod shots;
 mod sync;
 
 use cy_ffi::Language;
 
+pub use shots::ShotStrings;
 pub use sync::SyncStrings;
 
 /// Every text the Linux shell shows.
@@ -85,6 +87,8 @@ pub struct Strings {
     pub close: &'static str,
     /// The texts of sync.
     pub sync: SyncStrings,
+    /// The texts of screenshots, the editor and pins.
+    pub shots: ShotStrings,
 }
 
 const ENGLISH: Strings = Strings {
@@ -113,7 +117,8 @@ const ENGLISH: Strings = Strings {
     image: "Image",
     search_placeholder: "Search",
     hints: "Enter paste · Shift+Enter plain text · Ctrl+Enter copy only · Alt+P pin · \
-            Alt+Backspace delete · Alt+D to snippets · Ctrl+] snippets · Esc close",
+            Alt+T on screen · Ctrl+E annotate · Alt+Backspace delete · Alt+D to snippets · \
+            Ctrl+] snippets · Esc close",
     empty: "Nothing copied yet.",
     snippet_hints: "Enter paste · Ctrl+Enter copy · Alt+Backspace delete · Ctrl+[ Ctrl+] switch · \
                     Esc close",
@@ -131,6 +136,7 @@ const ENGLISH: Strings = Strings {
     no_shortcut: "No shortcut could be registered; open the history from the tray icon.",
     close: "Close",
     sync: sync::SYNC_ENGLISH,
+    shots: shots::SHOTS_ENGLISH,
 };
 
 const CHINESE: Strings = Strings {
@@ -158,8 +164,8 @@ const CHINESE: Strings = Strings {
     quit: "退出 Supercy",
     image: "图片",
     search_placeholder: "搜索",
-    hints: "回车 粘贴 · Shift+回车 纯文本 · Ctrl+回车 仅复制 · Alt+P 置顶 · Alt+退格 删除 · \
-            Alt+D 加入片段 · Ctrl+] 片段 · Esc 关闭",
+    hints: "回车 粘贴 · Shift+回车 纯文本 · Ctrl+回车 仅复制 · Alt+P 置顶 · Alt+T 贴图 · \
+            Ctrl+E 标注 · Alt+退格 删除 · Alt+D 加入片段 · Ctrl+] 片段 · Esc 关闭",
     empty: "还没有复制任何内容。",
     snippet_hints: "回车 粘贴 · Ctrl+回车 仅复制 · Alt+退格 删除 · Ctrl+[ Ctrl+] 切换 · Esc 关闭",
     default_group: "常用片段",
@@ -175,6 +181,7 @@ const CHINESE: Strings = Strings {
     no_shortcut: "无法注册任何快捷键，请从托盘图标打开历史。",
     close: "关闭",
     sync: sync::SYNC_CHINESE,
+    shots: shots::SHOTS_CHINESE,
 };
 
 impl Strings {

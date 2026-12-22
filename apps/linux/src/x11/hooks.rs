@@ -1,9 +1,10 @@
 //! Hooks for the headless smoke test in CI, built only with the `test-hooks` feature (never in
 //! a package): an event log the test waits on (`SUPERCY_TEST_LOG`), `--dump-history`, which
 //! opens the store with the key from the Secret Service and lists the newest items and the
-//! snippets, `--test-watcher`, a stand-in for a panel's `StatusNotifierWatcher`, and a pairing
-//! driven without clicks (`SUPERCY_TEST_SYNC`, see [`sync_test`]). Without the feature they all
-//! do nothing.
+//! snippets, `--test-watcher`, a stand-in for a panel's `StatusNotifierWatcher`, a pairing
+//! driven without clicks (`SUPERCY_TEST_SYNC`, see [`sync_test`]), `--png-pixel`, which reads a
+//! pixel of a PNG file, and one rectangle drawn in the first annotation editor that opens
+//! (`SUPERCY_TEST_ANNOTATE`). Without the feature they all do nothing.
 
 #[cfg(feature = "test-hooks")]
 mod watcher;
@@ -46,12 +47,28 @@ pub(crate) fn run_tool(_args: &[String]) -> Option<ExitCode> {
 #[cfg(not(feature = "test-hooks"))]
 pub(crate) fn note(_event: &str) {}
 
+/// Whether the editor opening now draws the smoke test's rectangle; never without the feature.
+#[cfg(not(feature = "test-hooks"))]
+pub(crate) fn annotate_test() -> bool {
+    false
+}
+
+/// Whether the editor opening now draws the smoke test's rectangle: the first one, when
+/// `SUPERCY_TEST_ANNOTATE` is set.
+#[cfg(feature = "test-hooks")]
+pub(crate) fn annotate_test() -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static DRAWN: AtomicBool = AtomicBool::new(false);
+    std::env::var_os("SUPERCY_TEST_ANNOTATE").is_some() && !DRAWN.swap(true, Ordering::SeqCst)
+}
+
 /// Runs a test tool named on the command line; `None` to start the app.
 #[cfg(feature = "test-hooks")]
 pub(crate) fn run_tool(args: &[String]) -> Option<ExitCode> {
     match args.first().map(String::as_str) {
         Some("--dump-history") => Some(dump_history()),
         Some("--test-watcher") => Some(watcher::run(args.get(1).map(String::as_str))),
+        Some("--png-pixel") => Some(png_pixel(&args[1..])),
         _ => None,
     }
 }
@@ -99,6 +116,49 @@ pub(crate) fn hand_over(test: &SyncTest, qr_text: &str) {
     } else {
         "invite-failed"
     });
+}
+
+/// `--png-pixel <file> <x> <y>`: prints the PNG's width and height and the RGBA of that pixel,
+/// separated by spaces.
+#[cfg(feature = "test-hooks")]
+fn png_pixel(args: &[String]) -> ExitCode {
+    use std::io::Write;
+
+    let [file, x, y] = args else {
+        super::log("usage: --png-pixel <file> <x> <y>");
+        return ExitCode::FAILURE;
+    };
+    let (Ok(x), Ok(y)) = (x.parse::<u32>(), y.parse::<u32>()) else {
+        super::log("the pixel's position is not a number");
+        return ExitCode::FAILURE;
+    };
+    let Some(image) = std::fs::read(file)
+        .ok()
+        .and_then(|png| crate::image::decode_png(&png))
+    else {
+        super::log("no PNG image there");
+        return ExitCode::FAILURE;
+    };
+    let index = (u64::from(y) * u64::from(image.width) + u64::from(x)) * 4;
+    let pixel = usize::try_from(index)
+        .ok()
+        .filter(|_| x < image.width && y < image.height)
+        .and_then(|start| image.pixels.get(start..start + 4));
+    let Some(pixel) = pixel else {
+        super::log("the pixel is outside the image");
+        return ExitCode::FAILURE;
+    };
+    let _ = writeln!(
+        std::io::stdout().lock(),
+        "{} {} {} {} {} {}",
+        image.width,
+        image.height,
+        pixel[0],
+        pixel[1],
+        pixel[2],
+        pixel[3]
+    );
+    ExitCode::SUCCESS
 }
 
 /// Prints the kind and title of the newest items, one per line, then each snippet (`Snippet`,

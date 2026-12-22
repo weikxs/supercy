@@ -146,9 +146,48 @@ pub fn argb32(image: &Rgba) -> Vec<u8> {
         .collect()
 }
 
+/// The pixels as cairo's `ARGB32`: premultiplied alpha in native-endian 32-bit words, for
+/// drawing the editor's image and the pins.
+#[must_use]
+pub fn cairo_argb32(image: &Rgba) -> Vec<u8> {
+    image
+        .pixels
+        .chunks_exact(4)
+        .flat_map(|pixel| {
+            let alpha = u32::from(pixel[3]);
+            let premultiply = |channel: u8| (u32::from(channel) * alpha + 127) / 255;
+            let word = (alpha << 24)
+                | (premultiply(pixel[0]) << 16)
+                | (premultiply(pixel[1]) << 8)
+                | premultiply(pixel[2]);
+            word.to_ne_bytes()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pixels_become_premultiplied_words_for_cairo() {
+        let image = Rgba {
+            width: 2,
+            height: 1,
+            pixels: vec![255, 128, 0, 255, 200, 100, 50, 0],
+        };
+        let words: Vec<u32> = cairo_argb32(&image)
+            .chunks_exact(4)
+            .map(|bytes| u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            .collect();
+        assert_eq!(words, [0xFFFF_8000, 0]);
+        let half = Rgba {
+            width: 1,
+            height: 1,
+            pixels: vec![255, 0, 0, 128],
+        };
+        assert_eq!(cairo_argb32(&half), 0x8080_0000u32.to_ne_bytes());
+    }
 
     #[test]
     fn thumbnails_keep_the_aspect_and_average_pixels() {

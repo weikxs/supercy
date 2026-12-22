@@ -37,14 +37,24 @@ pub mod keysym {
     pub const BRACKET_RIGHT: u32 = 0x5d;
     /// The letter `a`; the other letters follow.
     pub const A: u32 = 0x61;
+    /// The letter `c`.
+    pub const C: u32 = 0x63;
     /// The letter `d`.
     pub const D: u32 = 0x64;
+    /// The letter `e`.
+    pub const E: u32 = 0x65;
     /// The letter `i`.
     pub const I: u32 = 0x69;
     /// The letter `p`.
     pub const P: u32 = 0x70;
+    /// The letter `s`.
+    pub const S: u32 = 0x73;
+    /// The letter `t`.
+    pub const T: u32 = 0x74;
     /// The letter `v`.
     pub const V: u32 = 0x76;
+    /// The letter `y`.
+    pub const Y: u32 = 0x79;
     /// The letter `z`.
     pub const Z: u32 = 0x7a;
     /// Backspace.
@@ -156,6 +166,27 @@ pub const FALLBACK_SHORTCUT: HotKey = HotKey {
     keysym: keysym::V,
 };
 
+/// Takes screenshots when the one in the settings is taken or is still the macOS default (as on
+/// Windows, where Win+Shift+2 belongs to the taskbar; Super+number is the dock's on many Linux
+/// desktops).
+pub const FALLBACK_CAPTURE_SHORTCUT: HotKey = HotKey {
+    modifiers: mask::CONTROL | mask::ALT,
+    keysym: keysym::A,
+};
+
+/// The macOS default screenshot shortcut, which the settings hold until it is changed.
+const MAC_CAPTURE_SHORTCUT: &str = "shift+cmd+2";
+
+/// The screenshot shortcut for the settings' `capture_shortcut`: that one, unless it is the
+/// macOS default or cannot be read, else Ctrl+Alt+A.
+#[must_use]
+pub fn capture_shortcut(setting: &str) -> HotKey {
+    if setting.eq_ignore_ascii_case(MAC_CAPTURE_SHORTCUT) {
+        return FALLBACK_CAPTURE_SHORTCUT;
+    }
+    HotKey::parse(setting).unwrap_or(FALLBACK_CAPTURE_SHORTCUT)
+}
+
 fn key_symbol(key: &str) -> Option<u32> {
     let mut chars = key.chars();
     match (chars.next(), chars.next()) {
@@ -232,6 +263,12 @@ pub enum Command {
     NextSource,
     /// List the previous of the history and the snippet groups.
     PreviousSource,
+    /// Pin the selected image to the screen.
+    PinToScreen,
+    /// Annotate the selected image.
+    Edit,
+    /// Copy the text in the selected image (not available on Linux: the window says so).
+    CopyText,
     /// Delete the selected item.
     Delete,
     /// Close the window.
@@ -276,6 +313,9 @@ pub fn command(key: u32, held: Held) -> Option<Command> {
         keysym::P if alt => Some(Command::TogglePin),
         keysym::D if alt => Some(Command::AddToSnippets),
         keysym::I if alt => Some(Command::IgnoreSource),
+        keysym::T if alt => Some(Command::PinToScreen),
+        keysym::C if ctrl && shift => Some(Command::CopyText),
+        keysym::E if ctrl => Some(Command::Edit),
         keysym::BRACKET_RIGHT if ctrl => Some(Command::NextSource),
         keysym::BRACKET_LEFT if ctrl => Some(Command::PreviousSource),
         key if ctrl && (keysym::ONE..keysym::ONE + 9).contains(&key) => {
@@ -324,6 +364,17 @@ mod tests {
             .label(),
             "Alt+#ffff"
         );
+    }
+
+    #[test]
+    fn the_screenshot_shortcut_avoids_the_macos_default() {
+        assert_eq!(capture_shortcut("shift+cmd+2"), FALLBACK_CAPTURE_SHORTCUT);
+        assert_eq!(
+            capture_shortcut("not a shortcut"),
+            FALLBACK_CAPTURE_SHORTCUT
+        );
+        assert_eq!(FALLBACK_CAPTURE_SHORTCUT.label(), "Ctrl+Alt+A");
+        assert_eq!(capture_shortcut("ctrl+shift+f2").label(), "Ctrl+Shift+F2");
     }
 
     #[test]
@@ -435,6 +486,25 @@ mod tests {
         );
         assert_eq!(command(keysym::D, none), None, "typing a d searches");
         assert_eq!(command(keysym::I, alt), Some(Command::IgnoreSource));
+        assert_eq!(command(keysym::T, alt), Some(Command::PinToScreen));
+        assert_eq!(command(keysym::T, none), None, "typing a t searches");
+        assert_eq!(command(keysym::E, ctrl), Some(Command::Edit));
+        assert_eq!(
+            command(
+                0x43,
+                Held {
+                    ctrl: true,
+                    shift: true,
+                    alt: false
+                }
+            ),
+            Some(Command::CopyText)
+        );
+        assert_eq!(
+            command(keysym::C, ctrl),
+            None,
+            "Ctrl+C copies in the search field"
+        );
         assert_eq!(
             command(keysym::BRACKET_RIGHT, ctrl),
             Some(Command::NextSource)
