@@ -1,8 +1,12 @@
 //! Hooks for the headless smoke test in CI, built only with the `test-hooks` feature (never in
 //! a package): an event log the test waits on (`SUPERCY_TEST_LOG`), `--dump-history`, which
-//! opens the store with the key from the Secret Service and lists the newest items, and a pairing
-//! driven without clicks (`SUPERCY_TEST_SYNC`, see [`sync_test`]). Without the feature they all
-//! do nothing.
+//! opens the store with the key from the Secret Service and lists the newest items,
+//! `--test-watcher`, a stand-in for a panel's `StatusNotifierWatcher`, and a pairing driven
+//! without clicks (`SUPERCY_TEST_SYNC`, see [`sync_test`]). Without the feature they all do
+//! nothing.
+
+#[cfg(feature = "test-hooks")]
+mod watcher;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -45,7 +49,11 @@ pub(crate) fn note(_event: &str) {}
 /// Runs a test tool named on the command line; `None` to start the app.
 #[cfg(feature = "test-hooks")]
 pub(crate) fn run_tool(args: &[String]) -> Option<ExitCode> {
-    (args.first().map(String::as_str) == Some("--dump-history")).then(dump_history)
+    match args.first().map(String::as_str) {
+        Some("--dump-history") => Some(dump_history()),
+        Some("--test-watcher") => Some(watcher::run(args.get(1).map(String::as_str))),
+        _ => None,
+    }
 }
 
 /// Notes an event in the test log, one line each.

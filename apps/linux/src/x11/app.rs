@@ -174,7 +174,7 @@ impl App {
         });
         app.connect_popup();
         app.grab_shortcut();
-        *app.tray.borrow_mut() = Tray::start(app.menu_state(), sender);
+        *app.tray.borrow_mut() = Tray::start(&app.menu_state(), sender);
         listen(&app, receiver);
         app.start_sync();
         start_ticks(&app);
@@ -502,7 +502,7 @@ impl App {
 
     fn update_tray(&self) {
         if let Some(tray) = self.tray.borrow().as_ref() {
-            tray.update(self.menu_state());
+            tray.update(&self.menu_state());
         }
     }
 }
