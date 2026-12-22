@@ -183,8 +183,8 @@ impl Screen {
     pub(crate) fn place(&self, window: Window, x: i32, y: i32, size: Option<(i32, i32)>) {
         let mut aux = ConfigureWindowAux::new().x(x).y(y);
         if let Some((width, height)) = size {
-            let side = |value: i32| u32::try_from(value.max(1)).unwrap_or(1);
-            aux = aux.width(side(width)).height(side(height));
+            let positive = |value: i32| u32::try_from(value.max(1)).unwrap_or(1);
+            aux = aux.width(positive(width)).height(positive(height));
         }
         let result = self
             .conn

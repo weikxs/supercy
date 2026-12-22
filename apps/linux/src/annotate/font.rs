@@ -12,7 +12,7 @@ pub const FC_MATCH: &str = "fc-match";
 pub const FC_MATCH_ARGS: [&str; 2] = ["--format=%{file}\n%{index}", "sans-serif:lang=zh-cn"];
 
 /// Font files tried when fontconfig gives none, best first, with the face in a collection:
-/// Noto CJK on Arch, Debian and Fedora, WenQuanYi, then DejaVu (Latin only).
+/// Noto CJK on Arch, Debian and Fedora, `WenQuanYi`, then `DejaVu` (Latin only).
 pub const FONT_CANDIDATES: [(&str, u32); 6] = [
     ("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", 2),
     ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 2),

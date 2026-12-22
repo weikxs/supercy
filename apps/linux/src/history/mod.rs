@@ -20,7 +20,7 @@ pub const PAGE_ROWS: usize = 10;
 pub const PIN_MARK: &str = "★ ";
 
 /// What the window does after a command.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum Action {
     /// Nothing to do (no row, or nothing changed).
     Nothing,
