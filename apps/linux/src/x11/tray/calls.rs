@@ -1,7 +1,8 @@
 //! The `com.canonical.dbusmenu` methods: each call's reply, and the entries it clicked, from
 //! the numbered menu. No bus here; `super` sends the reply and the clicks.
 
-use gtk4::glib::{ToVariant, Variant};
+use gtk4::glib::Variant;
+use gtk4::glib::variant::ToVariant;
 
 use super::variants;
 use crate::tray::{Menu, TrayAction};

@@ -17,7 +17,8 @@ use std::rc::Rc;
 
 use async_channel::Sender;
 use gtk4::gio;
-use gtk4::glib::{self, ToVariant, Variant};
+use gtk4::glib::variant::ToVariant;
+use gtk4::glib::{self, Variant};
 
 use super::{Event, log};
 use crate::image;

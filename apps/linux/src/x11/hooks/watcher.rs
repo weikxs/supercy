@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use gtk4::gio;
-use gtk4::glib::{self, ToVariant};
+use gtk4::glib::{self, variant::ToVariant};
 
 use super::super::log;
 

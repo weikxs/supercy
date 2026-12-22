@@ -1,8 +1,8 @@
 //! The tray's D-Bus interfaces as introspection XML, and its content (from [`crate::tray`]) as
 //! `GVariant`s in the types they declare.
 
-use gtk4::glib::variant::{DictEntry, ObjectPath};
-use gtk4::glib::{ToVariant, Variant};
+use gtk4::glib::Variant;
+use gtk4::glib::variant::{DictEntry, ObjectPath, ToVariant};
 
 use super::super::APP_ID;
 use crate::tray::{ITEM_ID, Layout, Properties, Tooltip, Value};
