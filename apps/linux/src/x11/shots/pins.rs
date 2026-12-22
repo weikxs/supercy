@@ -153,7 +153,7 @@ fn connect_keys(pin: &Rc<Pin>) {
     });
     pin.window.add_controller(keys);
     pin.window.connect_is_active_notify(|window| {
-        hooks::note(&format!("pin active {}", window.is_active()))
+        hooks::note(&format!("pin active {}", window.is_active()));
     });
 }
 
