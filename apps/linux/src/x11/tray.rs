@@ -1,308 +1,284 @@
-//! The tray icon, a `StatusNotifierItem` over D-Bus (KDE, Xfce, Cinnamon, MATE, and GNOME with
-//! the `AppIndicator` extension). Its menu runs on `ksni`'s thread and sends the chosen entry to
-//! the main thread.
+//! The tray icon, a `StatusNotifierItem` with its menu over `com.canonical.dbusmenu` (KDE, Xfce,
+//! Cinnamon, MATE, and GNOME with the `AppIndicator` extension), served with GIO's D-Bus on the
+//! main thread: the host's calls run in the GTK main loop next to the app, and a chosen entry is
+//! queued for the app like the other threads' events. What the menu shows comes from
+//! [`crate::tray`].
+//!
+//! The item owns `org.kde.StatusNotifierItem-<pid>-1` and registers it with the
+//! `org.kde.StatusNotifierWatcher` whenever one appears, so it shows again when the panel
+//! restarts. Without a watcher (GNOME without the extension, or CI) the icon waits for one, and
+//! the app works from its shortcut.
+
+mod calls;
+mod variants;
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use async_channel::Sender;
-use cy_ffi::{Settings, SyncState};
-use ksni::blocking::{Handle, TrayMethods as _};
-use ksni::menu::{CheckmarkItem, RadioGroup, RadioItem, StandardItem, SubMenu};
-use ksni::{Icon, MenuItem};
+use gtk4::gio;
+use gtk4::glib::{self, ToVariant, Variant};
 
-use super::{APP_ID, Event, log};
+use super::{Event, log};
 use crate::image;
-use crate::preferences::{self, LANGUAGES, Preference, SEARCH_MODES, SHORTCUTS};
-use crate::strings::Strings;
-use crate::sync::menu::{self as sync_menu, SyncItem, SyncMenuState};
+use crate::tray::{Menu, Tooltip, items, tooltip};
+pub(crate) use crate::tray::{MenuState, TrayAction};
+use variants::{ITEM_INTERFACE, ITEM_PATH, ItemContent, MENU_INTERFACE, MENU_PATH, Pixmap};
 
-/// What the tray asks the app to do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TrayAction {
-    /// Show the history.
-    OpenHistory,
-    /// Pause or resume recording.
-    TogglePause,
-    /// Change a core setting.
-    Preference(Preference),
-    /// Start at login, or not.
-    ToggleStartAtLogin,
-    /// Clear the history (after asking).
-    ClearHistory,
-    /// An entry of the Sync submenu.
-    Sync(SyncItem),
-    /// Quit.
-    Quit,
+const WATCHER_NAME: &str = "org.kde.StatusNotifierWatcher";
+const WATCHER_PATH: &str = "/StatusNotifierWatcher";
+const BUS_NAME: &str = "org.freedesktop.DBus";
+const BUS_PATH: &str = "/org/freedesktop/DBus";
+/// The longest wait for the bus or the watcher, in milliseconds.
+const CALL_TIMEOUT_MS: i32 = 5_000;
+/// `RequestName` flag: fail rather than wait in a queue for the name.
+const DO_NOT_QUEUE: u32 = 4;
+/// `RequestName` reply: the name is ours.
+const PRIMARY_OWNER: u32 = 1;
+
+/// What the host reads; replaced as a whole on each update.
+struct Content {
+    title: String,
+    tooltip: Tooltip,
+    menu: Menu,
+    /// Raised each time the menu changes, as `LayoutUpdated` tells the host.
+    revision: u32,
 }
 
-/// What the menu shows.
-#[derive(Clone, Debug)]
-pub(crate) struct MenuState {
-    /// The interface texts.
-    pub(crate) strings: &'static Strings,
-    /// Whether recording is paused.
-    pub(crate) paused: bool,
-    /// Whether Supercy starts at login.
-    pub(crate) start_at_login: bool,
-    /// The core settings; `None` when they could not be read.
-    pub(crate) settings: Option<Settings>,
-    /// What the Sync submenu shows; `None` when sync's state could not be read.
-    pub(crate) sync: Option<SyncMenuState>,
-}
-
-/// The running tray icon.
-pub(crate) struct Tray(Handle<SupercyTray>);
-
-impl Tray {
-    /// Shows the icon; `None` when the session bus is not there. Without a tray host (GNOME
-    /// without the extension, or CI) the icon waits for one, and the app works from its shortcut.
-    pub(crate) fn start(state: MenuState, events: Sender<Event>) -> Option<Self> {
-        let icon = image::decode_png(include_bytes!("../../assets/supercy.png"))
-            .map(|rgba| Icon {
-                width: i32::try_from(rgba.width).unwrap_or(0),
-                height: i32::try_from(rgba.height).unwrap_or(0),
-                data: image::argb32(&rgba),
-            })
-            .into_iter()
-            .collect();
-        let tray = SupercyTray {
-            state,
-            events,
-            icon,
-        };
-        match tray.assume_sni_available(true).spawn() {
-            Ok(handle) => Some(Self(handle)),
-            Err(error) => {
-                log(&format!("no tray icon: {error}"));
-                None
-            }
+impl Content {
+    fn new(state: &MenuState, revision: u32) -> Self {
+        Self {
+            title: state.strings.app_name.to_owned(),
+            tooltip: tooltip(state),
+            menu: Menu::new(items(state)),
+            revision,
         }
     }
-
-    /// Shows `state` in the menu.
-    pub(crate) fn update(&self, state: MenuState) {
-        let _ = self.0.update(|tray| tray.state = state);
-    }
 }
 
-/// The `ksni` tray.
-pub(crate) struct SupercyTray {
-    state: MenuState,
+/// The state the D-Bus handlers share with [`Tray`].
+struct Shared {
+    content: RefCell<Content>,
+    icon: Vec<Pixmap>,
     events: Sender<Event>,
-    icon: Vec<Icon>,
 }
 
-impl SupercyTray {
+impl Shared {
     fn send(&self, action: TrayAction) {
         let _ = self.events.try_send(Event::Tray(action));
     }
-}
 
-impl ksni::Tray for SupercyTray {
-    fn id(&self) -> String {
-        "supercy".to_owned()
-    }
-
-    fn title(&self) -> String {
-        self.state.strings.app_name.to_owned()
-    }
-
-    fn icon_name(&self) -> String {
-        APP_ID.to_owned()
-    }
-
-    fn icon_pixmap(&self) -> Vec<Icon> {
-        self.icon.clone()
-    }
-
-    fn tool_tip(&self) -> ksni::ToolTip {
-        let strings = self.state.strings;
-        let description = self
-            .state
-            .sync
-            .as_ref()
-            .filter(|sync| sync.status.state != SyncState::NotSetUp)
-            .map(|sync| sync_menu::status_line(sync.status, &strings.sync))
-            .unwrap_or_default();
-        ksni::ToolTip {
-            title: strings.app_name.to_owned(),
-            description,
-            ..ksni::ToolTip::default()
-        }
-    }
-
-    fn activate(&mut self, _x: i32, _y: i32) {
-        self.send(TrayAction::OpenHistory);
-    }
-
-    fn menu(&self) -> Vec<MenuItem<Self>> {
-        menu(&self.state)
-    }
-
-    fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
-        // Keep the icon ready for when a tray host appears.
-        true
-    }
-}
-
-fn menu(state: &MenuState) -> Vec<MenuItem<SupercyTray>> {
-    let strings = state.strings;
-    let pause = if state.paused {
-        strings.resume
-    } else {
-        strings.pause
-    };
-    vec![
-        standard(strings.open_history, TrayAction::OpenHistory),
-        standard(pause, TrayAction::TogglePause),
-        MenuItem::Separator,
-        SubMenu {
-            label: strings.preferences.to_owned(),
-            submenu: preferences_menu(state),
-            ..SubMenu::default()
-        }
-        .into(),
-        standard(strings.clear_history, TrayAction::ClearHistory),
-        MenuItem::Separator,
-        SubMenu {
-            label: strings.sync.menu.to_owned(),
-            submenu: sync_items(state),
-            ..SubMenu::default()
-        }
-        .into(),
-        MenuItem::Separator,
-        standard(strings.quit, TrayAction::Quit),
-    ]
-}
-
-/// The Sync submenu: sync's state, then each entry, offered only when it can be done.
-fn sync_items(state: &MenuState) -> Vec<MenuItem<SupercyTray>> {
-    let strings = &state.strings.sync;
-    let Some(sync) = &state.sync else {
-        return Vec::new();
-    };
-    let mut items = vec![
-        StandardItem {
-            label: sync_menu::status_line(sync.status, strings),
-            enabled: false,
-            ..StandardItem::default()
-        }
-        .into(),
-    ];
-    for entry in sync_menu::entries(sync) {
-        if entry.separated {
-            items.push(MenuItem::Separator);
-        }
-        let label = sync_menu::label(entry.item, strings).to_owned();
-        let action = TrayAction::Sync(entry.item);
-        let activate = Box::new(move |tray: &mut SupercyTray| tray.send(action));
-        let checkable = matches!(
-            entry.item,
-            SyncItem::Enabled | SyncItem::Paused | SyncItem::ThisNetwork
-        );
-        items.push(if checkable {
-            CheckmarkItem {
-                label,
-                checked: entry.checked,
-                enabled: entry.enabled,
-                activate,
-                ..CheckmarkItem::default()
+    fn item_call(&self, method: &str, invocation: gio::DBusMethodInvocation) {
+        match method {
+            "Activate" => {
+                self.send(TrayAction::OpenHistory);
+                invocation.return_value(None);
             }
-            .into()
-        } else {
-            StandardItem {
-                label,
-                enabled: entry.enabled,
-                activate,
-                ..StandardItem::default()
-            }
-            .into()
-        });
+            // The host shows the menu from `Menu` itself; an error tells it so (as hosts that
+            // call this first expect).
+            "ContextMenu" => invocation.return_dbus_error(
+                "org.freedesktop.DBus.Error.NotSupported",
+                "the menu is served over com.canonical.dbusmenu",
+            ),
+            // SecondaryActivate and Scroll do nothing.
+            _ => invocation.return_value(None),
+        }
     }
-    items
-}
 
-fn preferences_menu(state: &MenuState) -> Vec<MenuItem<SupercyTray>> {
-    let strings = state.strings;
-    let mut items = Vec::new();
-    if let Some(settings) = &state.settings {
-        let group = |label: &str, choices: Vec<Preference>| -> MenuItem<SupercyTray> {
-            SubMenu {
-                label: label.to_owned(),
-                submenu: vec![radio(choices, settings, strings)],
-                ..SubMenu::default()
-            }
-            .into()
+    fn item_property(&self, name: &str) -> Variant {
+        let content = self.content.borrow();
+        let item = ItemContent {
+            title: &content.title,
+            tooltip: &content.tooltip,
+            icon: &self.icon,
         };
-        items.push(group(
-            strings.language,
-            LANGUAGES.map(Preference::Language).to_vec(),
-        ));
-        items.push(group(
-            strings.search,
-            SEARCH_MODES.map(Preference::Search).to_vec(),
-        ));
-        items.push(group(
-            strings.shortcut,
-            SHORTCUTS.map(Preference::Shortcut).to_vec(),
-        ));
-        for switch in [
-            Preference::PasteAutomatically,
-            Preference::PastePlainByDefault,
-        ] {
-            items.push(check(
-                &switch.label(strings),
-                switch.is_on(settings),
-                TrayAction::Preference(switch),
-            ));
-        }
-        items.push(MenuItem::Separator);
+        variants::item_property(name, &item).unwrap_or_else(|| "".to_variant())
     }
-    items.push(check(
-        strings.start_at_login,
-        state.start_at_login,
-        TrayAction::ToggleStartAtLogin,
-    ));
-    items
-}
 
-fn standard(label: &str, action: TrayAction) -> MenuItem<SupercyTray> {
-    StandardItem {
-        label: label.to_owned(),
-        activate: Box::new(move |tray: &mut SupercyTray| tray.send(action)),
-        ..StandardItem::default()
-    }
-    .into()
-}
-
-fn check(label: &str, checked: bool, action: TrayAction) -> MenuItem<SupercyTray> {
-    CheckmarkItem {
-        label: label.to_owned(),
-        checked,
-        activate: Box::new(move |tray: &mut SupercyTray| tray.send(action)),
-        ..CheckmarkItem::default()
-    }
-    .into()
-}
-
-fn radio(
-    choices: Vec<Preference>,
-    settings: &Settings,
-    strings: &Strings,
-) -> MenuItem<SupercyTray> {
-    let options = choices
-        .iter()
-        .map(|choice| RadioItem {
-            label: choice.label(strings),
-            ..RadioItem::default()
-        })
-        .collect();
-    RadioGroup {
-        selected: preferences::selected(&choices, settings),
-        select: Box::new(move |tray: &mut SupercyTray, index| {
-            if let Some(choice) = choices.get(index) {
-                tray.send(TrayAction::Preference(*choice));
+    fn menu_call(&self, method: &str, parameters: &Variant, invocation: gio::DBusMethodInvocation) {
+        let answer = {
+            let content = self.content.borrow();
+            calls::menu_call(&content.menu, content.revision, method, parameters)
+        };
+        match answer {
+            Ok(answer) => {
+                invocation.return_value(answer.reply.as_ref());
+                for action in answer.clicked {
+                    self.send(action);
+                }
             }
-        }),
-        options,
+            Err(refusal) => invocation.return_dbus_error(refusal.name, &refusal.message),
+        }
     }
-    .into()
+}
+
+/// The running tray icon.
+pub(crate) struct Tray {
+    connection: gio::DBusConnection,
+    shared: Rc<Shared>,
+    _watcher: gio::WatcherId,
+}
+
+impl Tray {
+    /// Shows the icon; `None` when the session bus is not there.
+    pub(crate) fn start(state: &MenuState, events: Sender<Event>) -> Option<Self> {
+        Self::serve(state, events)
+            .inspect_err(|error| log(&format!("no tray icon: {error}")))
+            .ok()
+    }
+
+    fn serve(state: &MenuState, events: Sender<Event>) -> Result<Self, glib::Error> {
+        let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)?;
+        let shared = Rc::new(Shared {
+            content: RefCell::new(Content::new(state, 0)),
+            icon: icon(),
+            events,
+        });
+        serve_item(&connection, &shared)?;
+        serve_menu(&connection, &shared)?;
+        let name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
+        own_name(&connection, &name)?;
+        let watcher = gio::bus_watch_name_on_connection(
+            &connection,
+            WATCHER_NAME,
+            gio::BusNameWatcherFlags::NONE,
+            move |connection, _, _| register(&connection, &name),
+            |_, _| {},
+        );
+        Ok(Self {
+            connection,
+            shared,
+            _watcher: watcher,
+        })
+    }
+
+    /// Shows `state`, telling the host what changed.
+    pub(crate) fn update(&self, state: &MenuState) {
+        let (title, tip, layout) = {
+            let mut content = self.shared.content.borrow_mut();
+            let mut next = Content::new(state, content.revision);
+            let layout = next.menu != content.menu;
+            if layout {
+                next.revision = content.revision.wrapping_add(1);
+            }
+            let title = next.title != content.title;
+            let tip = next.tooltip != content.tooltip;
+            *content = next;
+            (title, tip, layout.then_some(content.revision))
+        };
+        if title {
+            self.emit(ITEM_PATH, ITEM_INTERFACE, "NewTitle", None);
+        }
+        if tip {
+            self.emit(ITEM_PATH, ITEM_INTERFACE, "NewToolTip", None);
+        }
+        if let Some(revision) = layout {
+            let parameters = (revision, 0_i32).to_variant();
+            self.emit(
+                MENU_PATH,
+                MENU_INTERFACE,
+                "LayoutUpdated",
+                Some(&parameters),
+            );
+        }
+    }
+
+    fn emit(&self, path: &str, interface: &str, signal: &str, parameters: Option<&Variant>) {
+        if let Err(error) = self
+            .connection
+            .emit_signal(None, path, interface, signal, parameters)
+        {
+            log(&format!("the tray could not say {signal}: {error}"));
+        }
+    }
+}
+
+/// The icon in the size it was drawn at, for hosts without the icon theme entry.
+fn icon() -> Vec<Pixmap> {
+    image::decode_png(include_bytes!("../../assets/supercy.png"))
+        .map(|rgba| {
+            (
+                i32::try_from(rgba.width).unwrap_or(0),
+                i32::try_from(rgba.height).unwrap_or(0),
+                image::argb32(&rgba),
+            )
+        })
+        .into_iter()
+        .collect()
+}
+
+fn interface(xml: &str, name: &str) -> Result<gio::DBusInterfaceInfo, glib::Error> {
+    gio::DBusNodeInfo::for_xml(xml)?
+        .lookup_interface(name)
+        .ok_or_else(|| glib::Error::new(gio::IOErrorEnum::NotFound, name))
+}
+
+fn serve_item(connection: &gio::DBusConnection, shared: &Rc<Shared>) -> Result<(), glib::Error> {
+    let info = interface(variants::ITEM_XML, ITEM_INTERFACE)?;
+    let calls = Rc::clone(shared);
+    let properties = Rc::clone(shared);
+    connection
+        .register_object(ITEM_PATH, &info)
+        .method_call(move |_, _, _, _, method, _, invocation| calls.item_call(method, invocation))
+        .property(move |_, _, _, _, name| properties.item_property(name))
+        .build()?;
+    Ok(())
+}
+
+fn serve_menu(connection: &gio::DBusConnection, shared: &Rc<Shared>) -> Result<(), glib::Error> {
+    let info = interface(variants::MENU_XML, MENU_INTERFACE)?;
+    let calls = Rc::clone(shared);
+    connection
+        .register_object(MENU_PATH, &info)
+        .method_call(move |_, _, _, _, method, parameters, invocation| {
+            calls.menu_call(method, &parameters, invocation);
+        })
+        .property(|_, _, _, _, name| {
+            variants::menu_property(name).unwrap_or_else(|| "".to_variant())
+        })
+        .build()?;
+    Ok(())
+}
+
+/// Takes the item's well-known name, which the watcher and the host address it by.
+fn own_name(connection: &gio::DBusConnection, name: &str) -> Result<(), glib::Error> {
+    let reply = connection.call_sync(
+        Some(BUS_NAME),
+        BUS_PATH,
+        BUS_NAME,
+        "RequestName",
+        Some(&(name, DO_NOT_QUEUE).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        CALL_TIMEOUT_MS,
+        gio::Cancellable::NONE,
+    )?;
+    if reply.get::<(u32,)>() == Some((PRIMARY_OWNER,)) {
+        Ok(())
+    } else {
+        Err(glib::Error::new(
+            gio::IOErrorEnum::Exists,
+            &format!("{name} is taken"),
+        ))
+    }
+}
+
+/// Tells the watcher (just started, or started again) about the item.
+fn register(connection: &gio::DBusConnection, name: &str) {
+    connection.call(
+        Some(WATCHER_NAME),
+        WATCHER_PATH,
+        WATCHER_NAME,
+        "RegisterStatusNotifierItem",
+        Some(&(name,).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        CALL_TIMEOUT_MS,
+        gio::Cancellable::NONE,
+        |result| {
+            if let Err(error) = result {
+                log(&format!("the tray host did not take the icon: {error}"));
+            }
+        },
+    );
 }

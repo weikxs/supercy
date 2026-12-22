@@ -7,6 +7,9 @@
 # 2. With an unlocked GNOME Keyring under Xvfb, text and an image copied with xclip reach the
 #    history, the shortcut opens it, Enter puts the chosen item back on the clipboard (which is
 #    not recorded again), and the store opens again later with the key from the keyring.
+# 3. Without a desktop, a stand-in StatusNotifierWatcher (`--test-watcher`) takes the tray item's
+#    registration; gdbus reads the item and its DBusMenu, clicks Pause and the icon, and the item
+#    registers again when the watcher restarts.
 #
 # Usage: apps/linux/scripts/smoke.sh <supercy-linux built with --features test-hooks>
 set -euo pipefail
@@ -124,9 +127,17 @@ for ((i = 0; i < STEP_SECONDS * 10; i++)); do
 done
 has_secrets || fail "the keyring did not start"
 
+# A stand-in for a panel's StatusNotifierWatcher (test hooks only), for the tray checks below.
+start_watcher() {
+  "$bin" --test-watcher "$1" >>"$work/watcher.err" 2>&1 &
+  watcher=$!
+  wait_for_line "$1" "watching"
+}
+start_watcher "$work/watcher.log"
+
 SUPERCY_TEST_LOG="$log" "$bin" >"$work/app.err" 2>&1 &
 app=$!
-trap 'kill "$app" 2>/dev/null || true' EXIT
+trap 'kill "$app" "$watcher" 2>/dev/null || true' EXIT
 wait_for_line "$log" "ready"
 wait_for_line "$log" "^shortcut " regex
 echo "smoke: started ($(grep '^shortcut ' "$log"))"
@@ -153,8 +164,85 @@ pasted=$(xclip -selection clipboard -o)
 [[ "$pasted" == "$text" ]] || fail "the clipboard holds '$pasted', not the chosen text"
 echo "smoke: the history opened and put the chosen text back on the clipboard"
 
-kill "$app"
+# 3. The tray icon, read and clicked with gdbus as a panel would: the item registered with the
+#    watcher, its StatusNotifierItem properties, its menu over com.canonical.dbusmenu, a click on
+#    Pause (and back), a click on the icon, and registering again when the watcher restarts.
+wait_for_line "$work/watcher.log" "^registered org\.kde\.StatusNotifierItem-[0-9]+-1$" regex
+item=$(sed -n 's/^registered //p' "$work/watcher.log" | head -n 1)
+tray_call() {
+  local path=$1 method=$2
+  shift 2
+  gdbus call --session --dest "$item" --object-path "$path" --method "$method" "$@"
+}
+tray_call /StatusNotifierItem org.freedesktop.DBus.Properties.GetAll org.kde.StatusNotifierItem \
+  >"$work/item.out" || fail "the item's properties could not be read"
+for expected in "'Id': <'supercy'>" "'Title': <'Supercy'>" "'Status': <'Active'>" \
+  "'Category': <'ApplicationStatus'>" "'Menu': <objectpath '/MenuBar'>" \
+  "'IconName': <'io.github.weikxs.Supercy'>" "'ItemIsMenu': <false>" \
+  "'ToolTip': <('', @a(iiay) [], 'Supercy', "; do
+  grep -Fq -- "$expected" "$work/item.out" || fail "the item lacks $expected"
+done
+grep -Eq "'IconPixmap': <\[\([0-9]+, [0-9]+, " "$work/item.out" || fail "the item has no icon pixmap"
+
+read_menu() {
+  tray_call /MenuBar com.canonical.dbusmenu.GetLayout 0 10 '[]' >"$work/menu.out" ||
+    fail "the menu could not be read"
+}
+menu_id() {
+  grep -oE "\(([0-9]+), \{'label': <'$1'>" "$work/menu.out" | grep -oE '[0-9]+' | head -n 1 || true
+}
+menu_revision() {
+  grep -oE '^\(uint32 [0-9]+' "$work/menu.out" | grep -oE '[0-9]+$' || true
+}
+# Waits until the menu shows the entry labelled `$1`.
+wait_for_entry() {
+  local i
+  for ((i = 0; i < STEP_SECONDS * 10; i++)); do
+    read_menu
+    grep -Fq "'label': <'$1'>" "$work/menu.out" && return 0
+    sleep 0.1
+  done
+  fail "the menu never showed '$1'"
+}
+read_menu
+for label in "Open History" "Pause Recording" "Preferences" "Language" "System Language" \
+  "Search" "Shortcut" "Paste Automatically" "Start at Login" "Sync" "Quit Supercy"; do
+  grep -Fq "'label': <'$label'>" "$work/menu.out" || fail "the menu lacks '$label'"
+done
+for property in "'type': <'separator'>" "'children-display': <'submenu'>" \
+  "'toggle-type': <'radio'>" "'toggle-type': <'checkmark'>" "'toggle-state': <1>" \
+  "'enabled': <false>"; do
+  grep -Fq -- "$property" "$work/menu.out" || fail "no menu item has $property"
+done
+echo "smoke: the tray item registered ($item); its properties and menu read as expected"
+
+pause=$(menu_id "Pause Recording")
+before=$(menu_revision)
+[[ -n "$pause" && -n "$before" ]] || fail "no Pause entry or revision in the menu"
+tray_call /MenuBar com.canonical.dbusmenu.Event "$pause" clicked '<0>' 0 >/dev/null ||
+  fail "the click on Pause was refused"
+wait_for_entry "Resume Recording"
+[[ "$(menu_id "Resume Recording")" == "$pause" ]] || fail "the Pause entry changed its id"
+(($(menu_revision) > before)) || fail "the menu revision did not go up"
+printf 'copied while paused %s' "$RANDOM" | xclip -selection clipboard -i
+wait_for_line "$log" "recorded paused"
+tray_call /MenuBar com.canonical.dbusmenu.Event "$pause" clicked '<0>' 0 >/dev/null ||
+  fail "the click on Resume was refused"
+wait_for_entry "Pause Recording"
+echo "smoke: clicking Pause in the tray menu paused recording, and Resume resumed it"
+
+kill "$watcher"
+wait "$watcher" 2>/dev/null || true
+start_watcher "$work/watcher-again.log"
+wait_for_line "$work/watcher-again.log" "registered $item"
+tray_call /StatusNotifierItem org.kde.StatusNotifierItem.Activate 0 0 >/dev/null ||
+  fail "the click on the icon was refused"
+wait_for_count "$log" "opened" 2
+echo "smoke: the item registered again with a new watcher; a click on the icon opens the history"
+
+kill "$app" "$watcher"
 wait "$app" 2>/dev/null || true
+wait "$watcher" 2>/dev/null || true
 trap - EXIT
 "$bin" --dump-history >"$work/history.out" 2>"$work/dump.err" || fail "the history did not open again"
 grep -Fq "$text" "$work/history.out" || fail "the text is not in the history"

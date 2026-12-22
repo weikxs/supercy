@@ -1,10 +1,11 @@
 //! The X11 shell: GTK 4 for the windows, x11rb for the clipboard events, the shortcut and the
 //! paste keys, D-Bus for the tray icon and the Secret Service.
 //!
-//! Threads: GTK runs on the main thread; the clipboard watcher and the shortcut each wait for X
-//! events on a thread of their own and send what happened to the main thread over a channel; the
-//! tray icon runs on `ksni`'s thread. Sync runs on the core's threads, which queue notes and wake
-//! the main thread the same way; the network watch looks at the networks on a thread of its own.
+//! Threads: GTK runs on the main thread, and so does the tray icon (GIO's D-Bus, in the GTK main
+//! loop); the clipboard watcher and the shortcut each wait for X events on a thread of their own
+//! and send what happened to the main thread over a channel. Sync runs on the core's threads,
+//! which queue notes and wake the main thread the same way; the network watch looks at the
+//! networks on a thread of its own.
 
 mod app;
 mod clipboard;
