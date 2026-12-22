@@ -16,7 +16,7 @@ use super::{Editor, GAP, TextBox};
 use crate::annotate::keys::{EditorKey, editor_key};
 use crate::annotate::{TEXT_SIZE, Tool};
 use crate::image::Rgba;
-use crate::x11::shots::{copy_png, held, pins, saving};
+use crate::x11::shots::{copy_png, held, keep_while_open, pins, saving};
 use crate::x11::{dialogs, hooks};
 
 /// The text box's size, in logical pixels (as on Windows).
@@ -97,11 +97,13 @@ pub(super) fn connect_keys(editor: &Rc<Editor>) {
 
 /// Closing the window asks first when there are edits not kept.
 pub(super) fn connect_close(editor: &Rc<Editor>) {
-    // The window owns the editor until it is destroyed.
-    let owner = Rc::clone(editor);
+    keep_while_open(&editor.window, Rc::clone(editor), || {});
+    let weak = Rc::downgrade(editor);
     editor.window.connect_close_request(move |_| {
-        if owner.state.borrow().edited {
-            owner.ask_to_close();
+        if let Some(editor) = weak.upgrade()
+            && editor.state.borrow().edited
+        {
+            editor.ask_to_close();
             return glib::Propagation::Stop;
         }
         hooks::note("editor closed");

@@ -11,7 +11,7 @@ use gtk4 as gtk;
 use gtk4::prelude::*;
 use gtk4::{cairo, gdk, gio, glib};
 
-use super::{Desk, copy_png, saving, screen_scale, surface};
+use super::{Desk, copy_png, keep_while_open, saving, screen_scale, surface};
 use crate::image::Rgba;
 use crate::pin::{anchored, size, wheel_delta, zoomed};
 use crate::strings::Strings;
@@ -91,12 +91,7 @@ pub(crate) fn open(
             }
         });
     });
-    // The window owns the pin until it is destroyed.
-    let owner = Rc::clone(&pin);
-    window.connect_destroy(move |_| {
-        let _ = &owner;
-        hooks::note("pin closed");
-    });
+    keep_while_open(&window, Rc::clone(&pin), || hooks::note("pin closed"));
     window.present();
     area.grab_focus();
     true
@@ -142,7 +137,6 @@ fn connect_keys(pin: &Rc<Pin>) {
     let keys = gtk::EventControllerKey::new();
     let weak = Rc::downgrade(pin);
     keys.connect_key_pressed(move |_, key, _, _| {
-        hooks::note(&format!("pin key {}", key.name().unwrap_or_default()));
         if key != gdk::Key::Escape {
             return glib::Propagation::Proceed;
         }
@@ -152,9 +146,6 @@ fn connect_keys(pin: &Rc<Pin>) {
         glib::Propagation::Stop
     });
     pin.window.add_controller(keys);
-    pin.window.connect_is_active_notify(|window| {
-        hooks::note(&format!("pin active {}", window.is_active()));
-    });
 }
 
 /// A menu entry: its action name and what it does.

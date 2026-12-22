@@ -6,6 +6,8 @@ pub(crate) mod overlay;
 pub(crate) mod pins;
 pub(crate) mod saving;
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use cy_ffi::{
@@ -96,6 +98,22 @@ pub(crate) fn screen_scale() -> i32 {
     monitors()
         .first()
         .map_or(1, |(_, monitor)| monitor.scale.max(1))
+}
+
+/// Keeps `owner` (which holds `window`) alive while the window is open, and lets it go when
+/// the window goes, then runs `on_close`. Holding it in a `destroy` handler would keep the
+/// window from ever being destroyed.
+pub(crate) fn keep_while_open<T: 'static>(
+    window: &gtk::Window,
+    owner: Rc<T>,
+    on_close: impl Fn() + 'static,
+) {
+    let slot = RefCell::new(Some(owner));
+    window.connect_unrealize(move |_| {
+        if slot.borrow_mut().take().is_some() {
+            on_close();
+        }
+    });
 }
 
 /// The modifier keys in an event's state.
