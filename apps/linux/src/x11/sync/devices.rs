@@ -181,11 +181,6 @@ impl DevicesWindow {
         self.window.present();
     }
 
-    /// The window, to own the questions asked about it.
-    pub(crate) fn window(&self) -> &gtk::Window {
-        &self.window
-    }
-
     /// Closes the window for good.
     pub(crate) fn destroy(&self) {
         self.window.destroy();

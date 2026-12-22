@@ -90,7 +90,7 @@ impl App {
         *self.sync.networks.borrow_mut() = Some(NetworkWatch::start(Arc::clone(&self.engine)));
         let action = gio::SimpleAction::new(DEVICES_ACTION, None);
         let weak = Rc::downgrade(self);
-        action.connect_activate(move |_, _| with(&weak, |app| app.open_devices()));
+        action.connect_activate(move |_, _| with(&weak, App::open_devices));
         self.application.add_action(&action);
         self.begin_test_pairing(0);
     }
