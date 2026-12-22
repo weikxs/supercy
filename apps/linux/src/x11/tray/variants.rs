@@ -234,7 +234,7 @@ mod tests {
             "{'children-display': <'submenu'>}"
         );
         let children = variant.child_value(2);
-        assert_eq!(children.n_children(), 9);
+        assert_eq!(children.n_children(), 10);
         let first = children.child_value(0).as_variant().unwrap();
         assert_eq!(first.type_().as_str(), "(ia{sv}av)");
         assert_eq!(first.child_value(0).get::<i32>(), Some(1));
@@ -243,12 +243,12 @@ mod tests {
             "{'label': <'Open History'>}"
         );
         assert_eq!(first.child_value(2).n_children(), 0);
-        let separator = children.child_value(2).as_variant().unwrap();
+        let separator = children.child_value(3).as_variant().unwrap();
         assert_eq!(
             separator.child_value(1).print(false).as_str(),
             "{'type': <'separator'>}"
         );
-        let preferences = children.child_value(3).as_variant().unwrap();
+        let preferences = children.child_value(4).as_variant().unwrap();
         assert_eq!(preferences.child_value(2).n_children(), 1);
         let login = preferences
             .child_value(2)

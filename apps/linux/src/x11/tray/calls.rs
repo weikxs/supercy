@@ -203,14 +203,14 @@ mod tests {
         let reply = answer.reply.unwrap();
         assert_eq!(reply.type_().as_str(), "(u(ia{sv}av))");
         assert_eq!(reply.child_value(0).get::<u32>(), Some(7));
-        assert_eq!(reply.child_value(1).child_value(2).n_children(), 9);
+        assert_eq!(reply.child_value(1).child_value(2).n_children(), 10);
         assert!(answer.clicked.is_empty());
 
         let only_labels = vec!["label".to_owned()];
-        let pause = call("GetLayout", &(2_i32, 0_i32, only_labels).to_variant()).unwrap();
+        let pause = call("GetLayout", &(3_i32, 0_i32, only_labels).to_variant()).unwrap();
         assert_eq!(
             pause.reply.unwrap().print(false).as_str(),
-            "(7, (2, {'label': <'Pause Recording'>}, []))"
+            "(7, (3, {'label': <'Pause Recording'>}, []))"
         );
         let missing = call(
             "GetLayout",
@@ -226,7 +226,7 @@ mod tests {
         assert_eq!(reply.type_().as_str(), "(a(ia{sv}))");
         assert_eq!(
             reply.print(false).as_str(),
-            "([(1, {'label': <'Open History'>}), (2, {'label': <'Pause Recording'>})],)"
+            "([(1, {'label': <'Open History'>}), (2, {'label': <'Take Screenshot'>})],)"
         );
         let all = (Vec::<i32>::new(), Vec::<String>::new()).to_variant();
         let reply = call("GetGroupProperties", &all).unwrap().reply.unwrap();
@@ -249,11 +249,13 @@ mod tests {
 
     #[test]
     fn a_click_on_an_entry_starts_its_action() {
-        let answer = call("Event", &one_event(2, "clicked")).unwrap();
+        let answer = call("Event", &one_event(3, "clicked")).unwrap();
         assert!(answer.reply.is_none());
         assert_eq!(answer.clicked, [TrayAction::TogglePause]);
-        let resumed = menu_call(&menu(true), 1, "Event", &one_event(2, "clicked")).unwrap();
+        let resumed = menu_call(&menu(true), 1, "Event", &one_event(3, "clicked")).unwrap();
         assert_eq!(resumed.clicked, [TrayAction::TogglePause]);
+        let shot = call("Event", &one_event(2, "clicked")).unwrap();
+        assert_eq!(shot.clicked, [TrayAction::Capture]);
     }
 
     #[test]
@@ -271,7 +273,7 @@ mod tests {
                 .is_empty()
         );
         assert!(
-            call("Event", &one_event(3, "clicked"))
+            call("Event", &one_event(4, "clicked"))
                 .unwrap()
                 .clicked
                 .is_empty()
