@@ -491,6 +491,8 @@ mod tests {
                 "Paste Automatically",
                 "Paste as Plain Text by Default",
                 "",
+                "Ignored Apps (choose to record again)",
+                "",
                 "Start at Login"
             ]
         );
@@ -759,7 +761,11 @@ mod tests {
         assert_eq!(full.children.len(), 9);
         let preferences = &full.children[3];
         assert_eq!(preferences.id, 4);
-        assert_eq!(preferences.children.len(), 7);
+        assert_eq!(
+            preferences.children.len(),
+            9,
+            "with the default ignored apps"
+        );
         assert_eq!(preferences.children[0].children.len(), 3, "the languages");
 
         let top = menu.layout(0, 1, &[]).unwrap();
