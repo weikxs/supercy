@@ -167,7 +167,7 @@ flowchart LR
 |---|---|
 | macOS 14 或更新版本，Apple 芯片与 Intel | 菜单栏应用：以上全部功能 |
 | Windows 10 与 11，64 位 | 托盘应用：历史、搜索与粘贴、片段、区域截图、标注编辑器、贴图、识别文字和同步 |
-| Linux | 计划中 |
+| Linux（X11，先支持 Arch） | 进行中（X11）：托盘应用，含历史、搜索和粘贴；暂无截图和同步 |
 | iOS 与 Android | 最后做；只能手动发送和接收，因为系统不允许应用在后台读取剪贴板 |
 
 ## 路线图
@@ -184,7 +184,7 @@ flowchart LR
 
 目前还没有发布任何版本；在那之前，请按[开发](#开发)一节从源码构建。之后的版本会发布在
 [Releases 页面](https://github.com/weikxs/supercy/releases)，由 GitHub Actions 从本仓库构建：一个磁盘映像，适用于
-macOS 14（Sonoma）或更新版本的 Apple 芯片和 Intel Mac；一个包含 `supercy.exe` 的 zip，适用于 64 位 Windows 10 和 11。暂时没有 Linux 版。
+macOS 14（Sonoma）或更新版本的 Apple 芯片和 Intel Mac；一个包含 `supercy.exe` 的 zip，适用于 64 位 Windows 10 和 11。Linux（X11）版正在开发中：请按下文用 PKGBUILD 从源码构建。
 
 ### 安装脚本，全自动
 
@@ -221,6 +221,17 @@ macOS 应用没有经过 Apple 签名或公证。安装脚本和 Homebrew 会替
 3. Supercy 待在通知区域。Win+Shift+V 打开历史（该快捷键被其他应用占用时改用 Ctrl+Alt+V），Ctrl+Alt+A 截图；在托盘菜单里可以打开**随 Windows 启动**。
 
 历史加密保存在 `%APPDATA%\Supercy`，密钥以 `Supercy/...` 的名字存在 Windows 凭据管理器中。要移除 Supercy，先关闭“随 Windows 启动”，退出程序，再删除该文件夹和这些凭据。
+
+### Linux（X11，开发中）
+
+在 Arch Linux 上，从本仓库的克隆构建并安装软件包（Rust 来自 `rustup` 或 `rust`）：
+
+```sh
+cd packaging/arch
+makepkg -si
+```
+
+然后从应用菜单启动 **Supercy**。它需要 X11 会话（在 Wayland 下会提示后退出），还需要一个正在运行且已解锁的 Secret Service（如 GNOME Keyring、KWallet 或 KeePassXC）来保存加密历史的密钥；没有的话 Supercy 不会启动，而不是把密钥存进文件。Super+Shift+V 打开历史（该快捷键被其他应用占用时改用 Ctrl+Alt+V）。托盘图标需要 StatusNotifierItem 宿主（KDE、Xfce、Cinnamon、MATE；GNOME 需装 AppIndicator 扩展）。历史保存在 `~/.local/share/supercy`，外壳偏好在 `~/.config/supercy/preferences.conf`（例如终端用户可设 `paste_keys = ctrl+shift+v`），托盘菜单可开启 **登录时启动**。
 
 ### 卸载（macOS）
 
@@ -275,11 +286,13 @@ make macos-trial-clean   # 退出试用并删除 /tmp/supercy
 
 Windows 应用（`apps/windows`，Rust 与 Win32）直接使用核心。与平台无关的部分由 `make test` 测试；Windows 上的构建、Clippy 和测试在 CI 的 `windows` 任务中运行。`supercy.exe --screenshots <目录>` 会在临时的演示历史上把各个窗口画成 PNG 文件后退出，不碰你的数据、剪贴板和凭据管理器。
 
+Linux 应用（`apps/linux`，Rust、GTK 4 与 X11）同样如此：与平台无关的部分由 `make test` 在不装 GTK 的情况下测试；启用 `gui` 特性后的 Clippy、测试、在 Xvfb 下配合临时密钥环的无头冒烟测试以及 `makepkg`，都在 CI 的 `linux` 任务中于 Arch Linux 上运行。
+
 图标以 SVG 绘制在 `design/icons`，在容器中渲染（`scripts/docker-test.sh icons`），说明见 [docs/design/icons.md](docs/design/icons.md)。
 
 ### 持续集成与发布
 
-- **拉取请求：** CI 的 `check` 任务在 Linux 上直接运行 `make ci`，所用的 `scripts/check.sh` 与你电脑上容器里运行的是同一个脚本；`windows` 任务在 Windows 上构建并测试 Windows 应用。只改文档时只运行隐私检查。
+- **拉取请求：** CI 的 `check` 任务在 Linux 上直接运行 `make ci`，所用的 `scripts/check.sh` 与你电脑上容器里运行的是同一个脚本；`windows` 任务在 Windows 上构建并测试 Windows 应用；`linux` 任务在 Arch Linux 上构建、测试、冒烟测试并打包 Linux 应用。只改文档时只运行隐私检查。
 - **`main` 受保护：** 只能通过拉取请求合入，以 squash 方式合并，且 `check` 任务必须通过。任何人都不能绕过，维护者也一样。
 - **完整运行**（Actions → Full → Run workflow，发布前手动启动）：CI 的全部检查、性能预算、模糊测试、macOS 应用的构建与单元测试，以及通用版发布构建的安装与启动。
 - **截图**（Actions → Screenshots → Run workflow）：用演示数据渲染两个应用的窗口，PNG 文件保存为 `readme-screenshots` 构件，供 `docs/images` 使用。修改截图代码的拉取请求也会运行它；它不是必需检查。

@@ -44,6 +44,10 @@ exceptions = [
   { crate = "uniffi_meta", allow = ["MPL-2.0"] },
   { crate = "uniffi_pipeline", allow = ["MPL-2.0"] },
   { crate = "uniffi_udl", allow = ["MPL-2.0"] },
+  # The Unlicense dedicates the code to the public domain, which is as permissive as it gets; it is
+  # only missing from the list above because nothing used it. Allowed for ksni alone, the Linux
+  # tray icon (StatusNotifierItem); no other crate in the graph uses it.
+  { crate = "ksni", allow = ["Unlicense"] },
 ]
 unused-allowed-license = "allow"
 

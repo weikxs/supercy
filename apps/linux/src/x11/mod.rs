@@ -1,0 +1,67 @@
+//! The X11 shell: GTK 4 for the windows, x11rb for the clipboard events, the shortcut and the
+//! paste keys, D-Bus for the tray icon and the Secret Service.
+//!
+//! Threads: GTK runs on the main thread; the clipboard watcher and the shortcut each wait for X
+//! events on a thread of their own and send what happened to the main thread over a channel; the
+//! tray icon runs on `ksni`'s thread.
+
+mod app;
+mod clipboard;
+mod dialogs;
+mod hooks;
+mod hotkey;
+mod keys;
+mod keystore;
+mod popup;
+mod tray;
+
+use std::io::Write;
+use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::session;
+
+/// The application id: D-Bus name, desktop file and icon name (as on macOS).
+pub const APP_ID: &str = "io.github.weikxs.Supercy";
+
+/// What the other threads tell the main thread.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Event {
+    /// A clipboard change was handled; the outcome's name, for the test log.
+    Recorded(&'static str),
+    /// The shortcut was pressed; `previous` is the window in front, to paste into.
+    HotKey {
+        /// The window in front, if any.
+        previous: Option<u32>,
+        /// The key event's time, for focusing the history window.
+        time: u32,
+    },
+    /// A tray menu entry or a click on the icon.
+    Tray(tray::TrayAction),
+}
+
+/// Starts the tray app and runs until Quit; on Wayland it says it needs X11 and quits.
+#[must_use]
+pub fn run() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = hooks::run_tool(&args) {
+        return code;
+    }
+    let session = session::detect(|name| std::env::var(name).ok());
+    app::run(session)
+}
+
+/// Milliseconds since 1970.
+pub(crate) fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
+/// A line on standard error, for problems the user may want to look into. Never clipboard
+/// content and never a key.
+pub(crate) fn log(message: &str) {
+    let _ = writeln!(std::io::stderr(), "supercy: {message}");
+}

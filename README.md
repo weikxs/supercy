@@ -176,7 +176,7 @@ The main keys in the history; every key is listed in the app's settings and menu
 |---|---|
 | macOS 14 or newer, Apple silicon and Intel | Menu-bar app: everything above |
 | Windows 10 and 11, 64-bit | Tray app: history, search and paste, snippets, region screenshots, the annotation editor, pins, text recognition and sync |
-| Linux | Planned |
+| Linux (X11; Arch first) | In progress (X11): tray app with history, search and paste; no screenshots or sync yet |
 | iOS and Android | Last; send and receive by hand only, because they do not let apps read the clipboard in the background |
 
 ## Roadmap
@@ -194,7 +194,8 @@ The main keys in the history; every key is listed in the app's settings and menu
 No release has been published yet; until then, build Supercy from source as in [Development](#development).
 Releases will be published on the [Releases page](https://github.com/weikxs/supercy/releases), built by GitHub
 Actions from this repository: one disk image for Apple silicon and Intel Macs with macOS 14 (Sonoma) or newer, and
-a zip with `supercy.exe` for 64-bit Windows 10 and 11. There is no Linux version yet.
+a zip with `supercy.exe` for 64-bit Windows 10 and 11. Linux (X11) is in progress: build it from source with
+the PKGBUILD below.
 
 ### Install script, fully automatic
 
@@ -243,6 +244,23 @@ Privacy & Security → Accessibility).
 
 The history is stored encrypted in `%APPDATA%\Supercy`; its key is in Windows Credential Manager as
 `Supercy/...`. To remove Supercy, turn off Start with Windows, quit it, and delete the folder and those entries.
+
+### Linux (X11, in progress)
+
+On Arch Linux, build and install the package from a clone of this repository (Rust from `rustup` or `rust`):
+
+```sh
+cd packaging/arch
+makepkg -si
+```
+
+Then start **Supercy** from the app menu. It needs an X11 session (on Wayland it says so and quits) and a running,
+unlocked Secret Service such as GNOME Keyring, KWallet or KeePassXC, which keeps the key of the encrypted history;
+without one Supercy does not start rather than keep the key in a file. Super+Shift+V opens the history (Ctrl+Alt+V
+when another app has that shortcut). The tray icon needs a StatusNotifierItem host (KDE, Xfce, Cinnamon, MATE; on
+GNOME the AppIndicator extension). The history is in `~/.local/share/supercy`, the shell's preferences in
+`~/.config/supercy/preferences.conf` (for example `paste_keys = ctrl+shift+v` for terminals), and the tray menu
+turns on **Start at Login**.
 
 ### Uninstall (macOS)
 
@@ -306,14 +324,19 @@ tested with `make test`; its Windows build, Clippy run and tests run in CI's `wi
 `supercy.exe --screenshots <folder>` draws its windows over a temporary demo history into PNG files and quits,
 without touching your data, clipboard or Credential Manager.
 
+The Linux app (`apps/linux`, Rust, GTK 4 and X11) is built the same way: its platform-independent parts are
+tested with `make test` without GTK; with the `gui` feature, its Clippy run, its tests, a headless smoke test under
+Xvfb with a throwaway keyring, and `makepkg` run in CI's `linux` job on Arch Linux.
+
 Icons are drawn as SVG in `design/icons` and rendered in a container (`scripts/docker-test.sh icons`); see
 [docs/design/icons.md](docs/design/icons.md).
 
 ### Continuous integration and releases
 
 - **Pull requests:** CI's `check` job runs `make ci` on Linux, natively, with the same `scripts/check.sh` that
-  runs in the container on your machine, and the `windows` job builds and tests the Windows app on Windows. A
-  change to documentation alone runs only the privacy check.
+  runs in the container on your machine, the `windows` job builds and tests the Windows app on Windows, and the
+  `linux` job builds, tests, smoke-tests and packages the Linux app on Arch Linux. A change to documentation alone
+  runs only the privacy check.
 - **`main` is protected:** changes arrive only through pull requests, squash-merged, with the `check` job green.
   Nobody bypasses this, maintainers included.
 - **Full run** (Actions → Full → Run workflow, by hand before a release): everything CI runs, the performance
