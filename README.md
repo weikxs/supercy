@@ -25,7 +25,8 @@ recognition. Private by default: encrypted on disk, no account, no cloud, no tel
 > Supercy is in **early development**. There is no release to download yet. The macOS app (clipboard history,
 > screenshots, annotation, pins and text recognition) and a Windows tray app with most of those features build
 > from source and pass their automated tests in CI; both still have to be tried by hand before a first release. LAN
-> sync between the two is built and tested in CI, but has not been tried between real devices yet.
+> sync between them, and with the Linux (X11) shell, is built and tested in CI (two Linux instances pair and sync
+> there), but has not been tried between real devices yet.
 
 ## Features
 
@@ -41,7 +42,7 @@ recognition. Private by default: encrypted on disk, no account, no cloud, no tel
 | 🔤 **Text recognition** | Copy the text in a screenshot, a pin or any image in the history. Chinese and English, recognised on the device by the system. |
 | 🔒 **Private by default** | Content that password managers mark as concealed or transient is never stored; apps can be ignored; sensitive items expire; the history is encrypted on disk with its key in the system keystore. |
 | 🪶 **Light** | Native apps (SwiftUI/AppKit on macOS, Win32 on Windows), no web view. Target: at most 30 MB of memory and no CPU use while idle (not measured on a release yet). |
-| 🔄 **Sync** | Between your own Macs and PCs on the local network, end-to-end encrypted, after pairing with a QR code or a one-time code and comparing a check code. Only on networks you approve; deletes can be restored for 7 days; sensitive items never leave the device. No server. |
+| 🔄 **Sync** | Between your own Macs, Windows PCs and Linux (X11) computers on the local network, end-to-end encrypted, after pairing with a QR code or a one-time code and comparing a check code. Only on networks you approve; deletes can be restored for 7 days; sensitive items never leave the device. No server. |
 
 The only request Supercy makes to the internet is **Check for Updates**, when you choose it.
 
@@ -176,7 +177,7 @@ The main keys in the history; every key is listed in the app's settings and menu
 |---|---|
 | macOS 14 or newer, Apple silicon and Intel | Menu-bar app: everything above |
 | Windows 10 and 11, 64-bit | Tray app: history, search and paste, snippets, region screenshots, the annotation editor, pins, text recognition and sync |
-| Linux (X11; Arch first) | In progress (X11): tray app with history, search and paste; no screenshots or sync yet |
+| Linux (X11; Arch first) | In progress (X11): tray app with history, search and paste, and sync; no screenshots yet |
 | iOS and Android | Last; send and receive by hand only, because they do not let apps read the clipboard in the background |
 
 ## Roadmap
@@ -262,6 +263,12 @@ GNOME the AppIndicator extension). The history is in `~/.local/share/supercy`, t
 `~/.config/supercy/preferences.conf` (for example `paste_keys = ctrl+shift+v` for terminals), and the tray menu
 turns on **Start at Login**.
 
+Sync works as on Windows, from the tray menu's **Sync** submenu: **Add a Device…** shows a QR code and a code,
+**Join a Device…** takes the other device's code, and **Devices…** lists the group. A network is identified by
+the default gateway's hardware address and, when NetworkManager runs, the Wi-Fi name; only keyed hashes of them
+are kept. Discovery uses mDNS (UDP port 5353) and sessions a random TCP port: with a firewall (`ufw`,
+`firewalld`), allow mDNS and incoming TCP from the local network for sync to connect.
+
 ### Uninstall (macOS)
 
 Quit Supercy, then delete `Supercy.app` (or run `brew uninstall --cask supercy`). Your history stays in
@@ -326,7 +333,8 @@ without touching your data, clipboard or Credential Manager.
 
 The Linux app (`apps/linux`, Rust, GTK 4 and X11) is built the same way: its platform-independent parts are
 tested with `make test` without GTK; with the `gui` feature, its Clippy run, its tests, a headless smoke test under
-Xvfb with a throwaway keyring, and `makepkg` run in CI's `linux` job on Arch Linux.
+Xvfb with a throwaway keyring, a sync test where two instances pair and sync, and `makepkg` run in CI's `linux` job
+on Arch Linux.
 
 Icons are drawn as SVG in `design/icons` and rendered in a container (`scripts/docker-test.sh icons`); see
 [docs/design/icons.md](docs/design/icons.md).

@@ -92,7 +92,8 @@ jobs:
   # The Linux tray app (apps/linux): GTK 4 and X11, in an Arch Linux container. Its plain-Rust
   # modules are already tested by `check` (without GTK); here the GTK shell is linted and tested
   # too, started headless under Xvfb with a throwaway GNOME Keyring (apps/linux/scripts/smoke.sh),
-  # and packaged by makepkg as a normal user (packaging/arch/PKGBUILD), then installed.
+  # two instances pair and sync over the container's network (apps/linux/scripts/sync-smoke.sh),
+  # and it is packaged by makepkg as a normal user (packaging/arch/PKGBUILD), then installed.
   linux:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
@@ -133,6 +134,8 @@ jobs:
           cargo build -p supercy-linux --features test-hooks --locked
           chown -R builder: "$GITHUB_WORKSPACE"
           su builder -c "cd '$GITHUB_WORKSPACE' && apps/linux/scripts/smoke.sh target/debug/supercy-linux"
+      - name: Two instances pair and sync under Xvfb
+        run: su builder -c "cd '$GITHUB_WORKSPACE' && apps/linux/scripts/sync-smoke.sh target/debug/supercy-linux"
       - name: makepkg as a normal user, then install
         run: |
           chown -R builder: "$GITHUB_WORKSPACE"

@@ -16,6 +16,9 @@ pub const RTF: &str = "text/rtf";
 pub const URI_LIST: &str = "text/uri-list";
 /// Copied files as GNOME's and other file managers paste them.
 pub const GNOME_FILES: &str = "x-special/gnome-copied-files";
+/// The hint password managers add so that clipboard managers (Klipper, `CopyQ` and others) keep
+/// the copy out of their history.
+pub const PASSWORD_MANAGER_HINT: &str = "x-kde-passwordManagerHint";
 
 /// One MIME type with its data, ready for the clipboard.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,6 +122,15 @@ pub fn plain_text_of(representations: &[PasteRepresentation]) -> Option<String> 
         })
 }
 
+/// What is added to an item from another device when it is written to the clipboard (M3): the
+/// hint that keeps it out of other clipboard managers' history, as Windows keeps it out of the
+/// clipboard history and macOS marks it transient. Supercy's own marker, which [`outputs`]
+/// already adds, keeps it from being recorded and sent again.
+#[must_use]
+pub fn transient_markers() -> Vec<Output> {
+    vec![output(PASSWORD_MANAGER_HINT, b"secret".to_vec())]
+}
+
 fn text_output(text: &str) -> Output {
     output(TEXT, text.as_bytes().to_vec())
 }
@@ -201,5 +213,12 @@ mod tests {
     #[test]
     fn nothing_to_paste_has_no_marker() {
         assert!(outputs(&[], false).is_empty());
+    }
+
+    #[test]
+    fn items_from_other_devices_are_kept_out_of_clipboard_managers() {
+        let markers = transient_markers();
+        assert_eq!(mimes(&markers), [PASSWORD_MANAGER_HINT]);
+        assert_eq!(markers[0].data, b"secret");
     }
 }

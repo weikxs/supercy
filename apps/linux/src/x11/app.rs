@@ -1,5 +1,7 @@
-//! The tray app: opens the store, starts the clipboard watcher, the shortcut and the tray icon,
-//! and handles what they report on the main thread, where GTK runs.
+//! The tray app: opens the store, starts the clipboard watcher, the shortcut, the tray icon and
+//! sync, and handles what they report on the main thread, where GTK runs.
+
+mod sync;
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -29,6 +31,7 @@ use crate::input::{self, FALLBACK_SHORTCUT, Held, HotKey};
 use crate::preferences::Preference;
 use crate::session::Session;
 use crate::strings::{self, Strings};
+use sync::SyncUi;
 
 /// Characters of a row title.
 const TITLE_CHARS: usize = 160;
@@ -118,6 +121,7 @@ pub(crate) struct App {
     shortcut: Shortcut,
     keys: Option<Keys>,
     tray: RefCell<Option<Tray>>,
+    sync: SyncUi,
 }
 
 impl App {
@@ -166,17 +170,20 @@ impl App {
             shortcut,
             keys,
             tray: RefCell::new(None),
+            sync: SyncUi::new(sender.clone()),
         });
         app.connect_popup();
         app.grab_shortcut();
         *app.tray.borrow_mut() = Tray::start(app.menu_state(), sender);
         listen(&app, receiver);
+        app.start_sync();
         start_ticks(&app);
         hooks::note("ready");
         Ok(app)
     }
 
     fn stop(&self) {
+        self.stop_sync();
         self.shortcut.release();
     }
 
@@ -197,6 +204,7 @@ impl App {
                 }
             }
             Event::Tray(action) => self.tray_action(action),
+            Event::SyncNote => self.take_sync_notes(),
         }
     }
 
@@ -220,6 +228,7 @@ impl App {
             TrayAction::Preference(preference) => self.change(preference),
             TrayAction::ToggleStartAtLogin => self.toggle_start_at_login(),
             TrayAction::ClearHistory => self.ask_to_clear(),
+            TrayAction::Sync(item) => self.sync_menu(item),
             TrayAction::Quit => self.application.quit(),
         }
         self.update_tray();
@@ -478,6 +487,7 @@ impl App {
     }
 
     fn menu_state(&self) -> MenuState {
+        let settings = self.engine.settings().ok();
         MenuState {
             strings: self.strings.get(),
             paused: self
@@ -485,7 +495,8 @@ impl App {
                 .pause_status(now_ms())
                 .is_ok_and(|status| status.paused),
             start_at_login: self.starts_at_login(),
-            settings: self.engine.settings().ok(),
+            sync: self.sync_menu_state(settings.as_ref()),
+            settings,
         }
     }
 
