@@ -98,6 +98,7 @@ pub(crate) fn open(
         hooks::note("pin closed");
     });
     window.present();
+    area.grab_focus();
     true
 }
 
@@ -141,6 +142,7 @@ fn connect_keys(pin: &Rc<Pin>) {
     let keys = gtk::EventControllerKey::new();
     let weak = Rc::downgrade(pin);
     keys.connect_key_pressed(move |_, key, _, _| {
+        hooks::note(&format!("pin key {}", key.name().unwrap_or_default()));
         if key != gdk::Key::Escape {
             return glib::Propagation::Proceed;
         }
@@ -150,6 +152,9 @@ fn connect_keys(pin: &Rc<Pin>) {
         glib::Propagation::Stop
     });
     pin.window.add_controller(keys);
+    pin.window.connect_is_active_notify(|window| {
+        hooks::note(&format!("pin active {}", window.is_active()))
+    });
 }
 
 /// A menu entry: its action name and what it does.

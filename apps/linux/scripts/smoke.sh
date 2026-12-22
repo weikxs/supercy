@@ -16,7 +16,7 @@
 # 5. Screenshots on a root window painted one colour: the screenshot shortcut (and the tray's
 #    Take Screenshot) open the overlay, xdotool drags out an area; without keys it is copied (the
 #    clipboard's PNG has the area's size and colour), with Shift it is pinned (a window above the
-#    others and out of the taskbar, per xprop, at the area's place; Esc closes it), with Ctrl+Shift
+#    others and out of the taskbar, per xprop, at the area's place; a double click closes it), with Ctrl+Shift
 #    it opens in the editor, where a rectangle is drawn (`SUPERCY_TEST_ANNOTATE`) and Ctrl+C
 #    copies the result with the rectangle's edge in red. In the history, Ctrl+Shift+C says there
 #    is no text recognition, Alt+T pins the edited image and Ctrl+E opens it in the editor again.
@@ -337,10 +337,9 @@ done
 xdotool getwindowgeometry "$pin" >"$work/pin-geometry.out"
 grep -q "Position: 200,150" "$work/pin-geometry.out" || fail "the pin is not where the area was"
 grep -q "Geometry: 48x40" "$work/pin-geometry.out" || fail "the pin is not the area's size"
-xdotool windowfocus --sync "$pin"
-xdotool key Escape
+xdotool mousemove 224 170 click --repeat 2 --delay 80 1
 wait_for_line "$log" "pin closed"
-echo "smoke: the tray's Take Screenshot with Shift pinned the area above the others; Esc closed it"
+echo "smoke: the tray's Take Screenshot with Shift pinned the area above the others; a double click closed it"
 
 xdotool key ctrl+alt+a
 overlay_open 3
