@@ -18,7 +18,7 @@ use super::window_loop::{Progress, run_window};
 use super::{
     LINGER, MembershipListener, PeerInfo, receive_agreed, receive_data, send_data, send_error,
 };
-use crate::channel::code::{CodeCheck, CodeError, confirm_code};
+use crate::channel::code::{CodeCheck, CodeError, confirm_code_counting};
 use crate::channel::hello::Hello;
 use crate::channel::introduction::{Introduction, Role, proof_message};
 use crate::channel::message::{ErrorCode, Message};
@@ -226,7 +226,12 @@ impl Connection {
             secret: &opener.secret,
             code: &opener.code,
         };
-        let sas = match confirm_code(&mut channel, check).await {
+        // The guess is counted as it arrives, before the answer, so no timer can lose it.
+        let progress = &self.progress;
+        let guess_arrived = || {
+            let _ = progress.try_send(Progress::CodeStarted);
+        };
+        let sas = match confirm_code_counting(&mut channel, check, guess_arrived).await {
             Ok(confirmed) => confirmed.sas,
             Err(CodeError::Wrong) => {
                 self.tell(OpenerEvent::WrongCode).await;

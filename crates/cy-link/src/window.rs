@@ -4,7 +4,9 @@
 //! milliseconds from a monotonic clock, and calls [`PairingWindow::tick`] regularly; the window decides. One
 //! connection is handled at a time; a verified code turns the window into that connection's session and
 //! stops announcing and listening; wrong codes and connections are counted per window; a closed window never
-//! reopens.
+//! reopens. A guess at the code counts as wrong from the moment it arrives ([`PairingWindow::code_started`])
+//! until it proves right, so a guess whose connection ends or times out before its result is reported still
+//! counts: at most [`CODE_ATTEMPTS`] guesses per window.
 
 /// Default time a window waits for a connection to get the code right.
 pub const WINDOW_WAIT_DEFAULT_MS: u64 = 2 * 60 * 1000;
@@ -126,6 +128,7 @@ pub struct PairingWindow {
     last_keepalive_ms: u64,
     connections: u8,
     wrong_codes: u8,
+    guessed: bool,
     timers: Timers,
 }
 
@@ -156,6 +159,7 @@ impl PairingWindow {
             last_keepalive_ms: now_ms,
             connections: 0,
             wrong_codes: 0,
+            guessed: false,
             timers,
         }
     }
@@ -207,17 +211,27 @@ impl PairingWindow {
         self.connections += 1;
         let id = ConnectionId(self.connections);
         self.current = Some(id);
+        self.guessed = false;
         self.accepted_ms = now_ms;
         self.status = WindowStatus::Handshaking;
         Accept::Handle(id)
     }
 
     /// The connection ended before its code was verified, for a reason other than a wrong code (protocol
-    /// error, disconnect). It does not count as a wrong code.
-    pub fn dropped(&mut self, id: ConnectionId) {
-        if self.is_current(id) && self.status == WindowStatus::Handshaking {
-            self.current = None;
-            self.status = WindowStatus::Waiting;
+    /// error, disconnect). Without a guess it does not count as a wrong code; a guess it sent was counted when
+    /// it arrived. Returns the reason when the window closes because the guesses are spent.
+    pub fn dropped(&mut self, id: ConnectionId) -> Option<CloseReason> {
+        if !self.is_current(id) || self.status != WindowStatus::Handshaking {
+            return None;
+        }
+        self.end_handshake()
+    }
+
+    /// A guess at the code arrived on the connection: it counts as wrong until it proves right.
+    pub fn code_started(&mut self, id: ConnectionId) {
+        if self.is_current(id) && self.status == WindowStatus::Handshaking && !self.guessed {
+            self.guessed = true;
+            self.wrong_codes = self.wrong_codes.saturating_add(1);
         }
     }
 
@@ -226,17 +240,30 @@ impl PairingWindow {
         if !self.is_current(id) || self.status != WindowStatus::Handshaking {
             return None;
         }
-        self.wrong_codes += 1;
-        if self.wrong_codes >= CODE_ATTEMPTS {
+        self.code_started(id);
+        self.end_handshake()
+    }
+
+    /// The current handshake ended without a right code: the window waits again, or closes when the guesses
+    /// are spent.
+    fn end_handshake(&mut self) -> Option<CloseReason> {
+        let spent = self.guessed && self.wrong_codes >= CODE_ATTEMPTS;
+        self.current = None;
+        self.guessed = false;
+        if spent {
             return self.close(CloseReason::CodeLocked);
         }
-        self.dropped(id);
+        self.status = WindowStatus::Waiting;
         None
     }
 
     /// The connection's code was right: the window becomes its session and stops listening.
     pub fn code_passed(&mut self, id: ConnectionId, now_ms: u64) {
         if self.is_current(id) && self.status == WindowStatus::Handshaking {
+            if self.guessed {
+                self.wrong_codes = self.wrong_codes.saturating_sub(1);
+                self.guessed = false;
+            }
             self.status = WindowStatus::AwaitingPerson;
             self.phase_ms = now_ms;
             self.last_keepalive_ms = now_ms;
@@ -281,7 +308,7 @@ impl PairingWindow {
     }
 
     /// Applies the timers. Returns the reason when the window closes now. A handshake that runs too long is
-    /// dropped without closing the window.
+    /// dropped, closing the window only when its guess was the last one allowed.
     pub fn tick(&mut self, now_ms: u64) -> Option<CloseReason> {
         let since = |start: u64| now_ms.saturating_sub(start);
         let session_over = since(self.accepted_ms) >= self.timers.session_max_ms;
@@ -294,8 +321,7 @@ impl PairingWindow {
             WindowStatus::Closed(_) | WindowStatus::Waiting => None,
             WindowStatus::Handshaking => {
                 if since(self.accepted_ms) >= self.timers.handshake_ms {
-                    self.current = None;
-                    self.status = WindowStatus::Waiting;
+                    return self.end_handshake();
                 }
                 None
             }

@@ -3,6 +3,8 @@
 use ciborium::Value;
 use zeroize::{Zeroize, Zeroizing};
 
+use super::MAX_CBOR_DEPTH;
+
 const KEY_KIND: u64 = 0;
 const KEY_A: u64 = 1;
 const KEY_B: u64 = 2;
@@ -150,7 +152,9 @@ impl Message {
     /// Reads a message; `None` for anything malformed.
     #[must_use]
     pub fn decode(input: &[u8]) -> Option<Self> {
-        let Value::Map(mut pairs) = ciborium::de::from_reader(input).ok()? else {
+        let Value::Map(mut pairs) =
+            ciborium::de::from_reader_with_recursion_limit(input, MAX_CBOR_DEPTH).ok()?
+        else {
             return None;
         };
         let mut take = |key: u64| {

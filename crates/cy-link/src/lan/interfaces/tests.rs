@@ -1,6 +1,9 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use super::{Eligible, Interface, InterfaceKind, eligible, peer_is_on_link};
+use super::{
+    Eligible, Interface, InterfaceKind, describes_a_virtual_card, eligible, names_a_virtual_card,
+    peer_is_on_link,
+};
 
 fn ip(text: &str) -> IpAddr {
     text.parse().unwrap()
@@ -9,12 +12,15 @@ fn ip(text: &str) -> IpAddr {
 fn nic(name: &str, kind: InterfaceKind, addrs: &[(&str, u8)]) -> Interface {
     Interface {
         name: name.to_owned(),
+        friendly_name: None,
+        description: None,
         index: 4,
         kind,
         is_up: true,
         is_loopback: false,
         is_point_to_point: false,
         supports_multicast: true,
+        is_virtual: false,
         addrs: addrs.iter().map(|(a, p)| (ip(a), *p)).collect(),
     }
 }
@@ -90,8 +96,20 @@ fn tunnels_vpns_bridges_and_virtual_cards_are_excluded() {
         "zt0",
         "tailscale0",
         "ipsec0",
+        "lxcbr0",
+        "lxdbr0",
+        "podman0",
+        "cni0",
+        "flannel.1",
+        "cali1234abcd",
+        "vxlan.calico",
+        "macvtap0",
+        "vnet3",
+        "nordlynx",
+        "vmenet0",
     ];
     for name in names {
+        assert!(names_a_virtual_card(name), "{name}");
         let card = nic(name, InterfaceKind::Ethernet, &[("192.168.0.5", 24)]);
         assert!(eligible(&[card]).is_empty(), "{name} must not be used");
     }
@@ -120,6 +138,10 @@ fn cards_that_are_down_loopback_point_to_point_or_without_multicast_are_excluded
         },
         Interface {
             supports_multicast: false,
+            ..base.clone()
+        },
+        Interface {
+            is_virtual: true,
             ..base.clone()
         },
     ];
@@ -184,4 +206,57 @@ fn loopback_is_never_offered_and_only_ever_matches_loopback() {
     assert!(eligible(&[nic("lo0", InterfaceKind::Ethernet, &[("127.0.0.1", 8)])]).is_empty());
     assert!(peer_is_on_link(&local, ip("127.0.0.1"), None));
     assert!(!peer_is_on_link(&local, ip("192.168.0.2"), None));
+}
+
+/// A Windows card: the system name is a GUID; what it is shows in its display name and description.
+fn windows_card(friendly: &str, description: &str) -> Interface {
+    Interface {
+        friendly_name: Some(friendly.to_owned()),
+        description: Some(description.to_owned()),
+        ..nic(
+            "{4D36E972-E325-11CE-BFC1-08002BE10318}",
+            InterfaceKind::Ethernet,
+            &[("192.168.0.5", 24)],
+        )
+    }
+}
+
+#[test]
+fn windows_virtual_cards_are_told_by_display_name_and_description() {
+    let virtual_cards = [
+        ("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter"),
+        (
+            "vEthernet (Default Switch)",
+            "Hyper-V Virtual Ethernet Adapter #2",
+        ),
+        ("Ethernet 2", "TAP-Windows Adapter V9"),
+        ("Ethernet 3", "VirtualBox Host-Only Ethernet Adapter"),
+        (
+            "VMware Network Adapter VMnet8",
+            "VMware Virtual Ethernet Adapter for VMnet8",
+        ),
+        ("Ethernet 4", "Wintun Userspace Tunnel"),
+        (
+            "Local Area Connection* 2",
+            "Microsoft Wi-Fi Direct Virtual Adapter",
+        ),
+    ];
+    for (friendly, description) in virtual_cards {
+        let card = windows_card(friendly, description);
+        assert!(eligible(&[card]).is_empty(), "{friendly} must not be used");
+    }
+
+    let physical = [
+        ("Ethernet", "Intel(R) Ethernet Connection (7) I219-V"),
+        ("Wi-Fi", "Intel(R) Wi-Fi 6 AX201 160MHz"),
+        ("Ethernet", "Realtek PCIe GbE Family Controller"),
+    ];
+    for (friendly, description) in physical {
+        let card = windows_card(friendly, description);
+        assert_eq!(eligible(&[card]).len(), 1, "{friendly} is a real card");
+    }
+    assert!(describes_a_virtual_card(
+        "Hyper-V Virtual Switch Extension Adapter"
+    ));
+    assert!(!describes_a_virtual_card("Wi-Fi"));
 }

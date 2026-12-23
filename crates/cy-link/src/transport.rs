@@ -160,28 +160,35 @@ impl Route {
     /// Opens a byte stream within `limit`; `None` when nothing answers.
     pub async fn connect(&self, limit: Duration) -> Option<BoxLink> {
         match self {
-            Self::Lan { addrs, port } => {
-                for (addr, scope) in addrs {
-                    let socket = match (addr, scope) {
-                        (IpAddr::V6(v6), Some(scope)) => {
-                            SocketAddr::V6(SocketAddrV6::new(*v6, *port, 0, *scope))
-                        }
-                        _ => SocketAddr::new(*addr, *port),
-                    };
-                    if let Ok(Ok(stream)) =
-                        tokio::time::timeout(limit, TcpStream::connect(socket)).await
-                    {
-                        return Some(Box::new(stream));
-                    }
-                }
-                None
-            }
+            Self::Lan { addrs, port } => connect_lan(addrs, *port, limit)
+                .await
+                .map(|stream| Box::new(stream) as BoxLink),
             Self::Direct { connector, .. } => tokio::time::timeout(limit, connector.connect())
                 .await
                 .ok()
                 .and_then(Result::ok),
         }
     }
+}
+
+/// Connects to the first of `addrs` that answers on `port`, giving each `limit`; `None` when none does.
+pub async fn connect_lan(
+    addrs: &[(IpAddr, Option<u32>)],
+    port: u16,
+    limit: Duration,
+) -> Option<TcpStream> {
+    for (addr, scope) in addrs {
+        let socket = match (addr, scope) {
+            (IpAddr::V6(v6), Some(scope)) => {
+                SocketAddr::V6(SocketAddrV6::new(*v6, port, 0, *scope))
+            }
+            _ => SocketAddr::new(*addr, port),
+        };
+        if let Ok(Ok(stream)) = tokio::time::timeout(limit, TcpStream::connect(socket)).await {
+            return Some(stream);
+        }
+    }
+    None
 }
 
 impl fmt::Debug for Route {

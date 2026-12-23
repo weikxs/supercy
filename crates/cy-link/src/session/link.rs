@@ -5,6 +5,7 @@
 //! frames after the jitter delay, control records, a heartbeat every interval, and ends the session when it
 //! is closed, its peer goes silent, or it reaches its age or data limit for a new handshake.
 
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
@@ -35,10 +36,12 @@ const LINGER: Duration = Duration::from_secs(1);
 type Reader = RecordReader<ReadHalf<BoxLink>>;
 type Writer = RecordWriter<WriteHalf<BoxLink>>;
 
-/// Runs a session on `link` after its handshake, until it ends. `initiator` is the device that connected.
+/// Runs a session on `link` after its handshake, until it ends. `initiator` is the device that connected;
+/// `local` is the link's local address.
 pub(crate) async fn run(
     shared: &Arc<Shared>,
     link: BoxLink,
+    local: Option<IpAddr>,
     established: Established,
     initiator: DeviceId,
 ) {
@@ -70,6 +73,7 @@ pub(crate) async fn run(
     let entry = SessionEntry {
         id,
         rank,
+        local,
         data,
         control: control.clone(),
         kill: Arc::clone(&kill),

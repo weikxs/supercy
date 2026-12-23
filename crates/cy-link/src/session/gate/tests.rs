@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::net::IpAddr;
 
 use super::{
-    GENERAL_SLOTS, HANDSHAKE_BURST, HANDSHAKE_REFILL_MS, HandshakeGate, PeerBook, Permit,
-    RESERVED_SLOTS, SUSPECT_MS, SessionRank, initiates,
+    GENERAL_SLOTS, HANDSHAKE_BURST, HANDSHAKE_REFILL_MS, HandshakeGate, MAX_ADDRESSES, PeerBook,
+    Permit, RESERVED_BURST, RESERVED_SLOTS, SUSPECT_MS, SessionRank, initiates,
 };
 use crate::identity::DeviceId;
 use crate::session::slot::Slot;
@@ -89,31 +89,87 @@ fn both_devices_keep_the_same_of_two_sessions() {
 }
 
 #[test]
-fn an_address_showing_two_hints_in_one_slot_is_ignored_for_a_while() {
+fn an_address_showing_two_members_in_one_slot_is_ignored_for_a_while() {
     let mut book = PeerBook::default();
 
-    assert!(book.admit_address(ip(9), [1; 8], Slot(3), 0));
-    assert!(book.admit_address(ip(9), [1; 8], Slot(3), 10));
+    assert!(book.admit_address(ip(9), LOW, [1; 8], Slot(3), 0));
+    assert!(book.admit_address(ip(9), LOW, [1; 8], Slot(3), 10));
     assert!(
-        book.admit_address(ip(9), [2; 8], Slot(4), 20),
+        book.admit_address(ip(9), LOW, [2; 8], Slot(4), 20),
         "a new slot, a new hint"
     );
     assert!(
-        !book.admit_address(ip(9), [3; 8], Slot(4), 30),
-        "two hints in slot 4"
+        !book.admit_address(ip(9), HIGH, [3; 8], Slot(4), 30),
+        "two members in slot 4"
     );
-    assert!(!book.admit_address(ip(9), [2; 8], Slot(4), 40));
-    assert!(!book.admit_address(ip(9), [2; 8], Slot(5), SUSPECT_MS));
-    assert!(book.admit_address(ip(9), [2; 8], Slot(5), SUSPECT_MS + 30));
-    assert!(book.admit_address(ip(10), [3; 8], Slot(4), 50));
-    assert!(book.admit_address(ip(11), [7; 8], Slot(1), 0));
+    assert!(!book.admit_address(ip(9), LOW, [2; 8], Slot(4), 40));
+    assert!(!book.admit_address(ip(9), LOW, [2; 8], Slot(5), SUSPECT_MS));
+    assert!(book.admit_address(ip(9), LOW, [2; 8], Slot(5), SUSPECT_MS + 30));
+    assert!(book.admit_address(ip(10), HIGH, [3; 8], Slot(4), 50));
+    assert!(book.admit_address(ip(11), LOW, [7; 8], Slot(1), 0));
     assert!(
-        book.admit_address(ip(11), [7; 8], Slot(2), 10),
+        book.admit_address(ip(11), LOW, [7; 8], Slot(2), 10),
         "the same hint seen again in the next slot"
     );
     assert!(
-        book.admit_address(ip(11), [8; 8], Slot(2), 20),
+        book.admit_address(ip(11), LOW, [8; 8], Slot(2), 20),
         "a registration renewed at the start of slot 2"
+    );
+    assert!(
+        book.admit_address(ip(11), LOW, [9; 8], Slot(2), 30),
+        "the same member registered again after a network change"
+    );
+}
+
+#[test]
+fn the_remembered_addresses_stay_bounded_when_all_are_current() {
+    let mut book = PeerBook::default();
+    let count = u32::try_from(MAX_ADDRESSES).unwrap() + 40;
+
+    for n in 0..count {
+        let addr = IpAddr::from((0x0a00_0000 + n).to_be_bytes());
+        assert!(book.admit_address(addr, LOW, [1; 8], Slot(7), 0));
+    }
+
+    assert_eq!(book.addresses.len(), MAX_ADDRESSES);
+}
+
+#[test]
+fn suspect_addresses_are_the_last_to_be_forgotten() {
+    let mut book = PeerBook::default();
+    assert!(book.admit_address(ip(1), LOW, [1; 8], Slot(7), 0));
+    assert!(!book.admit_address(ip(1), HIGH, [2; 8], Slot(7), 0));
+
+    for n in 0..u32::try_from(MAX_ADDRESSES).unwrap() {
+        let addr = IpAddr::from((0x0a00_0000 + n).to_be_bytes());
+        book.admit_address(addr, LOW, [1; 8], Slot(7), 0);
+    }
+
+    assert!(
+        !book.admit_address(ip(1), LOW, [1; 8], Slot(7), 10),
+        "still suspect"
+    );
+}
+
+#[test]
+fn a_flood_from_a_members_address_has_a_rate_of_its_own() {
+    let mut gate = HandshakeGate::new(0);
+
+    for _ in 0..RESERVED_BURST {
+        assert_eq!(gate.begin(true, 0), Some(Permit::Reserved));
+        gate.end(Permit::Reserved);
+    }
+
+    assert_eq!(
+        gate.begin(true, 0),
+        Some(Permit::General),
+        "the reserved burst is spent; the general pool is next"
+    );
+    gate.end(Permit::General);
+    assert_eq!(
+        gate.begin(true, HANDSHAKE_REFILL_MS),
+        Some(Permit::Reserved),
+        "the reserved rate refills"
     );
 }
 

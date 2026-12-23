@@ -1,6 +1,7 @@
 //! Listening on the eligible addresses only, with one port for all, and dropping peers from other links.
 
 use std::net::{IpAddr, SocketAddr, SocketAddrV6};
+use std::time::Duration;
 
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
@@ -9,6 +10,10 @@ use tokio::task::JoinHandle;
 use super::interfaces::{Eligible, peer_is_on_link};
 
 const QUEUE: usize = 16;
+/// The first wait after a failed accept (such as when the process is out of file descriptors).
+const ACCEPT_BACKOFF_MIN: Duration = Duration::from_millis(10);
+/// The longest wait after failed accepts in a row.
+const ACCEPT_BACKOFF_MAX: Duration = Duration::from_secs(1);
 
 /// Why listening failed.
 #[derive(Debug, thiserror::Error)]
@@ -94,10 +99,29 @@ fn socket(addr: &Eligible, port: u16) -> SocketAddr {
     }
 }
 
+/// The wait after one more failed accept in a row: none so far starts at [`ACCEPT_BACKOFF_MIN`], then each
+/// doubles up to [`ACCEPT_BACKOFF_MAX`].
+fn accept_backoff(previous: Option<Duration>) -> Duration {
+    previous.map_or(ACCEPT_BACKOFF_MIN, |wait| {
+        wait.saturating_mul(2).min(ACCEPT_BACKOFF_MAX)
+    })
+}
+
 async fn accept_loop(listener: TcpListener, local: Eligible, sender: mpsc::Sender<Incoming>) {
+    let mut backoff = None;
     loop {
-        let Ok((stream, peer)) = listener.accept().await else {
-            continue;
+        let (stream, peer) = match listener.accept().await {
+            Ok(accepted) => {
+                backoff = None;
+                accepted
+            }
+            Err(error) => {
+                let wait = accept_backoff(backoff);
+                backoff = Some(wait);
+                tracing::warn!(%error, ?wait, "could not accept a connection");
+                tokio::time::sleep(wait).await;
+                continue;
+            }
         };
         let scope = match peer {
             SocketAddr::V6(v6) => Some(v6.scope_id()),
@@ -110,5 +134,30 @@ async fn accept_loop(listener: TcpListener, local: Eligible, sender: mpsc::Sende
         if sender.send(Incoming { stream, peer }).await.is_err() {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{ACCEPT_BACKOFF_MAX, ACCEPT_BACKOFF_MIN, accept_backoff};
+
+    #[test]
+    fn failed_accepts_wait_longer_each_time_up_to_a_limit() {
+        let first = accept_backoff(None);
+        let second = accept_backoff(Some(first));
+
+        assert_eq!(first, ACCEPT_BACKOFF_MIN);
+        assert_eq!(second, ACCEPT_BACKOFF_MIN * 2);
+        let mut wait = second;
+        for _ in 0..20 {
+            wait = accept_backoff(Some(wait));
+        }
+        assert_eq!(wait, ACCEPT_BACKOFF_MAX);
+        assert_eq!(
+            accept_backoff(Some(Duration::from_mins(10))),
+            ACCEPT_BACKOFF_MAX
+        );
     }
 }

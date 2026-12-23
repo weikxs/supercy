@@ -11,13 +11,15 @@ use crate::lan::listen::{Incoming, Listeners};
 use crate::session::advert::{Registration, VersionRange};
 use crate::session::directory::{Advertised, Browse, SyncDiscovery};
 use crate::session::gate::Candidate;
-use crate::session::handshake::{HandshakeParams, initiate, respond};
+use crate::session::handshake::{
+    HandshakeError, HandshakeParams, initiate, linger, refusal_linger, respond,
+};
 use crate::session::link;
 use crate::session::network::{
     ApprovedNetworks, NetworkKey, NetworkObservation, approved_addresses,
 };
 use crate::session::slot::Slot;
-use crate::transport::Route;
+use crate::transport::connect_lan;
 
 /// What the service's owner asks of the supervisor.
 pub(crate) enum Command {
@@ -99,12 +101,20 @@ pub(crate) async fn register(
 }
 
 impl Supervisor {
-    /// Drops the current registration, then makes a new one.
+    /// Drops the current registration, closes the sessions that no longer run on an approved network, then
+    /// makes a new registration.
     async fn renew(&mut self, shared: &Shared) {
         self.live = None;
         self.browse = Browse::Off;
         shared.set_registration(None, Vec::new(), None);
         self.slot = Slot::at(shared.now());
+        let approved = approved_addresses(
+            &self.discovery.addresses(),
+            &self.networks.observations,
+            &self.networks.key,
+            &self.networks.approved,
+        );
+        shared.close_off_network(&approved);
         let (live, browse) = register(shared, &self.discovery, &self.networks).await;
         self.live = live;
         self.browse = browse;
@@ -164,13 +174,16 @@ fn spawn_outbound(shared: &Arc<Shared>, candidate: Candidate) {
     shared.spawn(async move { outbound(&task_shared, candidate).await });
 }
 
-/// Answers a connection: through the gate, then the handshake as responder within its time limit.
+/// Answers a connection: through the gate, then the handshake as responder within its time limit. A refused
+/// first message keeps the connection open for a random while, as an accepted one would stay open waiting for
+/// the session start; the permit is held meanwhile, so lingering counts against the gate's limits.
 async fn inbound(shared: &Arc<Shared>, incoming: Incoming) {
     let addr = incoming.peer.ip();
     let Some(permit) = shared.gate_begin(addr) else {
         return;
     };
     let mut stream = incoming.stream;
+    let local = stream.local_addr().ok().map(|socket| socket.ip());
     let result = match shared.responder_view() {
         Some((members, params)) => tokio::time::timeout(
             shared.timers.handshake,
@@ -183,33 +196,38 @@ async fn inbound(shared: &Arc<Shared>, incoming: Incoming) {
             ),
         )
         .await
-        .ok()
-        .and_then(Result::ok),
+        .ok(),
         None => None,
     };
+    let established = match result {
+        Some(Ok(established)) => Some(established),
+        Some(Err(HandshakeError::Refused)) => {
+            linger(&mut stream, refusal_linger(shared.timers.start)).await;
+            None
+        }
+        _ => None,
+    };
     shared.gate_end(permit);
-    if let Some(established) = result {
+    if let Some(established) = established {
         shared.member_seen_at(established.peer, addr);
         let initiator = established.peer;
-        link::run(shared, Box::new(stream), established, initiator).await;
+        link::run(shared, Box::new(stream), local, established, initiator).await;
     }
 }
 
 /// Connects to a found member and runs the handshake as initiator within its time limit.
 async fn outbound(shared: &Arc<Shared>, candidate: Candidate) {
     let device = candidate.device;
-    let route = Route::Lan {
-        addrs: candidate.addrs,
-        port: candidate.port,
-    };
     let Some(dx) = shared.member_dx(device) else {
         shared.attempt_failed(device);
         return;
     };
-    let Some(mut stream) = route.connect(shared.timers.handshake).await else {
+    let connected = connect_lan(&candidate.addrs, candidate.port, shared.timers.handshake).await;
+    let Some(mut stream) = connected else {
         shared.attempt_failed(device);
         return;
     };
+    let local = stream.local_addr().ok().map(|socket| socket.ip());
     let handshake = tokio::time::timeout(
         shared.timers.handshake,
         initiate(
@@ -223,7 +241,7 @@ async fn outbound(shared: &Arc<Shared>, candidate: Candidate) {
     .await;
     if let Ok(Ok(established)) = handshake {
         shared.attempt_connected(device);
-        link::run(shared, stream, established, shared.me).await;
+        link::run(shared, Box::new(stream), local, established, shared.me).await;
     } else {
         shared.attempt_failed(device);
     }

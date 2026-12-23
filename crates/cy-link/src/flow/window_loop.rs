@@ -1,9 +1,11 @@
-//! The opener's window loop: one connection at a time in its own task, `BUSY` for the rest, the window's
-//! timers, and no more listening or announcing once a code is verified.
+//! The opener's window loop: one connection at a time in its own task, `BUSY` for the rest (at most
+//! [`BUSY_REPLIES`] at once; beyond that they are closed at once), the window's timers, and no more listening
+//! or announcing once a code is verified.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::mpsc;
+use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, interval, timeout};
 
@@ -14,10 +16,14 @@ use crate::window::{Accept, CloseReason, ConnectionId, PairingWindow, Timers, Wi
 const TICK: Duration = Duration::from_millis(100);
 /// How long a refused connection may take to hear `BUSY`.
 const BUSY_REPLY: Duration = Duration::from_secs(2);
+/// `BUSY` replies sent at once.
+pub(crate) const BUSY_REPLIES: usize = 8;
 const REPORTS: usize = 8;
 
 /// What a connection's task reports to the loop.
 pub(crate) enum Progress<O> {
+    /// A guess at the code arrived; the window counts it now, whatever follows.
+    CodeStarted,
     /// The code was right.
     CodePassed,
     /// The code was wrong; the window counts it.
@@ -46,6 +52,7 @@ pub(crate) async fn run_window<O: Send + 'static>(
     let mut acceptor = Some(acceptor);
     let mut current: Current<O> = None;
     let mut ticker = interval(TICK);
+    let busy = Arc::new(Semaphore::new(BUSY_REPLIES));
     loop {
         tokio::select! {
             // Reports first: a connection that just ended must free the window before the next one is judged.
@@ -53,12 +60,15 @@ pub(crate) async fn run_window<O: Send + 'static>(
             report = next_report(&mut current) => {
                 let Some((id, progress)) = report else {
                     // The task ended without a report: treat it as dropped.
-                    if let Some((id, _, _)) = current.take() {
-                        state.dropped(id);
+                    if let Some((id, _, _)) = current.take()
+                        && let Some(reason) = state.dropped(id)
+                    {
+                        return Err(reason);
                     }
                     continue;
                 };
                 match progress {
+                    Progress::CodeStarted => state.code_started(id),
                     Progress::CodePassed => {
                         state.code_passed(id, now());
                         acceptor = None;
@@ -71,7 +81,9 @@ pub(crate) async fn run_window<O: Send + 'static>(
                     }
                     Progress::Dropped => {
                         current = None;
-                        state.dropped(id);
+                        if let Some(reason) = state.dropped(id) {
+                            return Err(reason);
+                        }
                     }
                     Progress::Agreed => state.person_agreed(now()),
                     Progress::Finished(outcome) => {
@@ -97,9 +109,7 @@ pub(crate) async fn run_window<O: Send + 'static>(
                         current = Some((id, serve(link, progress), reports));
                     }
                     Accept::Busy => {
-                        tokio::spawn(async move {
-                            let _ = timeout(BUSY_REPLY, refuse_busy(link)).await;
-                        });
+                        reply_busy(&busy, link);
                     }
                     Accept::Closed => {
                         abort(&mut current);
@@ -112,6 +122,19 @@ pub(crate) async fn run_window<O: Send + 'static>(
             }
         }
     }
+}
+
+/// Tells `link` the window is busy in a task of its own when fewer than [`BUSY_REPLIES`] are running, else
+/// closes it at once.
+pub(crate) fn reply_busy(busy: &Arc<Semaphore>, link: BoxLink) {
+    let Ok(permit) = Arc::clone(busy).try_acquire_owned() else {
+        drop(link);
+        return;
+    };
+    tokio::spawn(async move {
+        let _ = timeout(BUSY_REPLY, refuse_busy(link)).await;
+        drop(permit);
+    });
 }
 
 fn abort<O>(current: &mut Current<O>) {

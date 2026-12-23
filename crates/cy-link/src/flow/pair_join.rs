@@ -34,6 +34,8 @@ const GRACE: Duration = Duration::from_secs(5);
 pub struct PairTarget {
     /// How to reach the window.
     pub route: Route,
+    /// Other routes announced for the same window, tried in turn when `route` fails.
+    pub fallbacks: Vec<Route>,
     /// The window's random value.
     pub window_random: [u8; 16],
     /// The opener's short fingerprint, which must match the device that answers.
@@ -64,6 +66,7 @@ impl PairTarget {
                 addrs: reachable,
                 port: invite.port,
             },
+            fallbacks: Vec::new(),
             window_random: invite.window_random,
             short_fingerprint: invite.short_fingerprint,
             secret: Secret::PairSecret(invite.secret),
@@ -75,6 +78,7 @@ impl PairTarget {
     pub fn with_code(window: &FoundWindow, typed: &str) -> Self {
         Self {
             route: window.route.clone(),
+            fallbacks: window.fallbacks.clone(),
             window_random: window.announcement.window_random,
             short_fingerprint: window.announcement.short_fingerprint.clone(),
             secret: Secret::PairCode(Zeroizing::new(
@@ -168,8 +172,37 @@ pub async fn join_pair<D: Future<Output = bool>>(
     }
 }
 
-/// Connects, runs the handshake with a key made for this attempt, and checks the code.
+/// Tries the target's route, then each fallback, until one passes the code check. When none does, the most
+/// telling failure is returned.
 async fn connect(
+    target: &PairTarget,
+    timers: &Timers,
+) -> Result<(SecureChannel<BoxLink>, String), JoinPairOutcome> {
+    let mut failure = JoinPairOutcome::Unreachable;
+    for route in std::iter::once(&target.route).chain(&target.fallbacks) {
+        match connect_route(route, target, timers).await {
+            Ok(connected) => return Ok(connected),
+            Err(outcome) if telling(&outcome) > telling(&failure) => failure = outcome,
+            Err(_) => {}
+        }
+    }
+    Err(failure)
+}
+
+/// How much a failure tells the person: a wrong code first, then a busy window, a stop, a lost connection.
+fn telling(outcome: &JoinPairOutcome) -> u8 {
+    match outcome {
+        JoinPairOutcome::WrongCode => 4,
+        JoinPairOutcome::Busy => 3,
+        JoinPairOutcome::Stopped(_) => 2,
+        JoinPairOutcome::Lost => 1,
+        JoinPairOutcome::Unreachable | JoinPairOutcome::Paired { .. } => 0,
+    }
+}
+
+/// Connects over `route`, runs the handshake with a key made for this attempt, and checks the code.
+async fn connect_route(
+    route: &Route,
     target: &PairTarget,
     timers: &Timers,
 ) -> Result<(SecureChannel<BoxLink>, String), JoinPairOutcome> {
@@ -178,8 +211,7 @@ async fn connect(
     getrandom::fill(attempt_key.as_mut())
         .map_err(|_| JoinPairOutcome::Stopped(ErrorCode::Cancelled))?;
     let attempt_key = StaticSecret::from(*attempt_key);
-    let link = target
-        .route
+    let link = route
         .connect(handshake)
         .await
         .ok_or(JoinPairOutcome::Unreachable)?;

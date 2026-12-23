@@ -30,6 +30,9 @@ pub struct FoundWindow {
     pub announcement: Announcement,
     /// How to reach it.
     pub route: Route,
+    /// Other records that announced the same window from elsewhere (one may be a spoof, and so may
+    /// [`Self::route`]); the joiner tries them in turn when the first fails.
+    pub fallbacks: Vec<Route>,
 }
 
 /// A record that is not a window this version can join.

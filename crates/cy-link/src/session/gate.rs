@@ -2,12 +2,13 @@
 //!
 //! - [`HandshakeGate`]: incoming handshakes share a global rate ([`HANDSHAKE_BURST`] at once, then one every
 //!   [`HANDSHAKE_REFILL_MS`]) and [`GENERAL_SLOTS`] concurrent slots; addresses where members were last seen
-//!   have [`RESERVED_SLOTS`] more of their own, so a flood from elsewhere cannot keep members out.
+//!   have [`RESERVED_SLOTS`] more of their own, under a rate of their own ([`RESERVED_BURST`]), so a flood from
+//!   elsewhere cannot keep members out and a flood from a member's address cannot run unbounded.
 //! - [`initiates`]: the device with the lower `DS` public key connects; the other one does too once it has
 //!   seen the peer for the role fallback time without a session.
 //! - [`SessionRank`]: when two sessions with one peer exist, both devices keep the same one.
-//! - [`PeerBook`]: the members found, where, the addresses that showed two different hints in one slot, and
-//!   when to try each peer again.
+//! - [`PeerBook`]: the members found, where, the addresses that showed two different members in one slot, and
+//!   when to try each peer again. Only recognised announcements reach it, so a stranger cannot mark an address.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
@@ -25,10 +26,15 @@ pub const RESERVED_SLOTS: u32 = 4;
 pub const HANDSHAKE_BURST: u32 = 8;
 /// One more handshake is allowed every this many milliseconds.
 pub const HANDSHAKE_REFILL_MS: u64 = 250;
-/// How long an address that showed two different hints in one slot is ignored.
+/// Handshakes from members' addresses allowed at once before their own rate applies; it refills at the same
+/// pace as the general one.
+pub const RESERVED_BURST: u32 = 8;
+/// How long an address that showed two different members in one slot is ignored.
 pub const SUSPECT_MS: u64 = 60 * 60 * 1000;
 /// The most addresses remembered.
-const MAX_ADDRESSES: usize = 256;
+pub const MAX_ADDRESSES: usize = 256;
+/// The most addresses of one announcement that are looked at.
+pub const MAX_ANNOUNCED_ADDRESSES: usize = 16;
 
 /// Which pool a handshake was let in from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +49,7 @@ pub enum Permit {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HandshakeGate {
     tokens: u32,
+    reserved_tokens: u32,
     refilled_ms: u64,
     general: u32,
     reserved: u32,
@@ -54,19 +61,22 @@ impl HandshakeGate {
     pub fn new(now_ms: u64) -> Self {
         Self {
             tokens: HANDSHAKE_BURST,
+            reserved_tokens: RESERVED_BURST,
             refilled_ms: now_ms,
             general: 0,
             reserved: 0,
         }
     }
 
-    /// Lets a handshake from an address in, or not. `known` says whether a member was last seen there.
+    /// Lets a handshake from an address in, or not. `known` says whether a member was last seen there; such
+    /// an address uses the reserved pool while it has a slot and its rate allows, then the general one.
     pub fn begin(&mut self, known: bool, now_ms: u64) -> Option<Permit> {
-        if known && self.reserved < RESERVED_SLOTS {
+        self.refill(now_ms);
+        if known && self.reserved < RESERVED_SLOTS && self.reserved_tokens > 0 {
+            self.reserved_tokens -= 1;
             self.reserved += 1;
             return Some(Permit::Reserved);
         }
-        self.refill(now_ms);
         if self.tokens == 0 || self.general >= GENERAL_SLOTS {
             return None;
         }
@@ -91,6 +101,10 @@ impl HandshakeGate {
         }
         let earned = u32::try_from(earned).unwrap_or(u32::MAX);
         self.tokens = self.tokens.saturating_add(earned).min(HANDSHAKE_BURST);
+        self.reserved_tokens = self
+            .reserved_tokens
+            .saturating_add(earned)
+            .min(RESERVED_BURST);
         self.refilled_ms = now_ms;
     }
 }
@@ -141,6 +155,7 @@ pub struct Candidate {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct AddressSeen {
+    device: DeviceId,
     hint: [u8; HINT_LEN],
     slot: Slot,
     suspect_until_ms: u64,
@@ -155,14 +170,17 @@ pub struct PeerBook {
 }
 
 impl PeerBook {
-    /// Records that `addr` announced `hint` (for `slot` when a member's, else for the current slot), and
-    /// whether a member's announcement may be followed there: not when the address showed another hint in the
-    /// same slot — someone announcing more than one device from there, such as their own and a replayed one —
-    /// for [`SUSPECT_MS`]. A hint seen before keeps the slot it was first seen in, so a registration renewed at
-    /// the start of a slot is not mistaken for a second device.
+    /// Records that the member `device` was announced at `addr` with `hint` for `slot`, and whether its
+    /// announcement may be followed there: not when the address showed another member in the same slot —
+    /// someone announcing more than one device from there, such as their own and a replayed one — for
+    /// [`SUSPECT_MS`]. Only recognised announcements may be recorded: a stranger's hint must never mark an
+    /// address. The same member announced again (a registration renewed at the start of a slot, or after a
+    /// network change) is not mistaken for a second device. At most [`MAX_ADDRESSES`] are remembered; the
+    /// oldest give way.
     pub fn admit_address(
         &mut self,
         addr: IpAddr,
+        device: DeviceId,
         hint: [u8; HINT_LEN],
         slot: Slot,
         now_ms: u64,
@@ -171,13 +189,12 @@ impl PeerBook {
         if previous.is_some_and(|seen| now_ms < seen.suspect_until_ms) {
             return false;
         }
-        if previous.is_some_and(|seen| seen.hint == hint) {
+        if previous.is_some_and(|seen| seen.device == device && seen.hint == hint) {
             return true;
         }
-        let clash = previous.is_some_and(|seen| seen.slot == slot);
-        if self.addresses.len() >= MAX_ADDRESSES && previous.is_none() {
-            self.addresses
-                .retain(|_, seen| seen.slot.is_near(slot) || now_ms < seen.suspect_until_ms);
+        let clash = previous.is_some_and(|seen| seen.device != device && seen.slot == slot);
+        if previous.is_none() {
+            self.make_room(slot, now_ms);
         }
         let suspect_until_ms = if clash {
             now_ms.saturating_add(SUSPECT_MS)
@@ -187,12 +204,40 @@ impl PeerBook {
         self.addresses.insert(
             addr,
             AddressSeen {
+                device,
                 hint,
                 slot,
                 suspect_until_ms,
             },
         );
         !clash
+    }
+
+    /// Makes room for one more address: forgets those from slots no longer near `slot` that are not suspect,
+    /// then, while still full, the oldest — innocent ones before suspect ones.
+    fn make_room(&mut self, slot: Slot, now_ms: u64) {
+        if self.addresses.len() < MAX_ADDRESSES {
+            return;
+        }
+        self.addresses
+            .retain(|_, seen| seen.slot.is_near(slot) || now_ms < seen.suspect_until_ms);
+        while self.addresses.len() >= MAX_ADDRESSES {
+            let oldest = self
+                .addresses
+                .iter()
+                .min_by_key(|(_, seen)| {
+                    (
+                        now_ms < seen.suspect_until_ms,
+                        seen.slot,
+                        seen.suspect_until_ms,
+                    )
+                })
+                .map(|(addr, _)| *addr);
+            let Some(oldest) = oldest else {
+                return;
+            };
+            self.addresses.remove(&oldest);
+        }
     }
 
     /// Records `device` announced at `addrs`. Its seen time is kept while it stays without a session.

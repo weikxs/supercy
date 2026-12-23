@@ -220,3 +220,48 @@ fn keepalives_are_due_every_ten_seconds_while_waiting_for_a_person() {
         "the exchange sends data instead"
     );
 }
+
+#[test]
+fn a_guess_counts_when_it_arrives_even_if_its_result_never_comes() {
+    let mut window = open();
+    for attempt in 1..CODE_ATTEMPTS {
+        let id = handle(&mut window, T0 + u64::from(attempt));
+        window.code_started(id);
+        window.code_started(id);
+        assert_eq!(window.code_attempts_left(), CODE_ATTEMPTS - attempt, "once");
+        assert_eq!(window.dropped(id), None);
+    }
+    let last = handle(&mut window, T0 + 10 * S);
+    window.code_started(last);
+
+    assert_eq!(
+        window.tick(T0 + 10 * S + HANDSHAKE_MS),
+        Some(CloseReason::CodeLocked),
+        "the last guess timed out before its result"
+    );
+    assert_eq!(window.accept(T0 + 11 * S + HANDSHAKE_MS), Accept::Closed);
+}
+
+#[test]
+fn a_right_guess_is_not_counted_as_wrong() {
+    let mut window = open();
+    let id = handle(&mut window, T0);
+    window.code_started(id);
+
+    window.code_passed(id, T0 + S);
+
+    assert_eq!(window.status(), WindowStatus::AwaitingPerson);
+    assert_eq!(window.code_attempts_left(), CODE_ATTEMPTS);
+}
+
+#[test]
+fn a_reported_wrong_code_after_its_start_counts_once() {
+    let mut window = open();
+    let id = handle(&mut window, T0);
+    window.code_started(id);
+
+    assert_eq!(window.code_failed(id), None);
+
+    assert_eq!(window.code_attempts_left(), CODE_ATTEMPTS - 1);
+    assert_eq!(window.status(), WindowStatus::Waiting);
+}

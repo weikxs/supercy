@@ -27,6 +27,8 @@ pub const SUPPORTED_VERSIONS: &[u32] = &[PROTOCOL_VERSION];
 pub const MAX_MESSAGE: usize = 1024 * 1024;
 /// The most data one connection may receive.
 pub const MAX_SESSION: usize = 64 * 1024 * 1024;
+/// The deepest nesting a received CBOR value may have; ours nest a few levels at most.
+pub const MAX_CBOR_DEPTH: usize = 16;
 
 #[cfg(test)]
 mod tests;

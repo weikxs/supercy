@@ -11,14 +11,16 @@
 //! first messages it accepted ([`ReplayCache`]). The first message's payload must be empty, and nothing but
 //! the replay cache changes before the handshake completes. A refused first message — unknown key, replayed,
 //! malformed — gets a reply of the reply's size (a fresh X25519 public key and random bytes, like a real
-//! reply) and the connection closes, so a stranger cannot tell a refusal from a reply it cannot read.
+//! reply), and the caller keeps the connection open for a random while ([`linger`], [`refusal_linger`]) as an
+//! accepted one would stay open, so a stranger cannot tell a refusal from a reply it cannot read.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use snow::{Builder, HandshakeState, StatelessTransportState};
-use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::Zeroizing;
 
@@ -36,6 +38,8 @@ pub const MSG1_LEN: usize = 48;
 /// The reply: the responder's ephemeral key and the tag of its empty payload.
 pub const MSG2_LEN: usize = 48;
 const KEY_LEN: usize = 32;
+/// What a lingering refused connection reads at a time, to discard it.
+const LINGER_BUFFER: usize = 512;
 /// The most first messages remembered per slot; beyond it, new ones are refused until the slot ends.
 pub const REPLAY_CAPACITY: usize = 4096;
 /// The base point of X25519: a valid public key nobody is a member with, for the padding tries.
@@ -242,11 +246,48 @@ fn try_member(key: &[u8], prologue: &[u8], dx: &[u8; 32], first: &[u8]) -> Optio
     (len == 0).then_some(state)
 }
 
-/// Sends a decoy reply and closes.
+/// Sends a decoy reply; the caller decides how long the connection stays open ([`linger`]).
 async fn refuse<S: AsyncWrite + Unpin>(stream: &mut S) {
     let reply = decoy_reply();
     let _ = write_frame(stream, &reply).await;
+}
+
+/// Keeps a refused connection open for `limit`, reading and discarding what arrives, unless the other side
+/// closes first; then closes it.
+pub async fn linger<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S, limit: Duration) {
+    let mut sink = [0u8; LINGER_BUFFER];
+    let drain = async {
+        while let Ok(read) = stream.read(&mut sink).await {
+            if read == 0 {
+                break;
+            }
+        }
+    };
+    let _ = tokio::time::timeout(limit, drain).await;
     let _ = stream.shutdown().await;
+}
+
+/// How long a refused connection stays open: a random time from half of `max` to `max`, where `max` is how
+/// long an accepted one waits for the session start.
+#[must_use]
+pub fn refusal_linger(max: Duration) -> Duration {
+    let mut bytes = [0u8; 2];
+    // Without random bytes the longest wait is used.
+    let random = if getrandom::fill(&mut bytes).is_ok() {
+        u16::from_be_bytes(bytes)
+    } else {
+        u16::MAX
+    };
+    linger_for(max, random)
+}
+
+/// Half of `max`, plus the share `random / u16::MAX` of the other half.
+fn linger_for(max: Duration, random: u16) -> Duration {
+    let half = max / 2;
+    let extra = half
+        .checked_mul(u32::from(random))
+        .map_or(half, |scaled| scaled / u32::from(u16::MAX));
+    half + extra
 }
 
 /// A reply indistinguishable from a real one by anyone who cannot read it: a fresh X25519 public key (a

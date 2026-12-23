@@ -2,8 +2,11 @@
 //!
 //! Only physical wired or wireless cards with private addresses count: IPv4 RFC 1918, IPv6 link-local
 //! (`fe80::/10`) and unique local (`fc00::/7`). Tunnels, VPNs, bridges and virtual cards are excluded by kind,
-//! flags and name. Nothing ever listens on an unspecified address. The checks are pure; the platform layer
-//! only describes its cards.
+//! flags, name, display name and description, and by the system's own word that no hardware backs a card
+//! (on Linux, a bridge, a TUN/TAP card or a device under `/sys/devices/virtual`). On Windows the system name
+//! is the adapter's GUID, so there the display name (`vEthernet (WSL)`) and the description
+//! (`TAP-Windows Adapter V9`) are what tell a virtual card. Nothing ever listens on an unspecified address. The checks are pure; the platform
+//! layer only describes its cards.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -32,6 +35,50 @@ const EXCLUDED_NAME_PREFIXES: &[&str] = &[
     "anpi",
     "ap1",
     "lo",
+    "lxcbr",
+    "lxdbr",
+    "podman",
+    "cni",
+    "flannel",
+    "cali",
+    "vxlan",
+    "macvtap",
+    "vnet",
+    "nordlynx",
+    "vmenet",
+];
+
+/// Words in the display names and descriptions of tunnels, VPNs, bridges and virtual cards, matched
+/// anywhere without regard to case. Windows reports such cards as Ethernet with private addresses.
+const EXCLUDED_DESCRIPTION_WORDS: &[&str] = &[
+    "virtual",
+    "vethernet",
+    "host-only",
+    "vmware",
+    "virtualbox",
+    "vmnet",
+    "tap-windows",
+    "tap adapter",
+    "wintun",
+    "wireguard",
+    "openvpn",
+    "vpn",
+    "tunnel",
+    "tailscale",
+    "zerotier",
+    "nordlynx",
+    "loopback",
+    "npcap",
+    "pseudo",
+    "miniport",
+    "teredo",
+    "isatap",
+    "6to4",
+    "bluetooth",
+    "wsl",
+    "docker",
+    "container",
+    "kernel debug",
 ];
 
 /// What kind of card the system reports.
@@ -52,8 +99,12 @@ pub enum InterfaceKind {
     reason = "the flags the system reports"
 )]
 pub struct Interface {
-    /// System name, such as `en0`.
+    /// System name, such as `en0`; on Windows the adapter's GUID.
     pub name: String,
+    /// The name people see, such as `Wi-Fi` or `vEthernet (WSL)`, when the system has one.
+    pub friendly_name: Option<String>,
+    /// The adapter's description, such as `Intel(R) Wi-Fi 6 AX201`, when the system has one.
+    pub description: Option<String>,
     /// System index, the scope of IPv6 link-local addresses.
     pub index: u32,
     /// Card kind.
@@ -66,6 +117,8 @@ pub struct Interface {
     pub is_point_to_point: bool,
     /// Multicast works, which discovery needs.
     pub supports_multicast: bool,
+    /// The system says no hardware backs the card.
+    pub is_virtual: bool,
     /// Addresses with their prefix lengths.
     pub addrs: Vec<(IpAddr, u8)>,
 }
@@ -104,13 +157,31 @@ pub fn eligible(cards: &[Interface]) -> Vec<Eligible> {
 }
 
 fn card_is_usable(card: &Interface) -> bool {
-    let name = card.name.to_lowercase();
     matches!(card.kind, InterfaceKind::Ethernet | InterfaceKind::Wireless)
         && card.is_up
         && !card.is_loopback
         && !card.is_point_to_point
         && card.supports_multicast
-        && !EXCLUDED_NAME_PREFIXES.iter().any(|p| name.starts_with(p))
+        && !card.is_virtual
+        && !names_a_virtual_card(&card.name)
+        && ![&card.friendly_name, &card.description]
+            .into_iter()
+            .flatten()
+            .any(|text| describes_a_virtual_card(text))
+}
+
+/// Whether a system name starts like a tunnel's, VPN's, bridge's or virtual card's.
+#[must_use]
+pub fn names_a_virtual_card(name: &str) -> bool {
+    let name = name.to_lowercase();
+    EXCLUDED_NAME_PREFIXES.iter().any(|p| name.starts_with(p))
+}
+
+/// Whether a display name or description mentions a tunnel, VPN, bridge or virtual card.
+#[must_use]
+pub fn describes_a_virtual_card(text: &str) -> bool {
+    let text = text.to_lowercase();
+    EXCLUDED_DESCRIPTION_WORDS.iter().any(|w| text.contains(w))
 }
 
 /// RFC 1918 IPv4, IPv6 link-local or unique local.

@@ -3,10 +3,13 @@
 
 use ciborium::Value;
 
+use super::MAX_CBOR_DEPTH;
 use crate::membership::codec::{field, uint};
 
 const KEY_VERSIONS: u64 = 1;
 const MAX_VERSIONS: usize = 16;
+/// The largest payload read: it arrives before anything is proved, and ours is a few bytes.
+const MAX_HELLO: usize = 1024;
 
 /// A side's handshake payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,7 +50,11 @@ impl Hello {
     ///
     /// Returns [`HelloError`] for anything malformed.
     pub fn decode(bytes: &[u8]) -> Result<Self, HelloError> {
-        let Value::Map(pairs) = ciborium::de::from_reader(bytes).map_err(|_| HelloError)? else {
+        if bytes.len() > MAX_HELLO {
+            return Err(HelloError);
+        }
+        let read = ciborium::de::from_reader_with_recursion_limit(bytes, MAX_CBOR_DEPTH);
+        let Value::Map(pairs) = read.map_err(|_| HelloError)? else {
             return Err(HelloError);
         };
         let Ok(Value::Array(list)) = field(&pairs, KEY_VERSIONS) else {

@@ -153,6 +153,7 @@ impl Browser {
                 addrs,
                 port: service.port,
             },
+            fallbacks: Vec::new(),
         })
     }
 }

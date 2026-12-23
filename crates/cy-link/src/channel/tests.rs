@@ -344,3 +344,37 @@ fn an_introduction_proves_the_device_on_this_channel_in_this_role() {
     assert!(Introduction::from_value(&badly_named.to_value()).is_err());
     assert!(Introduction::from_value(&ciborium::Value::Integer(1.into())).is_err());
 }
+
+#[test]
+fn deeply_nested_or_oversized_values_before_the_code_check_are_refused() {
+    let mut nested = vec![0x81u8; 200];
+    nested.push(0x00);
+    let mut bytes = Vec::new();
+    let padded = ciborium::Value::Map(vec![
+        (
+            ciborium::Value::Integer(1.into()),
+            ciborium::Value::Array(vec![ciborium::Value::Integer(1.into())]),
+        ),
+        (
+            ciborium::Value::Integer(2.into()),
+            ciborium::Value::Bytes(vec![0; 2_000]),
+        ),
+    ]);
+    ciborium::ser::into_writer(&padded, &mut bytes).unwrap();
+
+    assert_eq!(Hello::decode(&nested), Err(HelloError));
+    assert_eq!(Hello::decode(&bytes), Err(HelloError), "too large");
+    assert_eq!(super::message::Message::decode(&nested), None);
+}
+
+#[tokio::test]
+async fn a_message_longer_than_asked_for_is_refused() {
+    let ((mut opener, _), (mut joiner, _)) = connected().await;
+
+    opener.send(&[7; 2_000]).await.unwrap();
+
+    assert!(matches!(
+        joiner.recv_at_most(1_024).await,
+        Err(ChannelError::TooLarge)
+    ));
+}

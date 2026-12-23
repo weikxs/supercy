@@ -17,6 +17,8 @@ pub const BROWSE: Duration = Duration::from_secs(30);
 /// After the first window appears, how long to keep collecting others.
 pub const BROWSE_SETTLE: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(50);
+/// The most other records of one window kept.
+const MAX_FALLBACKS: usize = 4;
 const LOOPBACK_INDEX: u32 = 1;
 const LOOPBACK_PREFIX: u8 = 8;
 
@@ -146,6 +148,7 @@ impl Discovery {
                         addrs: addrs.iter().map(|a| (a.addr, None)).collect(),
                         port,
                     },
+                    fallbacks: Vec::new(),
                 };
                 if let Ok(mut windows) = directory.0.lock() {
                     windows.push(found);
@@ -174,9 +177,7 @@ impl Discovery {
                 return Ok(found);
             }
             for window in source.poll().await {
-                let random = window.announcement.window_random;
-                if !found.iter().any(|f| f.announcement.window_random == random) {
-                    found.push(window);
+                if note_window(&mut found, window) {
                     settle.get_or_insert(tokio::time::Instant::now() + BROWSE_SETTLE);
                 }
             }
@@ -187,6 +188,62 @@ impl Discovery {
         match self {
             Self::System => system_browser(&self.addresses()?),
             Self::Memory(directory) => Ok(Source::Memory(directory.clone())),
+        }
+    }
+}
+
+/// Adds `window` to `found`; `true` when it is a window not seen before. A record of a known window that shares
+/// an address and the port with one already noted (the same record, resolved again) adds its addresses there;
+/// one from elsewhere — another device announcing the same window, possibly to hide the real one — is kept as
+/// a fallback, so the joiner can try every address.
+fn note_window(found: &mut Vec<FoundWindow>, window: FoundWindow) -> bool {
+    let random = window.announcement.window_random;
+    let Some(known) = found
+        .iter_mut()
+        .find(|f| f.announcement.window_random == random)
+    else {
+        found.push(window);
+        return true;
+    };
+    for route in std::iter::once(window.route).chain(window.fallbacks) {
+        if same_record(&known.route, &route) {
+            merge_addresses(&mut known.route, route);
+        } else if let Some(noted) = known
+            .fallbacks
+            .iter_mut()
+            .find(|noted| same_record(noted, &route))
+        {
+            merge_addresses(noted, route);
+        } else if known.fallbacks.len() < MAX_FALLBACKS {
+            known.fallbacks.push(route);
+        }
+    }
+    false
+}
+
+/// Whether two routes come from the same record: the same port and a shared address, or the same direct
+/// transport.
+fn same_record(a: &Route, b: &Route) -> bool {
+    match (a, b) {
+        (
+            Route::Lan { addrs, port },
+            Route::Lan {
+                addrs: theirs,
+                port: their_port,
+            },
+        ) => port == their_port && addrs.iter().any(|addr| theirs.contains(addr)),
+        (Route::Direct { via, .. }, Route::Direct { via: theirs, .. }) => via == theirs,
+        _ => false,
+    }
+}
+
+/// Adds the addresses of `route` that `noted` lacks, after its own.
+fn merge_addresses(noted: &mut Route, route: Route) {
+    if let (Route::Lan { addrs, .. }, Route::Lan { addrs: theirs, .. }) = (noted, route) {
+        for addr in theirs {
+            if !addrs.contains(&addr) {
+                addrs.push(addr);
+            }
         }
     }
 }
@@ -263,10 +320,68 @@ fn system_browser(_: &[Eligible]) -> Result<Source, LinkError> {
 
 #[cfg(test)]
 mod tests {
+    use std::net::IpAddr;
     use std::time::Duration;
 
-    use super::{Discovery, WindowDirectory};
+    use super::{Discovery, FoundWindow, MAX_FALLBACKS, WindowDirectory, note_window};
     use crate::lan::announce::Announcement;
+    use crate::transport::Route;
+
+    fn record(random: u8, last: &[u8], port: u16) -> FoundWindow {
+        FoundWindow {
+            announcement: announcement(random),
+            route: Route::Lan {
+                addrs: last
+                    .iter()
+                    .map(|n| (IpAddr::from([192, 168, 0, *n]), None))
+                    .collect(),
+                port,
+            },
+            fallbacks: Vec::new(),
+        }
+    }
+
+    fn addrs(route: &Route) -> Vec<IpAddr> {
+        match route {
+            Route::Lan { addrs, .. } => addrs.iter().map(|(addr, _)| *addr).collect(),
+            Route::Direct { .. } => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_spoofed_record_of_a_window_cannot_hide_the_real_one() {
+        let mut found = Vec::new();
+
+        assert!(note_window(&mut found, record(1, &[66], 4000)), "the spoof");
+        assert!(
+            !note_window(&mut found, record(1, &[20], 4242)),
+            "the real one"
+        );
+        assert!(
+            !note_window(&mut found, record(1, &[20, 21], 4242)),
+            "resolved again"
+        );
+        assert!(!note_window(&mut found, record(1, &[66], 4000)));
+        assert!(note_window(&mut found, record(2, &[30], 4300)));
+
+        assert_eq!(found.len(), 2, "one entry per window");
+        assert_eq!(
+            addrs(&found[0].route),
+            vec![IpAddr::from([192, 168, 0, 66])]
+        );
+        assert_eq!(found[0].fallbacks.len(), 1);
+        assert_eq!(
+            addrs(&found[0].fallbacks[0]),
+            vec![
+                IpAddr::from([192, 168, 0, 20]),
+                IpAddr::from([192, 168, 0, 21])
+            ]
+        );
+        for n in 0..10 {
+            note_window(&mut found, record(1, &[100 + n], 5000));
+        }
+        assert_eq!(found[0].fallbacks.len(), MAX_FALLBACKS);
+    }
 
     fn announcement(random: u8) -> Announcement {
         Announcement {

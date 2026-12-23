@@ -16,7 +16,7 @@ use crate::group::Group;
 use crate::identity::{DeviceId, Identity};
 use crate::membership::MemberEvent;
 use crate::membership::codec::event_to_value;
-use crate::session::advert::{SyncAdvert, device_hint, from_txt, recognise};
+use crate::session::advert::{SyncAdvert, VersionRange, device_hint, from_txt, recognise, to_txt};
 use crate::session::directory::{FoundPeer, MEMORY_INTERFACE, SyncDirectory, SyncDiscovery};
 use crate::session::frame::MAX_BODY;
 use crate::session::handshake::{HandshakeError, HandshakeParams, initiate};
@@ -570,6 +570,53 @@ async fn the_host_can_refuse_a_session() {
             s.contains(&Seen::Down(b.id, EndReason::Refused))
         })
         .await;
+    a.node.stop().await;
+    b.node.stop().await;
+}
+
+#[tokio::test]
+async fn a_strangers_announcement_at_a_members_address_does_not_keep_members_apart() {
+    let (group, founder, member) = two_members();
+    let (directory, clock) = (SyncDirectory::default(), clock());
+    let stranger = SyncAdvert {
+        versions: VersionRange::ours(),
+        nonce: [7; 16],
+        hint: [9; 8],
+    };
+    directory.list(FoundPeer {
+        instance: "s-000000000000".to_owned(),
+        txt: to_txt(&stranger),
+        addrs: vec![(IpAddr::from([127, 0, 0, 1]), None)],
+        port: 9,
+    });
+
+    let mut a = start(founder, &group, &directory, &clock).await;
+    let mut b = start(member, &group, &directory, &clock).await;
+
+    a.host.wait_for("a session", is_up(b.id)).await;
+    b.host.wait_for("a session", is_up(a.id)).await;
+    a.node.stop().await;
+    b.node.stop().await;
+}
+
+#[tokio::test]
+async fn sessions_close_when_their_network_is_no_longer_approved() {
+    let (group, founder, member) = two_members();
+    let (directory, clock) = (SyncDirectory::default(), clock());
+    let mut a = start(founder, &group, &directory, &clock).await;
+    let mut b = start(member, &group, &directory, &clock).await;
+    a.host.wait_for("a session", is_up(b.id)).await;
+
+    a.node
+        .set_networks(Vec::new(), ApprovedNetworks::new())
+        .await;
+
+    a.host
+        .wait_for("the session closed", |s| {
+            s.contains(&Seen::Down(b.id, EndReason::Stopped))
+        })
+        .await;
+    assert!(a.node.peers().is_empty());
     a.node.stop().await;
     b.node.stop().await;
 }

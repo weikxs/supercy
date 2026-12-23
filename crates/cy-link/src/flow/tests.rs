@@ -141,6 +141,7 @@ pub(super) fn lan(port: u16) -> Route {
 pub(super) fn target(route: Route, opened: &Opened, secret: Secret) -> PairTarget {
     PairTarget {
         route,
+        fallbacks: Vec::new(),
         window_random: opened.random,
         short_fingerprint: opened.fingerprint.clone(),
         secret,
@@ -435,13 +436,60 @@ fn a_target_comes_from_a_qr_code_on_this_network_or_from_a_found_window_and_a_ty
             window_random: [1; 16],
         },
         route: lan(4242),
+        fallbacks: vec![lan(4343)],
     };
     let typed = PairTarget::with_code(&found, "1234 5678");
+    assert_eq!(typed.fallbacks.len(), 1, "every route is kept");
     assert_eq!(
         typed.secret,
         Secret::PairCode(Zeroizing::new("12345678".to_owned()))
     );
     assert_eq!(typed.short_fingerprint, "7F3A");
+}
+
+#[tokio::test]
+async fn the_joiner_tries_every_route_announced_for_the_window() {
+    let (opened, port) = open(Some(true), 60_000).await;
+    let spoof = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let spoof_port = spoof.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = spoof.accept().await {
+            drop(stream);
+        }
+    });
+    let mut first_the_spoof = target(lan(spoof_port), &opened, scanned(&opened));
+    first_the_spoof.fallbacks = vec![lan(port)];
+
+    let (joined, _) = join(&first_the_spoof, true).await;
+
+    assert!(
+        matches!(joined, JoinPairOutcome::Paired { .. }),
+        "{joined:?}"
+    );
+}
+
+#[tokio::test]
+async fn busy_replies_beyond_the_limit_are_closed_at_once() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
+    use tokio::sync::Semaphore;
+
+    use super::window_loop::reply_busy;
+
+    let spent = Arc::new(Semaphore::new(0));
+    let (ours, mut theirs) = duplex(1024);
+    reply_busy(&spent, Box::new(ours));
+    let mut rest = Vec::new();
+    theirs.read_to_end(&mut rest).await.unwrap();
+    assert!(rest.is_empty(), "closed without a reply");
+
+    let free = Arc::new(Semaphore::new(1));
+    let (ours, mut theirs) = duplex(1024);
+    reply_busy(&free, Box::new(ours));
+    theirs.write_u16(32).await.unwrap();
+    theirs.write_all(&[0; 32]).await.unwrap();
+    assert_eq!(theirs.read_u16().await.unwrap(), 0, "told busy");
 }
 
 mod transport;
