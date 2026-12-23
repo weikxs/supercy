@@ -143,11 +143,15 @@ impl History {
         if query != self.query {
             query.clone_into(&mut self.query);
             self.selected = 0;
+            // A new search starts at its first row, not at the item selected before.
+            self.items.clear();
             self.refresh();
         }
     }
 
-    /// Reads the rows again for the current query, keeping the selection in range.
+    /// Reads the rows again for the current query. The selected item stays selected where it
+    /// moved to (items synced from another device are listed above it, and Enter must still
+    /// paste what the person sees selected); when it is gone, the selection stays in range.
     pub fn refresh(&mut self) {
         if let Source::Group { id, .. } = &self.source {
             let id = id.clone();
@@ -155,6 +159,7 @@ impl History {
             return;
         }
         self.snippets.clear();
+        let kept = self.items.get(self.selected).map(|item| item.id.clone());
         let query = self.query.trim();
         let listed = if query.is_empty() {
             self.engine.list(None, 0, PAGE_SIZE)
@@ -166,7 +171,9 @@ impl History {
             self.engine.search(query.to_owned(), mode, None, PAGE_SIZE)
         };
         self.items = listed.unwrap_or_default();
-        self.selected = self.selected.min(self.items.len().saturating_sub(1));
+        self.selected = kept
+            .and_then(|id| self.items.iter().position(|item| item.id == id))
+            .unwrap_or_else(|| self.selected.min(self.items.len().saturating_sub(1)));
     }
 
     /// Runs `command`; `now_ms` dates a use or a pin.
@@ -530,6 +537,29 @@ mod tests {
         assert!(history.items()[selected].pinned);
         assert_eq!(history.apply(Command::Delete, NOW + 3), Action::Reloaded);
         assert_eq!(previews(&history).len(), 1);
+    }
+
+    #[test]
+    fn the_selected_item_stays_selected_when_new_items_arrive() {
+        let (_dir, engine) = engine();
+        copy(&engine, "older", NOW);
+        copy(&engine, "chosen", NOW + 1);
+        copy(&engine, "newest", NOW + 2);
+        let mut history = History::new(Arc::clone(&engine), "Snippets");
+        history.select(1);
+        copy(&engine, "arrived 1", NOW + 3);
+        copy(&engine, "arrived 2", NOW + 4);
+        history.refresh();
+        let selected = history.selected().unwrap();
+        assert_eq!(history.items()[selected].preview, "chosen");
+        assert_eq!(selected, 3);
+
+        history.set_query("o");
+        assert_eq!(
+            history.selected(),
+            Some(0),
+            "a new search starts at the top"
+        );
     }
 
     #[test]

@@ -8,10 +8,11 @@
 //! shown once its handler returned.
 
 mod actions;
+mod recorder;
 mod screenshots;
 mod sync;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::ptr::{null, null_mut};
@@ -89,9 +90,14 @@ struct App {
     previous: HWND,
     /// When the history last hid, so a click on the tray icon that hid it does not reopen it.
     hidden_at: Option<Instant>,
-    /// The next clipboard change made by Supercy itself is recorded (recognised text); its
-    /// other writes (pasting, screenshots) are not recorded again.
-    record_own: bool,
+    /// The clipboard's sequence number after the one write of Supercy's own that is recorded
+    /// (recognised text); its other writes (pasting, screenshots) are not recorded again. A
+    /// number, not a flag, so an earlier change still queued never takes the write's place.
+    recorded_write: Option<u32>,
+    /// Records copies on a worker thread.
+    recorder: recorder::Recorder,
+    /// The history shortcut registered now; `None` when none could be.
+    history_shortcut: Option<input::HotKey>,
     /// The tray icon's image, destroyed after the icon is removed.
     icon: HICON,
     /// `TaskbarCreated`: Explorer restarted, so the tray icon is added again.
@@ -146,6 +152,7 @@ pub fn run() -> ExitCode {
     // SAFETY: `app` was just allocated and is only shared through the windows' pointers.
     let cell = unsafe { &*app };
     let taskbar = wide("TaskbarCreated");
+    let recorder = recorder::Recorder::start(window, Arc::clone(&engine));
     *cell.borrow_mut() = Some(App {
         engine,
         strings,
@@ -154,7 +161,9 @@ pub fn run() -> ExitCode {
         history: None,
         previous: null_mut(),
         hidden_at: None,
-        record_own: false,
+        recorded_write: None,
+        recorder,
+        history_shortcut: None,
         icon: tray::app_icon(),
         // SAFETY: `taskbar` is NUL-terminated.
         taskbar_created: unsafe { RegisterWindowMessageW(taskbar.as_ptr()) },
@@ -343,8 +352,13 @@ fn handle(
         Ok(mut guard) => guard
             .as_mut()
             .and_then(|app| app.on_message(window, message, wparam)),
-        Err(_) if message == WM_TEXT_FOUND || message == WM_SYNC_NOTE => {
-            // Busy: the result (or the sync notes) waits, so ask again later rather than lose it.
+        Err(_)
+            if message == WM_TEXT_FOUND
+                || message == WM_SYNC_NOTE
+                || recorder::is_recorded(message) =>
+        {
+            // Busy: the result (or the sync notes, or a recorded copy) waits, so ask again later
+            // rather than lose it.
             // SAFETY: re-posting the same plain message to our own window.
             unsafe { PostMessageW(window, message, wparam, lparam) };
             Some(0)
@@ -384,6 +398,7 @@ fn tray_event(cell: &RefCell<Option<App>>, event: u32) {
             starts_with_windows: startup::is_enabled(),
             sync: app.sync_menu_state(settings.as_ref()),
             settings,
+            history_shortcut: app.history_shortcut,
         };
         (app.window, app.strings, state)
     };
@@ -417,8 +432,31 @@ fn tray_event(cell: &RefCell<Option<App>>, event: u32) {
     }
 }
 
+thread_local! {
+    /// Whether a screenshot is under way; the overlay's own message loop also gets the capture
+    /// shortcut, which must not start a second one inside it.
+    static CAPTURING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A screenshot under way, until dropped.
+struct Capturing;
+
+impl Capturing {
+    /// `None` while another screenshot is under way.
+    fn begin() -> Option<Self> {
+        CAPTURING.with(|capturing| (!capturing.replace(true)).then_some(Self))
+    }
+}
+
+impl Drop for Capturing {
+    fn drop(&mut self) {
+        CAPTURING.with(|capturing| capturing.set(false));
+    }
+}
+
 /// Freezes the screen and lets the user drag out an area, without the app borrowed (the overlay
-/// runs its own message loop), then hands the result to the app.
+/// runs its own message loop), then hands the result to the app. A capture asked for while one
+/// is under way (its overlay or its save dialog open) is ignored.
 fn capture_flow(cell: &RefCell<Option<App>>) {
     {
         let Ok(mut guard) = cell.try_borrow_mut() else {
@@ -429,6 +467,9 @@ fn capture_flow(cell: &RefCell<Option<App>>) {
         unsafe { KillTimer(app.window, CAPTURE_TIMER) };
         app.hide_history();
     }
+    let Some(_capturing) = Capturing::begin() else {
+        return;
+    };
     let Some(frozen) = capture::grab() else {
         return;
     };

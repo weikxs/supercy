@@ -15,7 +15,7 @@ use cy_ffi::NetworkObservation;
 const MAC_LEN: usize = 6;
 
 /// How Windows files a network (`NLM_NETWORK_CATEGORY`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
     /// "Public": a café, a hotel, an airport. Sync never uses it.
     Public,
@@ -39,7 +39,7 @@ impl Category {
 }
 
 /// A connected network card and the category of its network.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Connection {
     /// The card's name, as [`guid_name`] writes its adapter id.
     pub interface: String,
@@ -144,6 +144,23 @@ pub fn is_hardware_address(mac: &[u8]) -> bool {
         && mac.iter().any(|byte| *byte != 0xFF)
 }
 
+/// Whether the connected networks or their categories differ between two reads, in any order.
+/// A network switched from "Private" to "Public" changes no card or route, so only this tells
+/// sync to stop listening there (T23). A read that failed (`None`) differs from one that worked.
+#[must_use]
+pub fn connections_changed(before: Option<&[Connection]>, now: Option<&[Connection]>) -> bool {
+    let sorted = |connections: &[Connection]| {
+        let mut sorted = connections.to_vec();
+        sorted.sort_unstable();
+        sorted
+    };
+    match (before, now) {
+        (Some(before), Some(now)) => sorted(before) != sorted(now),
+        (None, None) => false,
+        _ => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,6 +205,25 @@ mod tests {
             [0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18],
         );
         assert_eq!(name, WIRED);
+    }
+
+    #[test]
+    fn a_category_change_is_noticed_in_any_order() {
+        let home = [
+            connection(WIRED, Category::Private),
+            connection(WIFI, Category::Domain),
+        ];
+        let reordered = [home[1].clone(), home[0].clone()];
+        let now_public = [
+            connection(WIRED, Category::Public),
+            connection(WIFI, Category::Domain),
+        ];
+        assert!(!connections_changed(Some(&home[..]), Some(&reordered[..])));
+        assert!(connections_changed(Some(&home[..]), Some(&now_public[..])));
+        assert!(connections_changed(Some(&home[..]), Some(&home[..1])));
+        assert!(connections_changed(Some(&home[..]), None));
+        assert!(connections_changed(None, Some(&home[..])));
+        assert!(!connections_changed(None, None));
     }
 
     #[test]

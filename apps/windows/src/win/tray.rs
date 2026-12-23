@@ -17,9 +17,12 @@ use super::consts::{
 use super::system::cursor;
 use cy_ffi::Settings;
 
+use crate::input::HotKey;
 use crate::preferences::{ALL, Preference};
 use crate::strings::Strings;
-use crate::sync::menu::{SYNC_ITEMS, SyncItem, SyncMenuState, entries, label, status_line};
+use crate::sync::menu::{
+    SYNC_ITEMS, SyncItem, SyncMenuState, entries, key_problem_line, label, status_line,
+};
 use crate::text::wide;
 
 /// The message the tray icon sends to the app window.
@@ -151,6 +154,8 @@ pub struct MenuState {
     pub starts_with_windows: bool,
     /// The settings, for the Settings submenu (left out when they cannot be read).
     pub settings: Option<Settings>,
+    /// The history shortcut registered now, ticked in the Settings submenu.
+    pub history_shortcut: Option<HotKey>,
     /// Sync, for the Sync submenu (left out when its state cannot be read).
     pub sync: Option<SyncMenuState>,
 }
@@ -213,7 +218,12 @@ pub fn choose(window: HWND, strings: &Strings, state: &MenuState) -> Option<Chos
             }
             if item == MenuItem::Quit {
                 append_sync(menu, strings, state.sync.as_ref());
-                append_settings(menu, strings, state.settings.as_ref());
+                append_settings(
+                    menu,
+                    strings,
+                    state.settings.as_ref(),
+                    state.history_shortcut,
+                );
             }
             let text = wide(label(item));
             let checked = item == MenuItem::StartWithWindows && state.starts_with_windows;
@@ -271,6 +281,10 @@ fn append_sync(menu: HMENU, strings: &Strings, state: Option<&SyncMenuState>) {
         }
         let status = wide(&status_line(state.status, sync));
         AppendMenuW(submenu, MF_STRING | MF_GRAYED, 0, status.as_ptr());
+        if let Some(problem) = state.key_problem {
+            let line = wide(key_problem_line(problem, sync));
+            AppendMenuW(submenu, MF_STRING | MF_GRAYED, 0, line.as_ptr());
+        }
         for entry in entries(state) {
             if entry.separated || entry.item == SYNC_ITEMS[0] {
                 AppendMenuW(submenu, MF_SEPARATOR, 0, null());
@@ -294,8 +308,14 @@ fn append_sync(menu: HMENU, strings: &Strings, state: Option<&SyncMenuState>) {
     }
 }
 
-/// Adds the Settings submenu to `menu`, with the current choices ticked.
-fn append_settings(menu: HMENU, strings: &Strings, settings: Option<&Settings>) {
+/// Adds the Settings submenu to `menu`, with the current choices ticked (for the shortcut, the
+/// one registered now).
+fn append_settings(
+    menu: HMENU,
+    strings: &Strings,
+    settings: Option<&Settings>,
+    shortcut: Option<HotKey>,
+) {
     let Some(settings) = settings else { return };
     // SAFETY: the submenu is handed to `menu`, which destroys it; labels live for each call.
     unsafe {
@@ -309,7 +329,7 @@ fn append_settings(menu: HMENU, strings: &Strings, settings: Option<&Settings>) 
             }
             let text = wide(&preference.label(strings));
             let flags = MF_STRING
-                | if preference.is_on(settings) {
+                | if preference.is_ticked(settings, shortcut) {
                     MF_CHECKED
                 } else {
                     0

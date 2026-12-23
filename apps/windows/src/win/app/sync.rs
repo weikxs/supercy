@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use cy_ffi::{Settings, SyncState, SyncStatus};
+use cy_ffi::{Settings, SyncKeyProblem, SyncState, SyncStatus};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, KillTimer, SetTimer};
 
@@ -14,7 +14,7 @@ use super::{App, CLASS};
 use crate::paste;
 use crate::sync::devices::{is_valid_name, suggested_name, this_name};
 use crate::sync::fill;
-use crate::sync::menu::{SyncItem, SyncMenuState, status_line, tooltip};
+use crate::sync::menu::{SyncItem, SyncMenuState, status_with_key, tooltip};
 use crate::sync::notes::{
     Inbox, Note, PairingNotes, SyncNotes, joined_text, newest_added, paused_text, removed_text,
 };
@@ -62,6 +62,8 @@ pub(super) struct SyncUi {
     /// The last tray notice opens the devices window when clicked.
     notice_opens_devices: bool,
     networks: Option<NetworkWatch>,
+    /// The key problem last shown, so its notice is given once when it appears.
+    key_problem: Option<SyncKeyProblem>,
     pub(super) asks: Vec<Ask>,
 }
 
@@ -75,6 +77,7 @@ impl SyncUi {
             pairing_number: 0,
             notice_opens_devices: false,
             networks: None,
+            key_problem: None,
             asks: Vec::new(),
         }
     }
@@ -159,6 +162,7 @@ impl App {
             enabled: settings.is_some_and(|settings| settings.sync_enabled),
             paused: settings.is_some_and(|settings| settings.sync_paused),
             networks: self.engine.networks().unwrap_or_default(),
+            key_problem: self.engine.sync_key_problem(),
         })
     }
 
@@ -299,12 +303,22 @@ impl App {
         tray::notice(self.window, title, text, true);
     }
 
-    /// Shows sync's state in the tray tooltip (the menu reads it when it opens).
-    fn show_sync_state(&self, status: SyncStatus) {
+    /// Shows sync's state, and a key problem while there is one, in the tray tooltip (the menu
+    /// and the devices window read them when they open). Used-up keys are also told once in a
+    /// notice, as the devices must be paired again.
+    fn show_sync_state(&mut self, status: SyncStatus) {
+        let problem = self.engine.sync_key_problem();
         tray::set_tip(
             self.window,
-            &tooltip(self.strings.app_name, status, &self.strings.sync),
+            &tooltip(self.strings.app_name, status, problem, &self.strings.sync),
         );
+        let appeared = problem != self.sync.key_problem;
+        self.sync.key_problem = problem;
+        if appeared && problem == Some(SyncKeyProblem::Exhausted) {
+            let sync = &self.strings.sync;
+            let (title, text) = (sync.key_exhausted_title, sync.key_exhausted_notice);
+            self.tray_notice(title, text);
+        }
     }
 
     /// Writes the newest received item to the clipboard as Supercy's own write (not recorded or
@@ -324,7 +338,6 @@ impl App {
         }
         outputs.extend(paste::transient_markers());
         // Supercy's own write: the clipboard change it causes is not recorded.
-        self.record_own = false;
         clipboard::write(self.window, &outputs);
     }
 
@@ -348,10 +361,11 @@ impl App {
         let devices = self.engine.sync_devices().unwrap_or_default();
         let hidden = self.engine.recently_hidden().unwrap_or_default();
         let settings = self.engine.settings().ok();
+        let problem = self.engine.sync_key_problem();
         let status = self
             .engine
             .sync_status()
-            .map(|status| status_line(status, &self.strings.sync))
+            .map(|status| status_with_key(status, problem, " · ", &self.strings.sync))
             .unwrap_or_default();
         let name = with_name.then(|| this_name(&devices).unwrap_or_default());
         let strings = self.strings;
