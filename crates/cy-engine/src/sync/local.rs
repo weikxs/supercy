@@ -13,8 +13,8 @@ use cy_store::{Space, SyncRow, SyncWrite};
 use cy_sync::limits::{CATCH_UP_HORIZON_MS, SOFT_DELETE_MS, TOMBSTONE_RETENTION_MS};
 use cy_sync::{ItemFacts, LocalChange, OpBody, never_sync_at_creation, outbound};
 
-use super::OP_SEQ_KEY;
 use super::codec::{op_link, op_record, read_op, u64_value};
+use super::{LOG_LINKED_KEY, OP_SEQ_KEY};
 use crate::{Engine, EngineError};
 
 /// How long an operation stays in the log: uses and pushes as long as catch-up reaches back for
@@ -236,6 +236,43 @@ impl Engine {
     /// purged), and its push, with the content, stays in the log for a day: a catch-up request
     /// from the start of the log would send it again. Dropped from the log, it cannot be. The
     /// delete stays: that is how the item leaves the other devices.
+    /// Drops, once, the pushes in this device's log that are not linked to their item: logged by
+    /// a version that did not link them, they would stay in the log (and go out in catch-up)
+    /// after their item turned sensitive, when the linked records about it are forgotten.
+    ///
+    /// # Errors
+    ///
+    /// Storage failures.
+    pub(crate) fn drop_unlinked_pushes(&mut self) -> Result<(), EngineError> {
+        if self.sync.is_none() || self.store.read_meta(LOG_LINKED_KEY)?.is_some() {
+            return Ok(());
+        }
+        let mut writes = Vec::new();
+        for (key, value) in self.store.records_after(Space::OwnOp, &[])? {
+            let Ok(op) = read_op(&value) else {
+                continue;
+            };
+            let OpBody::Push { id, .. } = op.body else {
+                continue;
+            };
+            let linked = self
+                .store
+                .records_linked(Space::OwnOp, &op_link(&self.store, id))?;
+            if !linked.iter().any(|(linked_key, _)| *linked_key == key) {
+                writes.push(SyncWrite::Drop {
+                    space: Space::OwnOp,
+                    key,
+                });
+            }
+        }
+        writes.push(SyncWrite::Meta {
+            key: LOG_LINKED_KEY.to_owned(),
+            value: u64_value(1),
+        });
+        self.store.apply_sync(writes, None)?;
+        Ok(())
+    }
+
     fn forget_logged(&self, id: ItemId) -> Result<Vec<SyncWrite>, EngineError> {
         let mut writes = Vec::new();
         for (key, value) in self

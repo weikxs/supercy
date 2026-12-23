@@ -7,7 +7,7 @@ use cy_link::DeviceId;
 use cy_model::ItemId;
 use cy_store::{Record, Space, SyncWrite};
 use cy_sync::limits::DAY_MS;
-use cy_sync::{CatchUpAllowance, Message, OpBody, SignedOp, build_catch_up};
+use cy_sync::{CatchUpAllowance, CatchUpRequest, Message, OpBody, SignedOp, build_catch_up};
 use zeroize::Zeroizing;
 
 use super::Session;
@@ -57,6 +57,27 @@ impl Engine {
         let cursor = self.cursor(peer)?;
         self.sync_mut()?.sessions.insert(peer, Session::default());
         Ok(frames(&Message::Hello(cursor.hello_for(peer))))
+    }
+
+    /// A catch-up request for what `peer` sent that is not taken here yet, to send it at the
+    /// time a report asked for ([`SyncReport::retry_at_ms`]); empty without a session with it.
+    ///
+    /// # Errors
+    ///
+    /// Storage failures.
+    pub fn sync_catch_up(&mut self, peer: DeviceId, now_ms: u64) -> Result<Frames, EngineError> {
+        let after_seq = self.cursor(peer)?.received(peer);
+        let Some(session) = self
+            .sync
+            .as_deref_mut()
+            .and_then(|sync| sync.sessions.get_mut(&peer))
+        else {
+            return Ok(Vec::new());
+        };
+        session.asked_at_ms = Some(now_ms);
+        Ok(frames(&Message::CatchUpRequest(CatchUpRequest {
+            after_seq,
+        })))
     }
 
     /// The session with `peer` ended.

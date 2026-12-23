@@ -44,6 +44,8 @@ pub(crate) const NETWORKS_KEY: &str = "sync-networks";
 pub(crate) const OP_SEQ_KEY: &str = "sync-op-seq";
 pub(crate) const WATERMARK_KEY: &str = "sync-clear-watermark";
 pub(crate) const PAUSED_PEERS_KEY: &str = "sync-paused-peers";
+/// Present once the pushes an earlier version logged without a link to their item were dropped.
+pub(crate) const LOG_LINKED_KEY: &str = "sync-log-linked";
 
 /// This device's sync state: its secrets, its operation author, and what it watches about each
 /// peer while running. Budgets and sessions are kept in memory only; paused peers are also
@@ -70,6 +72,7 @@ pub(crate) struct Session {
     /// This device's operations up to this number were sent to the peer (known once its hello
     /// arrived).
     pub(crate) sent_through: Option<u64>,
-    /// A catch-up request is on its way; gaps do not ask again until its batch arrives.
-    pub(crate) asked: bool,
+    /// When a catch-up request went out; gaps do not ask again until its batch arrives or
+    /// `REQUEST_RETRY_MS` passed.
+    pub(crate) asked_at_ms: Option<u64>,
 }

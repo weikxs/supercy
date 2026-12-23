@@ -117,11 +117,16 @@ impl Engine {
     ) -> Result<IngestOutcome, EngineError> {
         let fingerprint = Fingerprint::of(self.store.fingerprint_key(), &capture.reps)
             .ok_or(EngineError::Internal)?;
-        let at = self.stamp(now_ms);
         let existing = match self.store.find_by_fingerprint(&fingerprint)? {
             Some(id) => self.readable_or_remove(id)?,
             None => None,
         };
+        // Copied again: the new use follows the one stored, which may be stamped ahead.
+        let floor = match &existing {
+            Some(old) => self.use_floor(old.id)?,
+            None => None,
+        };
+        let at = self.stamp_after(now_ms, floor);
         let before = existing.as_ref().map(|old| old.sensitivity);
         let (item, is_new) = match existing {
             Some(old) => (refreshed(old, capture, at), false),

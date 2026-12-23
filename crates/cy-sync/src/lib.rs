@@ -33,6 +33,7 @@ pub mod wire;
 
 pub use budget::{
     CatchUpAllowance, CatchUpRequests, InboundBudget, OverBudget, PauseReason, PauseWatch,
+    RequestAdmission,
 };
 pub use catch_up::build_catch_up;
 pub use content::ContentRejection;

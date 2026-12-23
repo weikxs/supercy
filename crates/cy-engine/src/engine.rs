@@ -9,7 +9,7 @@ use cy_model::{DeviceTag, Hlc, HlcClock, Item, ItemId};
 use cy_platform::KeyStore;
 use cy_search::{IndexDoc, SearchIndex};
 use cy_store::{Enforce, Store, SyncWrite};
-use cy_sync::limits::TOMBSTONE_RETENTION_MS;
+use cy_sync::limits::{MAX_WATERMARK_AHEAD_MS, TOMBSTONE_RETENTION_MS};
 
 use crate::loaded::Loaded;
 use crate::pause::PauseState;
@@ -86,6 +86,7 @@ impl Engine {
             sync,
         };
         engine.purge_sync(now_ms)?;
+        engine.drop_unlinked_pushes()?;
         Ok(engine)
     }
 
@@ -150,9 +151,25 @@ impl Engine {
     ///
     /// [`EngineError::NotFound`] for an unknown id; storage failures.
     pub fn mark_used(&mut self, id: ItemId, now_ms: u64) -> Result<(), EngineError> {
-        let at = self.stamp(now_ms);
+        let floor = self.use_floor(id)?;
+        let at = self.stamp_after(now_ms, floor);
         self.update(id, |item| item.touched(at))?;
         self.sync_used(id, at, false)
+    }
+
+    /// What a new use of `id` must be stamped after, with sync set up: its last use and its
+    /// newest tombstone. Either may come from a device whose clock runs ahead (item operations
+    /// may be minutes ahead); a use stamped before them would lower the last use stored here
+    /// below the one the other devices hold, and a later delete stamped after the lower one
+    /// would hide the item here only.
+    pub(crate) fn use_floor(&self, id: ItemId) -> Result<Option<Hlc>, EngineError> {
+        if self.sync.is_none() {
+            return Ok(None);
+        }
+        Ok(self.store.sync_row(id)?.map(|row| {
+            row.deleted_at
+                .map_or(row.last_used, |at| at.max(row.last_used))
+        }))
     }
 
     pub(crate) fn update(
@@ -295,18 +312,29 @@ impl Engine {
     /// clock (`receive_op`), so deletes and clears are normally stamped no further ahead than
     /// other devices accept them right away. When an item's own stamp is further ahead (its
     /// last use came from a device whose clock runs ahead, or that stamped it ahead on purpose)
-    /// the delete must still follow it, or it would hide nothing anywhere; so the clock moves
-    /// past `floor` here, as an HLC does on receive, and later stamps keep increasing. Such a
-    /// delete is ahead of the other devices' clocks; they hold it back until they caught up
-    /// (`Rejection::WatermarkAhead` is deferred, not refused), so it is late but never lost,
-    /// and it never ends a session.
+    /// the delete must still follow it, or it would hide nothing anywhere; so the stamp follows
+    /// `floor`. Such a delete is ahead of the other devices' clocks; they hold it back until
+    /// they caught up (`Rejection::WatermarkAhead` is deferred, not refused), so it is late but
+    /// never lost, and it never ends a session.
+    ///
+    /// The clock itself follows `floor` only as far as on receive: were it to move all the way,
+    /// every later change would be stamped that far ahead too, and a later clear would set a
+    /// watermark minutes ahead that hides what the other devices copy meanwhile. Later changes
+    /// of the same item order after this one through their own floor (its last use, its
+    /// tombstone, its pin register).
     pub(crate) fn stamp_after(&mut self, now_ms: u64, floor: Option<Hlc>) -> Hlc {
         let Some(floor) = floor else {
             return self.stamp(now_ms);
         };
-        let (clock, stamp) = self.clock.observe(floor, now_ms);
+        let (clock, stamp) = self
+            .clock
+            .observe_bounded(floor, now_ms, MAX_WATERMARK_AHEAD_MS);
         self.clock = clock;
-        stamp
+        if is_after(stamp, floor) {
+            return stamp;
+        }
+        let own = Hlc::new(floor.wall_ms(), floor.counter(), stamp.device());
+        HlcClock::resume(own).tick(now_ms).1
     }
 
     /// Saves `item`, applies the limits and updates the in-memory state; returns the items the
@@ -401,4 +429,9 @@ fn expiring_of(summaries: &HashMap<ItemId, ItemSummary>) -> BTreeSet<(u64, ItemI
         .values()
         .filter_map(|summary| expiry_of(summary).map(|at| (at, summary.id)))
         .collect()
+}
+
+/// Whether `stamp` orders after `floor` whatever devices made them.
+fn is_after(stamp: Hlc, floor: Hlc) -> bool {
+    (stamp.wall_ms(), stamp.counter()) > (floor.wall_ms(), floor.counter())
 }

@@ -71,10 +71,20 @@ pub const GLOBAL_OPS: Rate = Rate {
 };
 /// Catch-up requests (and hellos) one peer may send: 30 a minute, bursts of 16. A request makes
 /// this device read its operation log and send up to a full batch, so they are rationed; a
-/// receiver asks again only after a batch arrived, which stays well within this.
+/// receiver asks again only after a batch arrived or a while passed, which stays well within
+/// this.
 pub const CATCH_UP_REQUESTS: Rate = Rate {
     burst: 16,
     per_period: 30,
+    period_ms: MINUTE_MS,
+};
+/// Requests past [`CATCH_UP_REQUESTS`] that are left unanswered before the peer counts as
+/// misbehaving: four times as many. An honest peer may ask more often than it should after a
+/// run of gaps or reconnections; only one that keeps asking far beyond that has its session
+/// closed.
+pub const IGNORED_CATCH_UP_REQUESTS: Rate = Rate {
+    burst: 64,
+    per_period: 120,
     period_ms: MINUTE_MS,
 };
 
@@ -337,15 +347,6 @@ pub struct PauseWatch {
 }
 
 impl PauseWatch {
-    /// Notes an applied operation from `peer`; a reason to pause when it deletes, unpins or
-    /// folds away too much. A clear counts once.
-    pub fn note_op(&mut self, peer: DeviceId, op: &OpBody, now_ms: u64) -> Option<PauseReason> {
-        if !op.is_destructive() {
-            return None;
-        }
-        self.note_destructive(peer, now_ms)
-    }
-
     /// Notes one destructive operation from `peer` (see [`OpBody::is_destructive`]); a reason to
     /// pause when there were too many within a minute.
     pub fn note_destructive(&mut self, peer: DeviceId, now_ms: u64) -> Option<PauseReason> {
@@ -378,27 +379,43 @@ impl PauseWatch {
     }
 }
 
-/// The catch-up requests each peer may still send ([`CATCH_UP_REQUESTS`]).
+/// What becomes of a catch-up request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RequestAdmission {
+    /// Within [`CATCH_UP_REQUESTS`]: answer it.
+    Answer,
+    /// Over it, within [`IGNORED_CATCH_UP_REQUESTS`]: leave it unanswered (the peer asks again
+    /// later).
+    Ignore,
+    /// Far over it: the peer misbehaves; close its session.
+    Refuse,
+}
+
+/// The catch-up requests each peer may still send ([`CATCH_UP_REQUESTS`]), and how many more
+/// are left unanswered before its session is closed ([`IGNORED_CATCH_UP_REQUESTS`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CatchUpRequests {
-    peers: BTreeMap<DeviceId, Bucket>,
+    peers: BTreeMap<DeviceId, (Bucket, Bucket)>,
 }
 
 impl CatchUpRequests {
-    /// Takes one request from `peer` at `now_ms`; `false` when the peer is over its budget (the
-    /// request is not answered then).
-    pub fn admit(&mut self, peer: DeviceId, now_ms: u64) -> bool {
-        let bucket = self
-            .peers
-            .get(&peer)
-            .copied()
-            .unwrap_or_else(|| Bucket::full(CATCH_UP_REQUESTS, now_ms));
-        let (after, admitted) = match bucket.take(1, now_ms) {
-            Ok(after) => (after, true),
-            Err(refilled) => (refilled, false),
+    /// Takes one request from `peer` at `now_ms`.
+    pub fn admit(&mut self, peer: DeviceId, now_ms: u64) -> RequestAdmission {
+        let (answered, ignored) = self.peers.get(&peer).copied().unwrap_or_else(|| {
+            (
+                Bucket::full(CATCH_UP_REQUESTS, now_ms),
+                Bucket::full(IGNORED_CATCH_UP_REQUESTS, now_ms),
+            )
+        });
+        let (buckets, admission) = match answered.take(1, now_ms) {
+            Ok(answered) => ((answered, ignored), RequestAdmission::Answer),
+            Err(answered) => match ignored.take(1, now_ms) {
+                Ok(ignored) => ((answered, ignored), RequestAdmission::Ignore),
+                Err(ignored) => ((answered, ignored), RequestAdmission::Refuse),
+            },
         };
-        self.peers.insert(peer, after);
-        admitted
+        self.peers.insert(peer, buckets);
+        admission
     }
 }
 
@@ -478,12 +495,13 @@ mod tests {
         // Well after the epoch: a window starting before 0 would drop events at 0.
         let now = 10 * MINUTE_MS;
 
+        assert!(redirect.is_destructive());
         for n in 0..MAX_DESTRUCTIVE_PER_MINUTE {
-            assert_eq!(watch.note_op(peer, &redirect, now), None, "redirect {n}");
+            assert_eq!(watch.note_destructive(peer, now), None, "redirect {n}");
         }
 
         assert_eq!(
-            watch.note_op(peer, &redirect, now),
+            watch.note_destructive(peer, now),
             Some(PauseReason::ManyDeletes)
         );
     }
@@ -494,12 +512,18 @@ mod tests {
         let (peer, other) = (DeviceId([1; 32]), DeviceId([2; 32]));
 
         for n in 0..CATCH_UP_REQUESTS.burst {
-            assert!(requests.admit(peer, 0), "request {n}");
+            assert_eq!(requests.admit(peer, 0), RequestAdmission::Answer, "{n}");
+        }
+        for n in 0..IGNORED_CATCH_UP_REQUESTS.burst {
+            assert_eq!(requests.admit(peer, 0), RequestAdmission::Ignore, "{n}");
         }
 
-        assert!(!requests.admit(peer, 0));
-        assert!(requests.admit(other, 0));
-        assert!(requests.admit(peer, MINUTE_MS / CATCH_UP_REQUESTS.per_period));
+        assert_eq!(requests.admit(peer, 0), RequestAdmission::Refuse);
+        assert_eq!(requests.admit(other, 0), RequestAdmission::Answer);
+        assert_eq!(
+            requests.admit(peer, MINUTE_MS / CATCH_UP_REQUESTS.per_period),
+            RequestAdmission::Answer
+        );
     }
 
     #[test]
