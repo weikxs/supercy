@@ -676,13 +676,21 @@ async fn a_quarantined_device_keeps_hearing_the_members_and_learns_it_was_confir
         })
         .await;
     // A session with no sender carries membership events only.
-    wait_until("a session for membership only", || {
-        a.node.shared.peers().contains(&q_id)
-            && a.node.sender(q_id).is_none()
-            && q.node.shared.peers().contains(&a.id)
-            && q.node.sender(a.id).is_none()
-    })
-    .await;
+    let members_only = |from: &Device, to: DeviceId| {
+        from.node.shared.peers().contains(&to) && from.node.sender(to).is_none()
+    };
+    let deadline = Instant::now() + WAIT;
+    while !(members_only(&a, q_id) && members_only(&q, a.id)) {
+        assert!(
+            Instant::now() < deadline,
+            "waited for a session for membership only: {:?} {:?} / {:?} {:?}",
+            a.node.shared.peers(),
+            a.host.seen(),
+            q.node.shared.peers(),
+            q.host.seen()
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     assert!(q.node.is_listening(), "a quarantined device is not removed");
     assert!(!q.host.seen().iter().any(|s| matches!(s, Seen::Removed(_))));
     let ups = |seen: &[Seen], peer: DeviceId| seen.iter().filter(|s| **s == Seen::Up(peer)).count();
