@@ -200,22 +200,26 @@ impl Budget {
         }
     }
 
-    /// The budget after `cost`; otherwise the refilled budget, unchanged, and which part ran
-    /// out.
-    fn take(self, cost: Cost, now_ms: u64) -> Result<Self, (Self, Part)> {
-        let refilled = Self {
+    /// The budget refilled up to `now_ms`, nothing taken.
+    fn refilled(self, now_ms: u64) -> Self {
+        Self {
             items: self.items.refilled(now_ms),
             images: self.images.refilled(now_ms),
             ops: self.ops.refilled(now_ms),
-        };
+        }
+    }
+
+    /// The budget after `cost`; otherwise which part ran out (the caller keeps
+    /// [`Budget::refilled`] then).
+    fn take(self, cost: Cost, now_ms: u64) -> Result<Self, Part> {
         let Ok(item_bucket) = self.items.take(cost.items, now_ms) else {
-            return Err((refilled, Part::Items));
+            return Err(Part::Items);
         };
         let Ok(image_bucket) = self.images.take(cost.image_bytes, now_ms) else {
-            return Err((refilled, Part::Images));
+            return Err(Part::Images);
         };
         let Ok(op_bucket) = self.ops.take(cost.ops, now_ms) else {
-            return Err((refilled, Part::Ops));
+            return Err(Part::Ops);
         };
         Ok(Self {
             items: item_bucket,
@@ -266,8 +270,8 @@ impl InboundBudget {
             .unwrap_or_else(|| Budget::full(PEER_ITEMS, PEER_IMAGE_BYTES, PEER_OPS, now_ms));
         let peer_after = match peer_budget.take(cost, now_ms) {
             Ok(after) => after,
-            Err((refilled, part)) => {
-                self.peers.insert(peer, refilled);
+            Err(part) => {
+                self.peers.insert(peer, peer_budget.refilled(now_ms));
                 return Err(match part {
                     Part::Items => OverBudget::PeerItems,
                     Part::Images => OverBudget::PeerImages,
@@ -281,8 +285,8 @@ impl InboundBudget {
                 self.peers.insert(peer, peer_after);
                 Ok(())
             }
-            Err((refilled, part)) => {
-                self.global = refilled;
+            Err(part) => {
+                self.global = self.global.refilled(now_ms);
                 Err(match part {
                     Part::Items => OverBudget::GlobalItems,
                     Part::Images => OverBudget::GlobalImages,
