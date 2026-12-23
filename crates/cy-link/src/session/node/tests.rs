@@ -39,6 +39,7 @@ enum Seen {
     Members(usize),
     Removed(BTreeSet<DeviceId>),
     Keys(u32),
+    RotationFailed(SyncError),
 }
 
 /// A host that records what it is told.
@@ -90,6 +91,10 @@ impl SessionHost for Recorder {
 
     fn tag_keys_changed(&self, ring: &TagKeyRing) {
         self.push(Seen::Keys(ring.current_epoch()));
+    }
+
+    fn tag_key_rotation_failed(&self, error: SyncError) {
+        self.push(Seen::RotationFailed(error));
     }
 }
 
@@ -619,4 +624,26 @@ async fn sessions_close_when_their_network_is_no_longer_approved() {
     assert!(a.node.peers().is_empty());
     a.node.stop().await;
     b.node.stop().await;
+}
+
+#[tokio::test]
+async fn a_rotation_that_cannot_be_made_is_reported_to_the_host() {
+    let (group, founder, member) = two_members();
+    let signer = twin(&founder, &group);
+    let (directory, clock) = (SyncDirectory::default(), clock());
+    let mut settings = config(founder, &group, &directory, &clock, quick());
+    settings.tag_keys = settings.tag_keys.at_last_epoch();
+    let host = Arc::new(Recorder::default());
+    let mut node = SyncNode::start(settings, host.clone()).await.unwrap();
+
+    let removed = group.remove(&signer, member.device_id(), NOW_MS).unwrap();
+    node.update_group(&removed).await;
+
+    host.wait_for("the failure", |s| {
+        s.contains(&Seen::RotationFailed(SyncError::Exhausted))
+    })
+    .await;
+    assert!(!host.seen().iter().any(|s| matches!(s, Seen::Keys(_))));
+    assert_eq!(node.tag_keys().current_epoch(), u32::MAX);
+    node.stop().await;
 }

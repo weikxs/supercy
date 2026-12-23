@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use cy_engine::{Engine, Frames};
-use cy_link::session::{EndReason, PeerSender, SendError, TagKeyRing};
+use cy_link::session::{EndReason, PeerSender, SendError, SyncError, TagKeyRing};
 use cy_link::{DeviceId, Group, SessionHost};
 use cy_platform::{Clock, SystemClock};
 use tokio::sync::mpsc;
@@ -84,10 +84,28 @@ impl SessionHost for Host {
     }
 
     fn tag_keys_changed(&self, ring: &TagKeyRing) {
-        if let Some(engine) = self.engine.upgrade() {
+        let engine = self.engine.upgrade();
+        if let Some(engine) = &engine {
             // A failure keeps the old ring stored; the node still has the new one, and the next
             // rotation or restart stores it again.
-            let _ = lock(&engine).set_tag_keys(ring.clone());
+            let _ = lock(engine).set_tag_keys(ring.clone());
+        }
+        let Some(hub) = self.hub.upgrade() else {
+            return;
+        };
+        let had_problem = lock(&hub.key_problem).take().is_some();
+        if let Some(engine) = engine.filter(|_| had_problem) {
+            hub.state_changed(&engine);
+        }
+    }
+
+    fn tag_key_rotation_failed(&self, error: SyncError) {
+        let Some(hub) = self.hub.upgrade() else {
+            return;
+        };
+        *lock(&hub.key_problem) = Some(error.into());
+        if let Some(engine) = self.engine.upgrade() {
+            hub.state_changed(&engine);
         }
     }
 }
@@ -338,6 +356,26 @@ mod tests {
         assert!(!enqueue(&writer, frames()));
         assert!(queue.try_recv().is_ok());
         assert!(enqueue(&writer, frames()));
+    }
+
+    #[test]
+    fn a_failed_rotation_is_kept_for_the_shell_until_a_new_key_arrives() {
+        let hub = Arc::new(SyncHub::default());
+        let host = Host {
+            engine: Weak::new(),
+            hub: Arc::downgrade(&hub),
+        };
+        let (group, _) = Group::found(cy_link::Platform::Linux, "Demo-PC", 60_000).unwrap();
+
+        host.tag_key_rotation_failed(SyncError::Exhausted);
+        assert_eq!(
+            *lock(&hub.key_problem),
+            Some(crate::SyncKeyProblem::Exhausted)
+        );
+        host.tag_key_rotation_failed(SyncError::Random);
+        assert_eq!(*lock(&hub.key_problem), Some(crate::SyncKeyProblem::Failed));
+        host.tag_keys_changed(&TagKeyRing::from_group(&group, 60_000));
+        assert_eq!(*lock(&hub.key_problem), None);
     }
 
     #[test]

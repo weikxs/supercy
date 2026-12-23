@@ -19,7 +19,8 @@ use crate::keystore::ShellKeystore;
 use crate::runtime::{SyncHub, lock};
 use crate::sync_types::parse_device;
 use crate::{
-    HiddenItem, Keystore, SupercyEngine, SupercyError, SyncDevice, SyncObserver, SyncStatus,
+    HiddenItem, Keystore, SupercyEngine, SupercyError, SyncDevice, SyncKeyProblem, SyncObserver,
+    SyncStatus,
 };
 
 /// What sync needs of the engine object, cloneable into the runtime's threads.
@@ -142,6 +143,7 @@ impl SyncCore {
     /// Stops the node: sessions close, the announcement goes, the sockets close.
     fn stop_node(&self) -> Result<(), SupercyError> {
         let node = lock(&self.hub.node).take();
+        *lock(&self.hub.key_problem) = None;
         let stopped = match node {
             Some(node) => self.hub.block_on(async move { node.shutdown().await }),
             None => Ok(()),
@@ -249,6 +251,13 @@ impl SupercyEngine {
     /// `Internal` after an earlier failure.
     pub fn sync_status(&self) -> Result<SyncStatus, SupercyError> {
         self.core().status()
+    }
+
+    /// Why the group's tag key could not be rotated, while that lasts; `nil` when all is well.
+    /// The shell reads it when told `sync_state_changed` and shows it beside the sync state:
+    /// `Exhausted` asks the person to pair the devices again.
+    pub fn sync_key_problem(&self) -> Option<SyncKeyProblem> {
+        *lock(&self.core().hub.key_problem)
     }
 
     /// Switches sync on (it listens and announces on approved networks) or off (no session, no

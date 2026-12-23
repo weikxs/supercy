@@ -4,7 +4,7 @@ use super::{Group, GroupError, MAX_EVENTS, MAX_GROUP_BYTES, is_valid_device_name
 use crate::identity::{Identity, NewDevice, device_tag};
 use crate::membership::{
     MAX_CLOCK_AHEAD_MS, MAX_EVENTS_PER_AUTHOR, MAX_GROUP_MEMBERS, MemberEvent, MemberKind,
-    Platform, REMOVE_RESERVE_EVENTS, sign_event,
+    Newcomer, Platform, REMOVE_RESERVE_EVENTS, sign_event,
 };
 
 const MINUTE_MS: u64 = 60_000;
@@ -13,25 +13,27 @@ fn founded() -> (Group, Identity) {
     Group::found(Platform::MacOs, "Demo-Mac", MINUTE_MS).unwrap()
 }
 
-/// A new device's identity for `group`, with the key it presents.
-fn newcomer(group: &Group) -> (Identity, [u8; 32]) {
-    let new = NewDevice::generate().unwrap();
-    let key = x25519_dalek::PublicKey::from(new.exchange_secret()).to_bytes();
-    (new.into_identity(group.group_id()), key)
+/// A new device's identity for `group`.
+fn newcomer(group: &Group) -> Identity {
+    NewDevice::generate()
+        .unwrap()
+        .into_identity(group.group_id())
+}
+
+/// What `new` presents to be admitted to `group` by `by`.
+fn consent(new: &Identity, group: &Group, by: &Identity) -> Newcomer {
+    Newcomer::consenting(
+        new,
+        group.group_id(),
+        by.device_id(),
+        [7; 32],
+        Platform::Windows,
+    )
 }
 
 fn admitted(group: &Group, me: &Identity, now: u64) -> (Group, Identity) {
-    let (new, key) = newcomer(group);
-    let group = group
-        .admit(
-            me,
-            new.device_id(),
-            key,
-            &new.dx_cert(),
-            Platform::Windows,
-            now,
-        )
-        .unwrap();
+    let new = newcomer(group);
+    let group = group.admit(me, &consent(&new, group, me), now).unwrap();
     (group, new)
 }
 
@@ -61,59 +63,44 @@ fn founding_a_group_makes_this_device_its_first_member() {
 #[test]
 fn a_member_admits_a_new_device_whose_certificate_matches_its_key() {
     let (group, me) = founded();
-    let (new, key) = newcomer(&group);
+    let new = newcomer(&group);
+    let (_, other) = admitted(&group, &me, 2 * MINUTE_MS);
 
     let grown = group
-        .admit(
-            &me,
-            new.device_id(),
-            key,
-            &new.dx_cert(),
-            Platform::Windows,
-            2 * MINUTE_MS,
-        )
+        .admit(&me, &consent(&new, &group, &me), 2 * MINUTE_MS)
         .unwrap();
 
     let members = grown.members();
     assert!(members.is_member(new.device_id()));
     assert_eq!(members.members[&new.device_id()].added_by, me.device_id());
+    let wrong_key = Newcomer {
+        dx_public: [9; 32],
+        ..consent(&new, &group, &me)
+    };
     assert_eq!(
-        group
-            .admit(
-                &me,
-                new.device_id(),
-                [9; 32],
-                &new.dx_cert(),
-                Platform::Windows,
-                0
-            )
-            .err(),
+        group.admit(&me, &wrong_key, 0).err(),
         Some(GroupError::BadCertificate)
     );
     assert_eq!(
-        grown
-            .admit(
-                &me,
-                new.device_id(),
-                key,
-                &new.dx_cert(),
-                Platform::Windows,
-                0
-            )
-            .err(),
+        group.admit(&me, &consent(&new, &group, &other), 0).err(),
+        Some(GroupError::BadCertificate),
+        "the consent names another device as the one admitting it"
+    );
+    let other_nonce = Newcomer {
+        nonce: [8; 32],
+        ..consent(&new, &group, &me)
+    };
+    assert_eq!(
+        group.admit(&me, &other_nonce, 0).err(),
+        Some(GroupError::BadCertificate),
+        "the consent is bound to its nonce"
+    );
+    assert_eq!(
+        grown.admit(&me, &consent(&new, &group, &me), 0).err(),
         Some(GroupError::AlreadyMember)
     );
     assert_eq!(
-        group
-            .admit(
-                &new,
-                me.device_id(),
-                key,
-                &new.dx_cert(),
-                Platform::Windows,
-                0
-            )
-            .err(),
+        group.admit(&new, &consent(&me, &group, &new), 0).err(),
         Some(GroupError::NotAMember),
         "only a member admits"
     );
@@ -125,19 +112,10 @@ fn a_full_group_admits_nobody() {
     for n in 1..MAX_GROUP_MEMBERS {
         group = admitted(&group, &me, MINUTE_MS + u64::try_from(n).unwrap()).0;
     }
-    let (new, key) = newcomer(&group);
+    let new = newcomer(&group);
 
     assert_eq!(
-        group
-            .admit(
-                &me,
-                new.device_id(),
-                key,
-                &new.dx_cert(),
-                Platform::Linux,
-                0
-            )
-            .err(),
+        group.admit(&me, &consent(&new, &group, &me), 0).err(),
         Some(GroupError::Full)
     );
 }
@@ -163,16 +141,7 @@ fn removal_is_permanent_and_a_removed_device_is_never_admitted_again() {
         Some(GroupError::Removed)
     );
     assert_eq!(
-        removed
-            .admit(
-                &me,
-                phone.device_id(),
-                phone.dx_public(),
-                &phone.dx_cert(),
-                Platform::Linux,
-                0
-            )
-            .err(),
+        removed.admit(&me, &consent(&phone, &group, &me), 0).err(),
         Some(GroupError::Removed)
     );
     assert_eq!(
@@ -408,5 +377,47 @@ fn merging_adds_the_other_devices_events() {
     assert_eq!(
         merged.members().members[&phone.device_id()].name.as_deref(),
         Some("Demo-Phone")
+    );
+}
+
+#[test]
+fn a_group_a_member_filled_with_its_own_devices_takes_new_devices_once_they_are_removed() {
+    let (group, me) = founded();
+    let (mut group, rogue) = admitted(&group, &me, 2 * MINUTE_MS);
+    let mut sybils = Vec::new();
+    for n in 0..MAX_GROUP_MEMBERS - 2 {
+        let at = 3 * MINUTE_MS + u64::try_from(n).unwrap();
+        let (grown, sybil) = admitted(&group, &rogue, at);
+        group = grown;
+        sybils.push(sybil);
+    }
+    let new = newcomer(&group);
+    assert!(group.members().is_full());
+    assert_eq!(
+        group
+            .admit(&me, &consent(&new, &group, &me), 4 * MINUTE_MS)
+            .err(),
+        Some(GroupError::Full)
+    );
+
+    let mut cleaned = group.remove(&me, rogue.device_id(), 5 * MINUTE_MS).unwrap();
+    assert_eq!(cleaned.members().quarantined.len(), sybils.len());
+    for sybil in &sybils {
+        cleaned = cleaned
+            .remove(&me, sybil.device_id(), 5 * MINUTE_MS)
+            .unwrap();
+    }
+
+    let members = cleaned.members();
+    assert_eq!(members.members.len(), 1);
+    assert!(members.quarantined.is_empty() && !members.is_full());
+    let grown = cleaned
+        .admit(&me, &consent(&new, &cleaned, &me), 6 * MINUTE_MS)
+        .unwrap();
+    assert!(grown.members().is_member(new.device_id()));
+    assert_eq!(
+        Group::from_bytes(&grown.to_bytes()).unwrap(),
+        grown,
+        "the cleaned group is stored and read back"
     );
 }

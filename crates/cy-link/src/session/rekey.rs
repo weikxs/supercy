@@ -1,8 +1,8 @@
 //! The signed notice of a new tag key epoch, and the envelope that carries the key inside a session.
 //!
 //! A [`RekeyNotice`] is a member-level event: signed with the author's `DS`, it names the group, the epoch,
-//! when the key was made, how many devices had been removed then, and a commitment to the key (a keyed hash
-//! that reveals nothing about it). The key itself is never part of the group's public event log: it travels
+//! when the key was made, how many devices had been removed then and which ones (a digest), and a commitment
+//! to the key (a keyed hash that reveals nothing about it). The key itself is never part of the group's public event log: it travels
 //! in a [`RekeyEnvelope`] only inside sessions, which are encrypted to each member.
 
 use std::fmt;
@@ -26,6 +26,7 @@ const KEY_REMOVED: u64 = 4;
 const KEY_COMMITMENT: u64 = 5;
 const KEY_SIGNATURE: u64 = 6;
 const KEY_KEY: u64 = 7;
+const KEY_REMOVED_DIGEST: u64 = 8;
 
 /// Why a received envelope was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -45,6 +46,9 @@ pub enum RekeyError {
     /// Its epoch skips ahead of the next one, or it claims more removals than this device knows of.
     #[error("the key notice claims an epoch or removals this device cannot have reached")]
     TooFarAhead,
+    /// Its author made another new epoch too recently, and no removal calls for this one.
+    #[error("the key notice comes too soon after the author's last new epoch")]
+    TooSoon,
 }
 
 /// A commitment to `key`: BLAKE3 keyed with it over a fixed text.
@@ -64,6 +68,9 @@ pub struct RekeyNotice {
     pub created_ms: u64,
     /// How many devices the author knew to be removed then.
     pub removed_count: u32,
+    /// The digest of the devices the author knew to be removed then
+    /// ([`crate::session::tag_keys::removed_digest`]).
+    pub removed_digest: [u8; 32],
     /// [`commitment`] of the key.
     pub commitment: [u8; 32],
     /// The author's signature.
@@ -79,6 +86,7 @@ impl RekeyNotice {
         epoch: u32,
         created_ms: u64,
         removed_count: u32,
+        removed_digest: [u8; 32],
         key: &[u8; 32],
     ) -> Self {
         let unsigned = Self {
@@ -86,6 +94,7 @@ impl RekeyNotice {
             author: author.device_id(),
             created_ms,
             removed_count,
+            removed_digest,
             commitment: commitment(key),
             signature: [0; 64],
         };
@@ -110,6 +119,7 @@ impl RekeyNotice {
             &self.epoch.to_be_bytes(),
             &self.created_ms.to_be_bytes(),
             &self.removed_count.to_be_bytes(),
+            &self.removed_digest,
             &self.commitment,
         ]
         .concat()
@@ -123,6 +133,10 @@ impl RekeyNotice {
             (int(KEY_REMOVED), int(u64::from(self.removed_count))),
             (int(KEY_COMMITMENT), Value::Bytes(self.commitment.to_vec())),
             (int(KEY_SIGNATURE), Value::Bytes(self.signature.to_vec())),
+            (
+                int(KEY_REMOVED_DIGEST),
+                Value::Bytes(self.removed_digest.to_vec()),
+            ),
         ]
     }
 
@@ -132,6 +146,7 @@ impl RekeyNotice {
             author: DeviceId(fixed(field(pairs, KEY_AUTHOR).ok()?).ok()?),
             created_ms: uint(field(pairs, KEY_CREATED).ok()?).ok()?,
             removed_count: u32::try_from(uint(field(pairs, KEY_REMOVED).ok()?).ok()?).ok()?,
+            removed_digest: fixed(field(pairs, KEY_REMOVED_DIGEST).ok()?).ok()?,
             commitment: fixed(field(pairs, KEY_COMMITMENT).ok()?).ok()?,
             signature: fixed(field(pairs, KEY_SIGNATURE).ok()?).ok()?,
         })
@@ -186,7 +201,7 @@ mod tests {
         let (other, _) = Group::found(Platform::Linux, "Demo-PC", 60_000).unwrap();
         let key = [7u8; 32];
 
-        let notice = RekeyNotice::sign(&me, group.group_id(), 3, 90_000, 1, &key);
+        let notice = RekeyNotice::sign(&me, group.group_id(), 3, 90_000, 1, [2; 32], &key);
 
         assert!(notice.verify(group.group_id()));
         assert!(!notice.verify(other.group_id()));
@@ -197,6 +212,14 @@ mod tests {
             ..notice.clone()
         };
         assert!(!forged.verify(group.group_id()));
+        let other_removals = RekeyNotice {
+            removed_digest: [3; 32],
+            ..notice.clone()
+        };
+        assert!(
+            !other_removals.verify(group.group_id()),
+            "the digest is signed"
+        );
         let envelope = RekeyEnvelope {
             notice,
             key: zeroize::Zeroizing::new(key),

@@ -3,8 +3,8 @@ use proptest::prelude::*;
 
 use super::{
     MAX_CLOCK_AHEAD_MS, MAX_EVENTS_PER_AUTHOR, MAX_GROUP_MEMBERS, MAX_OTHER_BYTES,
-    MAX_OTHER_PER_AUTHOR, MemberEvent, MemberKind, Platform, event_hash, membership, sign_event,
-    verify_event,
+    MAX_OTHER_PER_AUTHOR, MemberEvent, MemberKind, Newcomer, Platform, event_hash, membership,
+    sign_event, verify_event,
 };
 use crate::group::GroupId;
 use crate::identity::{DeviceId, Identity};
@@ -30,18 +30,13 @@ fn at(wall_ms: u64) -> Hlc {
     Hlc::new(wall_ms, 0, DeviceTag([0; 8]))
 }
 
+/// What `joined` presents to be admitted by `author`.
+fn newcomer(author: &Identity, joined: &Identity) -> Newcomer {
+    Newcomer::consenting(joined, &GROUP, author.device_id(), [5; 32], Platform::MacOs)
+}
+
 fn join(author: &Identity, joined: &Identity, wall_ms: u64) -> MemberEvent {
-    sign_event(
-        author,
-        &GROUP,
-        MemberKind::Join {
-            device: joined.device_id(),
-            dx_public: joined.dx_public(),
-            dx_cert: joined.dx_cert(),
-            platform: Platform::MacOs,
-        },
-        at(wall_ms),
-    )
+    sign_event(author, &GROUP, newcomer(author, joined).join(), at(wall_ms))
 }
 
 /// A removal of `removed` naming the first of its joins in `known`, as its author saw them (an empty
@@ -651,5 +646,350 @@ proptest! {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn a_member_cannot_sign_another_devices_join_again_to_pass_for_the_one_that_added_it() {
+    let (a, b, x) = (device(1), device(2), device(3));
+    let ours = vec![join(&a, &a, 1), join(&a, &b, 2), join(&a, &x, 10)];
+    // B knows the source and every public event: it signs X's join again, consent and certificate
+    // included, stamped before A's, and also tries a consent of its own making.
+    let resigned = sign_event(&b, &GROUP, ours[2].kind.clone(), at(3));
+    let mut own_consent = newcomer(&b, &x);
+    own_consent.consent = b.sign(&super::consent_message(
+        &GROUP,
+        x.device_id(),
+        &x.dx_public(),
+        b.device_id(),
+        &own_consent.nonce,
+    ));
+    let made_up = sign_event(&b, &GROUP, own_consent.join(), at(3));
+
+    let merged = merge_events(&GROUP, &ours, &[resigned.clone(), made_up.clone()], NOW);
+
+    assert!(verify_event(&GROUP, &ours[2]));
+    assert!(!verify_event(&GROUP, &resigned));
+    assert!(!verify_event(&GROUP, &made_up));
+    assert_eq!(merged, ours);
+    let result = table(&merged);
+    assert_eq!(result.members[&x.device_id()].added_by, a.device_id());
+    assert_eq!(result.members[&x.device_id()].join, event_hash(&ours[2]));
+}
+
+#[test]
+fn a_join_without_a_consent_from_its_device_counts_for_nothing() {
+    let (a, b, c) = (device(1), device(2), device(3));
+    // A consent C signed for B to admit it, used by A.
+    let borrowed = sign_event(&a, &GROUP, newcomer(&b, &c).join(), at(3));
+
+    assert!(!verify_event(&GROUP, &borrowed));
+    assert_eq!(
+        members(&[join(&a, &a, 1), join(&a, &b, 2), borrowed]),
+        ids(&[&a, &b])
+    );
+}
+
+/// Devices `first..first + count`, each joined by `author` from `stamp` on.
+fn joins_by(author: &Identity, first: u8, count: u8, stamp: u64) -> Vec<MemberEvent> {
+    (first..first + count)
+        .map(|n| join(author, &device(n), stamp + u64::from(n)))
+        .collect()
+}
+
+#[test]
+fn a_merged_set_never_holds_more_devices_than_the_cap() {
+    let founder = device(1);
+    let mut events = vec![join(&founder, &founder, 1)];
+    events.extend(joins_by(&founder, 2, 30, 10));
+    let mut shuffled = events.clone();
+    shuffled.reverse();
+
+    let merged = merge_events(&GROUP, &[], &events, NOW);
+    let other_way = merge_events(&GROUP, &shuffled[..10], &shuffled[10..], NOW);
+
+    let result = table(&merged);
+    assert_eq!(result.members.len(), MAX_GROUP_MEMBERS);
+    assert!(result.is_full());
+    assert_eq!(
+        merged.len(),
+        MAX_GROUP_MEMBERS,
+        "joins over the cap are dropped"
+    );
+    let last = device(u8::try_from(MAX_GROUP_MEMBERS).unwrap());
+    assert!(
+        result.is_member(last.device_id()),
+        "the first ones in canonical order stay"
+    );
+    assert!(!result.is_member(device(20).device_id()));
+    assert_eq!(merged, other_way);
+    assert_eq!(
+        table(&events),
+        result,
+        "a stored set over the cap is read the same way"
+    );
+}
+
+#[test]
+fn events_of_devices_over_the_cap_are_dropped() {
+    let founder = device(1);
+    let mut events = vec![join(&founder, &founder, 1)];
+    events.extend(joins_by(&founder, 2, 15, 10));
+    let over = device(40);
+    let late = join(&founder, &over, 100);
+    let theirs = [
+        late,
+        rename(&over, &over, "Demo-Extra", 101),
+        join(&over, &device(41), 102),
+    ];
+
+    let merged = merge_events(&GROUP, &events, &theirs, NOW);
+
+    assert_eq!(merged, events);
+}
+
+/// The founder `a`, an honest device `h` and a malicious member `m` that fills the group with devices of
+/// its own, each signing names, confirmations and newer kinds.
+fn sybil_fill() -> (Vec<MemberEvent>, Vec<Identity>) {
+    let (a, h, m) = (device(1), device(2), device(3));
+    let mut events = vec![
+        join(&a, &a, 1),
+        rename(&a, &a, "Demo-Mac", 1),
+        join(&a, &h, 2),
+        join(&a, &m, 3),
+    ];
+    let sybils: Vec<Identity> = (10..23).map(device).collect();
+    for (n, sybil) in (0u64..).zip(&sybils) {
+        events.push(join(&m, sybil, 10 + n));
+    }
+    for (n, sybil) in (0u64..).zip(&sybils) {
+        events.push(rename(sybil, sybil, "Demo-Sybil", 40 + n));
+        events.push(other(sybil, 64, 40 + n));
+        events.extend((0..8).map(|k| confirm(sybil, &a, 50 + 10 * n + k)));
+    }
+    events.extend(
+        (0..20)
+            .map(|k| other(&m, 64, 200 + k))
+            .take(MAX_OTHER_PER_AUTHOR),
+    );
+    (events, sybils)
+}
+
+#[test]
+fn a_sybil_fill_is_cleaned_up_once_its_author_and_its_devices_are_removed() {
+    let (a, h, m) = (device(1), device(2), device(3));
+    let (filled, sybils) = sybil_fill();
+    let full = merge_events(&GROUP, &[], &filled, NOW);
+    assert!(table(&full).is_full());
+    let newcomer_join = join(&a, &device(60), 500);
+    assert!(
+        !table(&[full.as_slice(), std::slice::from_ref(&newcomer_join)].concat())
+            .is_member(device(60).device_id()),
+        "no room while the group is full"
+    );
+
+    // The person removes the malicious member, then each of its devices, which wait quarantined.
+    let mut removals = vec![remove(&full, &a, &m, 300)];
+    let after_member = merge_events(&GROUP, &full, &removals, NOW);
+    assert_eq!(table(&after_member).quarantined.len(), sybils.len());
+    for (n, sybil) in (0u64..).zip(&sybils) {
+        removals.push(remove(&full, &a, sybil, 301 + n));
+    }
+    let cleaned = merge_events(&GROUP, &full, &removals, NOW);
+
+    let result = table(&cleaned);
+    assert_eq!(
+        result.members.keys().copied().collect::<Vec<_>>(),
+        ids(&[&a, &h])
+    );
+    assert!(result.quarantined.is_empty());
+    assert!(result.is_removed(m.device_id()));
+    let by_sybils = cleaned
+        .iter()
+        .filter(|e| sybils.iter().any(|s| s.device_id() == e.author))
+        .count();
+    let by_member: Vec<&MemberEvent> = cleaned
+        .iter()
+        .filter(|e| e.author == m.device_id())
+        .collect();
+    assert_eq!(by_sybils, 0, "nothing the sybils signed is kept");
+    assert_eq!(
+        by_member.len(),
+        sybils.len(),
+        "only the joins their removals name"
+    );
+    assert!(
+        by_member
+            .iter()
+            .all(|e| matches!(e.kind, MemberKind::Join { .. }))
+    );
+    // The founder's join and name, H's join, M's join and removal, and a join and a removal per sybil.
+    assert_eq!(cleaned.len(), 5 + 2 * sybils.len());
+    let grown = merge_events(&GROUP, &cleaned, std::slice::from_ref(&newcomer_join), NOW);
+    assert!(
+        table(&grown).is_member(device(60).device_id()),
+        "pairing works again"
+    );
+
+    // A device that still holds the full set and hears of the removals in another order ends the same.
+    let mut reversed = removals.clone();
+    reversed.reverse();
+    let elsewhere = reversed.iter().fold(full.clone(), |set, removal| {
+        merge_events(&GROUP, &set, std::slice::from_ref(removal), NOW)
+    });
+    assert_eq!(elsewhere, cleaned);
+    assert_eq!(merge_events(&GROUP, &full, &cleaned, NOW), cleaned);
+    assert_eq!(merge_events(&GROUP, &cleaned, &full, NOW), cleaned);
+}
+
+#[test]
+fn the_clean_up_keeps_every_removal_a_kept_device_depends_on() {
+    let (founder, laptop, phone, tablet) = (device(1), device(2), device(3), device(4));
+    let mut events = vec![
+        join(&founder, &founder, 1),
+        join(&founder, &laptop, 2),
+        join(&laptop, &phone, 3),
+        join(&founder, &tablet, 4),
+    ];
+    // The tablet is stolen: the phone removes it. Later the laptop is stolen: the founder removes it, and
+    // then the phone, which waits quarantined.
+    events.push(remove(&events, &phone, &tablet, 5));
+    events.push(remove(&events, &founder, &laptop, 6));
+    let quarantined = table(&events);
+    assert!(quarantined.is_quarantined(phone.device_id()));
+    events.push(remove(&events, &founder, &phone, 7));
+
+    let merged = merge_events(&GROUP, &[], &events, NOW);
+
+    let result = table(&merged);
+    assert!(
+        result.is_removed(tablet.device_id()),
+        "remove-wins survives the clean-up"
+    );
+    assert_eq!(
+        result
+            .removed_by(tablet.device_id())
+            .into_iter()
+            .collect::<Vec<_>>(),
+        vec![phone.device_id()]
+    );
+    assert!(
+        result.is_removed(phone.device_id()),
+        "the phone's tombstone stays: it removed the tablet"
+    );
+    assert!(result.is_removed(laptop.device_id()));
+    assert_eq!(merged.len(), events.len());
+}
+
+#[test]
+fn a_device_a_member_made_and_removed_itself_leaves_nothing_once_that_member_is_removed() {
+    let (founder, member, made) = (device(1), device(2), device(3));
+    let mut events = vec![
+        join(&founder, &founder, 1),
+        join(&founder, &member, 2),
+        join(&member, &made, 3),
+    ];
+    events.push(remove(&events, &member, &made, 4));
+    let while_member = merge_events(&GROUP, &[], &events, NOW);
+    assert!(table(&while_member).is_removed(made.device_id()));
+    assert_eq!(
+        while_member.len(),
+        events.len(),
+        "kept while its author is live"
+    );
+    events.push(remove(&events, &founder, &member, 5));
+
+    let merged = merge_events(&GROUP, &[], &events, NOW);
+
+    let result = table(&merged);
+    assert!(result.is_removed(member.device_id()));
+    assert!(!result.is_removed(made.device_id()) && !result.is_quarantined(made.device_id()));
+    assert!(merged.iter().all(|e| !matches!(
+        &e.kind,
+        MemberKind::Join { device, .. } | MemberKind::Remove { device, .. }
+            if *device == made.device_id()
+    )));
+    assert_eq!(merged.len(), 3);
+}
+
+/// Steps among twenty devices, enough to reach the cap.
+fn crowded_steps() -> impl Strategy<Value = Vec<Step>> {
+    proptest::collection::vec((0u8..4, 1u8..=20, 1u8..=20, 0u64..60), 0..48)
+}
+
+/// Each pair in `order` merges both ways, again and again, until every device holds the same set (at most
+/// `rounds` times over `order`).
+fn gossip(
+    mut sets: Vec<Vec<MemberEvent>>,
+    order: &[(usize, usize)],
+    rounds: usize,
+) -> Vec<Vec<MemberEvent>> {
+    for _ in 0..rounds {
+        for (one, other) in order {
+            let (one, other) = (one % sets.len(), other % sets.len());
+            let merged = merge_events(&GROUP, &sets[one], &sets[other], NOW);
+            sets[one].clone_from(&merged);
+            sets[other] = merged;
+        }
+        if sets.windows(2).all(|pair| pair[0] == pair[1]) {
+            break;
+        }
+    }
+    sets
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+
+    #[test]
+    fn devices_that_receive_events_in_any_order_agree_once_they_have_synced(
+        events in crowded_steps().prop_map(|s| scripted(&s)),
+        holders in proptest::collection::vec(0usize..3, 48),
+        order in proptest::collection::vec((0usize..3, 0usize..3), 1..12),
+    ) {
+        // Each device starts from some of the events, as it would have heard them from others.
+        let sets: Vec<Vec<MemberEvent>> = (0..3)
+            .map(|device| {
+                let mine: Vec<MemberEvent> = events
+                    .iter()
+                    .zip(holders.iter().cycle())
+                    .filter(|(_, holder)| **holder == device)
+                    .map(|(event, _)| event.clone())
+                    .chain(std::iter::once(events[0].clone()))
+                    .collect();
+                merge_events(&GROUP, &[], &mine, NOW)
+            })
+            .collect();
+        let order: Vec<(usize, usize)> = order
+            .into_iter()
+            .chain([(0, 1), (1, 2), (0, 2)])
+            .collect();
+
+        let synced = gossip(sets, &order, 8);
+
+        prop_assert!(synced.windows(2).all(|pair| pair[0] == pair[1]), "the devices agree");
+        let result = table(&synced[0]);
+        prop_assert!(result.members.len() + result.quarantined.len() <= MAX_GROUP_MEMBERS);
+        prop_assert_eq!(&merge_events(&GROUP, &synced[0], &synced[0], NOW), &synced[0]);
+        prop_assert_eq!(&merge_events(&GROUP, &[], &synced[0], NOW), &synced[0]);
+        for device in result.removed.keys() {
+            prop_assert!(!result.members.contains_key(device));
+            prop_assert!(!result.quarantined.contains_key(device));
+        }
+    }
+
+    #[test]
+    fn a_cleaned_set_keeps_itself_and_reads_as_the_set_it_came_from(
+        events in crowded_steps().prop_map(|s| scripted(&s)),
+        cut in 0usize..48,
+    ) {
+        let cut = cut.min(events.len());
+        let (earlier, later) = events.split_at(cut);
+        let before = merge_events(&GROUP, &[], earlier, NOW);
+        let after = merge_events(&GROUP, &before, later, NOW);
+
+        prop_assert_eq!(&merge_events(&GROUP, &[], &after, NOW), &after);
+        prop_assert_eq!(&merge_events(&GROUP, &after, &before, NOW), &after);
+        prop_assert_eq!(table(&events), table(&merge_events(&GROUP, &[], &events, NOW)));
     }
 }

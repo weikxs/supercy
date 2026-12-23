@@ -1,17 +1,17 @@
 //! Merging received events into ours, and the bounds on the merged set.
 //!
 //! Every device must be able to store, reload, send and pair with its event set, and a removal must always
-//! still fit, however a member misbehaves. So a set keeps only the events that can count (signed by a device
-//! that was admitted, not before its admission; well formed), at most [`MAX_EVENTS_PER_AUTHOR`] of each
-//! author's joins, confirmations and newer kinds, one removal per author and target, and each device's
-//! latest rename of itself. A merge whose result would still be larger than the limits is refused, and
-//! removals have room of their own ([`REMOVE_RESERVE_EVENTS`], [`REMOVE_RESERVE_BYTES`]) that other kinds
-//! cannot fill.
+//! still fit, however a member misbehaves. So a set keeps only the events the member table needs (see the
+//! `table` module: events of live devices that count, and the tombstones remove-wins needs; well formed), at
+//! most [`super::MAX_GROUP_MEMBERS`] live devices, at most [`MAX_EVENTS_PER_AUTHOR`] of each author's joins,
+//! confirmations and newer kinds, one removal per author and target, and each device's latest rename of
+//! itself. A merge whose result would still be larger than the limits is refused, and removals have room of
+//! their own ([`REMOVE_RESERVE_EVENTS`], [`REMOVE_RESERVE_BYTES`]) that other kinds cannot fill.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use super::codec::{encode_kind, event_to_value};
-use super::table::{Counting, counting};
+use super::table::{Analysis, analyse};
 use super::{MAX_CLOCK_AHEAD_MS, MemberEvent, MemberKind, SortKey, sort_key, verify_event};
 use crate::group::{GroupId, is_valid_device_name};
 use crate::identity::DeviceId;
@@ -98,17 +98,30 @@ pub(crate) fn appended(
     Ok(kept)
 }
 
-/// The events of `ordered` (in canonical order) that are kept: well formed, each device's latest rename of
-/// itself, and then, until nothing changes, those that count within the per-author limits. Dropping a join
-/// over the limit can make its device's events stop counting, hence the repetition; it ends because every
-/// round only drops events.
+/// The events of `ordered` (in canonical order) that are kept.
 fn bounded(founder: DeviceId, ordered: Vec<&MemberEvent>) -> Vec<MemberEvent> {
+    settle(founder, ordered).0.into_iter().cloned().collect()
+}
+
+/// The events of `ordered` (in canonical order) that are kept, with their analysis: well formed, each
+/// device's latest rename of itself, and then, until nothing changes, those the table keeps within the
+/// per-author limits. Dropping an event can change what the table keeps (a join over its author's limit, for
+/// example), hence the repetition; it ends because every round only drops events.
+pub(super) fn settle(
+    founder: DeviceId,
+    ordered: Vec<&MemberEvent>,
+) -> (Vec<&MemberEvent>, Analysis) {
     let mut kept = latest_names(ordered.into_iter().filter(|e| is_well_formed(e)).collect());
     loop {
-        let counts = counting(founder, &kept);
-        let next = within_limits(&kept, &counts);
+        let analysis = analyse(founder, &kept);
+        let next = within_limits(
+            kept.iter()
+                .zip(&analysis.keep)
+                .filter(|(_, wanted)| **wanted)
+                .map(|(event, _)| *event),
+        );
         if next.len() == kept.len() {
-            return next.into_iter().cloned().collect();
+            return (next, analysis);
         }
         kept = next;
     }
@@ -143,41 +156,32 @@ fn latest_names(ordered: Vec<&MemberEvent>) -> Vec<&MemberEvent> {
         .collect()
 }
 
-/// The events that count, keeping in canonical order at most [`MAX_EVENTS_PER_AUTHOR`] joins, confirmations
-/// and newer kinds per author (of those at most [`MAX_OTHER_PER_AUTHOR`] newer kinds), and one removal per
-/// author and target, naming a join that counts.
-fn within_limits<'a>(ordered: &[&'a MemberEvent], counts: &Counting) -> Vec<&'a MemberEvent> {
+/// Of the kept events, in canonical order, at most [`MAX_EVENTS_PER_AUTHOR`] joins, confirmations and newer
+/// kinds per author (of those at most [`MAX_OTHER_PER_AUTHOR`] newer kinds).
+fn within_limits<'a>(kept: impl Iterator<Item = &'a MemberEvent>) -> Vec<&'a MemberEvent> {
     let mut signed: BTreeMap<DeviceId, (usize, usize)> = BTreeMap::new();
-    let mut removals: BTreeSet<(DeviceId, DeviceId)> = BTreeSet::new();
-    ordered
-        .iter()
-        .copied()
-        .filter(|event| counts.counts(event))
-        .filter(|event| {
-            let (all, other) = signed.entry(event.author).or_default();
-            match &event.kind {
-                MemberKind::Remove { device, join } => {
-                    counts.is_valid_join(*device, *join) && removals.insert((event.author, *device))
+    kept.filter(|event| {
+        let (all, other) = signed.entry(event.author).or_default();
+        match &event.kind {
+            MemberKind::Remove { .. } | MemberKind::Rename { .. } => true,
+            MemberKind::Other { .. } => {
+                let fits = *all < MAX_EVENTS_PER_AUTHOR && *other < MAX_OTHER_PER_AUTHOR;
+                if fits {
+                    *all += 1;
+                    *other += 1;
                 }
-                MemberKind::Rename { .. } => true,
-                MemberKind::Other { .. } => {
-                    let fits = *all < MAX_EVENTS_PER_AUTHOR && *other < MAX_OTHER_PER_AUTHOR;
-                    if fits {
-                        *all += 1;
-                        *other += 1;
-                    }
-                    fits
-                }
-                MemberKind::Join { .. } | MemberKind::Confirm { .. } => {
-                    let fits = *all < MAX_EVENTS_PER_AUTHOR;
-                    if fits {
-                        *all += 1;
-                    }
-                    fits
-                }
+                fits
             }
-        })
-        .collect()
+            MemberKind::Join { .. } | MemberKind::Confirm { .. } => {
+                let fits = *all < MAX_EVENTS_PER_AUTHOR;
+                if fits {
+                    *all += 1;
+                }
+                fits
+            }
+        }
+    })
+    .collect()
 }
 
 /// How many events, and how many bytes, in all and without removals (`kept_*`).

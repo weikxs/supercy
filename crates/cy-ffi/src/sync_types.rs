@@ -5,6 +5,7 @@
 //! shell itself reported.
 
 use cy_link::session::NetworkObservation as LinkObservation;
+use cy_link::session::SyncError;
 use cy_link::{DeviceId, Platform};
 use cy_sync::PauseReason;
 
@@ -104,6 +105,28 @@ pub enum SyncState {
     NoApprovedNetwork,
     /// Running: listening and announcing on the approved networks.
     Running,
+}
+
+/// Why the group's tag key could not be rotated after a removal or when it aged; sync goes on with
+/// the current key. The shell shows it with the sync state (read it with `sync_key_problem` when
+/// told `sync_state_changed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SyncKeyProblem {
+    /// The group has used up its key epochs: a removed device could keep recognising the others'
+    /// announcements. Pair the devices again (leave sync on each, then pair them).
+    Exhausted,
+    /// The rotation failed for another reason (no random numbers); it is tried again at the next
+    /// change of the group.
+    Failed,
+}
+
+impl From<SyncError> for SyncKeyProblem {
+    fn from(error: SyncError) -> Self {
+        match error {
+            SyncError::Exhausted => Self::Exhausted,
+            SyncError::Random | SyncError::NotAMember | SyncError::Damaged => Self::Failed,
+        }
+    }
 }
 
 /// Sync's state and how many devices are connected now.

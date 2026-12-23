@@ -2,7 +2,8 @@
 //!
 //! The tag key lets members recognise each other's announcements, so whoever holds it can pick out each
 //! member device on any network. It therefore rotates: after every removal (a [`TagKeyRing`] whose current
-//! epoch was made when fewer devices had been removed is due), and every [`ROTATE_AFTER_MS`]. Any current
+//! epoch was made when other devices, or fewer, had been removed is due: each notice carries the digest of the
+//! removed devices its author knew of, [`removed_digest`]), and every [`ROTATE_AFTER_MS`]. Any current
 //! member may make the next epoch; when two make the same epoch at once, every device keeps the same one: the
 //! one that knew of more removals, then the one with the smaller commitment. A superseded key is still
 //! accepted for [`TRANSITION_MS`], so devices that have not heard of the new epoch yet are recognised and can
@@ -11,9 +12,14 @@
 //! A received epoch may be at most one after the current one, plus one for each removal and each rotation
 //! period since the current key was made (which a device that was away may have missed), and may not claim
 //! more removals than the receiver knows of: no member can push the epoch counter to its end at once or win
-//! every tie in advance. A ring that holds only the key received when pairing is the exception: that key's
-//! epoch is not known yet, so its signed notice may name any epoch up to [`MAX_PAIRING_EPOCH`]. Keys made by a device that was later removed are dropped at the next
-//! rotation, which such a removal makes due.
+//! every tie in advance. Each author may make at most one new epoch every [`MIN_EPOCH_INTERVAL_MS`], by this
+//! device's clock, except the one a removal calls for (this device's rotation is due, and the notice names the
+//! removed devices this device knows of): a member flooding new epochs cannot creep the counter towards its
+//! end, while the epochs removals make are taken at once (and so are rotations made a rotation period apart,
+//! which a device that was away catches up on). A ring that holds only the key received when pairing is the
+//! exception: that key's epoch is not known yet, so its signed notice may name any epoch up to
+//! [`MAX_PAIRING_EPOCH`]. Keys made by a device that was later removed are dropped at the next rotation, which
+//! such a removal makes due.
 //!
 //! A device starts from the group's tag key as received when pairing ([`TagKeyRing::from_group`]); the
 //! layer above should hand new devices the current key by putting it in the group before a pairing window
@@ -43,8 +49,13 @@ pub const MAX_EPOCHS: usize = 8;
 /// The highest epoch the signed notice of the key received when pairing may name: far more rotations than a
 /// group makes, and far from the end of the counter.
 pub const MAX_PAIRING_EPOCH: u32 = u32::MAX / 2;
+/// The least time, by this device's clock, between two new epochs taken from one author, unless a removal
+/// calls for the second.
+pub const MIN_EPOCH_INTERVAL_MS: u64 = 10 * 60 * 1000;
 /// The largest stored ring.
 const MAX_RING_BYTES: usize = 16 * 1024;
+/// Domain separation for the digest of the removed devices.
+const REMOVED_CONTEXT: &str = "supercy removed devices v1";
 
 const KEY_EPOCH: u64 = 1;
 const KEY_KEY: u64 = 2;
@@ -52,6 +63,8 @@ const KEY_CREATED: u64 = 3;
 const KEY_REMOVED: u64 = 4;
 const KEY_NOTICE: u64 = 5;
 const KEY_RETIRED: u64 = 6;
+const KEY_REMOVED_DIGEST: u64 = 7;
+const KEY_RECEIVED: u64 = 8;
 
 #[derive(Clone, PartialEq, Eq)]
 struct EpochKey {
@@ -59,11 +72,15 @@ struct EpochKey {
     key: Zeroizing<[u8; 32]>,
     created_ms: u64,
     removed_count: u32,
+    /// The digest of the devices removed when the key was made ([`removed_digest`]).
+    removed_digest: [u8; 32],
     commitment: [u8; 32],
     /// `None` for the key received when pairing, which carries no notice.
     notice: Option<RekeyNotice>,
     /// When this device learned of a successor; `None` for the current key.
     retired_ms: Option<u64>,
+    /// When this device took the key in, by its own clock.
+    received_ms: u64,
 }
 
 type Rank = (u32, u32, Reverse<[u8; 32]>);
@@ -73,15 +90,17 @@ impl EpochKey {
         (self.epoch, self.removed_count, Reverse(self.commitment))
     }
 
-    fn from_envelope(envelope: &RekeyEnvelope) -> Self {
+    fn from_envelope(envelope: &RekeyEnvelope, now_ms: u64) -> Self {
         Self {
             epoch: envelope.notice.epoch,
             key: envelope.key.clone(),
             created_ms: envelope.notice.created_ms,
             removed_count: envelope.notice.removed_count,
+            removed_digest: envelope.notice.removed_digest,
             commitment: envelope.notice.commitment,
             notice: Some(envelope.notice.clone()),
             retired_ms: None,
+            received_ms: now_ms,
         }
     }
 
@@ -116,6 +135,18 @@ fn removed_count(group: &Group) -> u32 {
     u32::try_from(group.members().removed.len()).unwrap_or(u32::MAX)
 }
 
+/// The digest of the devices `group` knows to be removed: BLAKE3 over their ids in order. Two devices that
+/// know of the same removals have the same digest; a key made with another digest may have been given to a
+/// device removed since.
+#[must_use]
+pub fn removed_digest(group: &Group) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new_derive_key(REMOVED_CONTEXT);
+    for device in group.members().removed.keys() {
+        hasher.update(&device.0);
+    }
+    *hasher.finalize().as_bytes()
+}
+
 impl TagKeyRing {
     /// The ring of a device that has only the group's tag key, as received when pairing or founding, taken
     /// as made at `now_ms`.
@@ -129,8 +160,10 @@ impl TagKeyRing {
                 key,
                 created_ms: now_ms,
                 removed_count: removed_count(group),
+                removed_digest: removed_digest(group),
                 notice: None,
                 retired_ms: None,
+                received_ms: now_ms,
             }],
         }
     }
@@ -173,13 +206,15 @@ impl TagKeyRing {
         keys
     }
 
-    /// Whether a new epoch is due: a device was removed since the current key was made, the device that
-    /// made it was removed, or it is older than [`ROTATE_AFTER_MS`].
+    /// Whether a new epoch is due: the devices known to be removed are not the ones known when the current
+    /// key was made (a device was removed since, or a removal its author knew of is not known here), the device
+    /// that made it was removed, or it is older than [`ROTATE_AFTER_MS`].
     #[must_use]
     pub fn rotation_due(&self, group: &Group, now_ms: u64) -> bool {
         let current = self.current();
         let members = group.members();
-        removed_count(group) > current.removed_count
+        removed_digest(group) != current.removed_digest
+            || removed_count(group) > current.removed_count
             || current
                 .author()
                 .is_some_and(|author| members.is_removed(author))
@@ -210,11 +245,12 @@ impl TagKeyRing {
             epoch,
             now_ms,
             removed_count(group),
+            removed_digest(group),
             &key,
         );
         let envelope = RekeyEnvelope { notice, key };
         let ring = self
-            .with_new(EpochKey::from_envelope(&envelope), now_ms)
+            .with_new(EpochKey::from_envelope(&envelope, now_ms), now_ms)
             .without_removed_authors(group);
         Ok((ring, envelope))
     }
@@ -255,8 +291,10 @@ impl TagKeyRing {
     /// # Errors
     ///
     /// Returns [`RekeyError`] when the notice is not signed for this group, its author is not a current
-    /// member, the key does not match it, it is dated more than [`MAX_CLOCK_AHEAD_MS`] after `now_ms`, or it
-    /// names an epoch after the next one or more removals than `group` holds.
+    /// member, the key does not match it, it is dated more than [`MAX_CLOCK_AHEAD_MS`] after `now_ms`, it
+    /// names an epoch after the next one or more removals than `group` holds, or it raises the epoch less
+    /// than [`MIN_EPOCH_INTERVAL_MS`] after this device took a new epoch from the same author and no removal
+    /// calls for it ([`RekeyError::TooSoon`]).
     pub fn accepting(
         &self,
         envelope: &RekeyEnvelope,
@@ -290,6 +328,9 @@ impl TagKeyRing {
         if notice.epoch > highest || notice.removed_count > removed_count(group) {
             return Err(RekeyError::TooFarAhead);
         }
+        if !only_unsigned && self.too_soon(notice, group, now_ms) {
+            return Err(RekeyError::TooSoon);
+        }
         // A key received unsigned when pairing is replaced by its signed notice, which names its epoch.
         let others = Self {
             keys: self
@@ -299,9 +340,39 @@ impl TagKeyRing {
                 .cloned()
                 .collect(),
         };
-        Ok(Some(
-            others.with_new(EpochKey::from_envelope(envelope), now_ms),
-        ))
+        Ok(Some(others.with_new(
+            EpochKey::from_envelope(envelope, now_ms),
+            now_ms,
+        )))
+    }
+
+    /// Whether `notice` raises the epoch less than [`MIN_EPOCH_INTERVAL_MS`] after this device took another
+    /// key from the same author, when nothing calls for it. A removal calls for it when this device's rotation
+    /// is due because of the removed devices and the notice names exactly the ones this device knows of (once
+    /// such a key is current, the next one waits again); age calls for it when it was made at least
+    /// [`ROTATE_AFTER_MS`] after each of the author's keys held here (a device that was away catches up on a
+    /// run of rotations at once; made-up dates cannot reach past this device's clock).
+    fn too_soon(&self, notice: &RekeyNotice, group: &Group, now_ms: u64) -> bool {
+        let current = self.current();
+        if notice.epoch <= current.epoch {
+            return false;
+        }
+        let known = removed_digest(group);
+        if current.removed_digest != known && notice.removed_digest == known {
+            return false;
+        }
+        let by_author: Vec<&EpochKey> = self
+            .keys
+            .iter()
+            .filter(|k| k.author() == Some(notice.author))
+            .collect();
+        let recent = by_author
+            .iter()
+            .any(|k| now_ms < k.received_ms.saturating_add(MIN_EPOCH_INTERVAL_MS));
+        let aged = by_author
+            .iter()
+            .all(|k| notice.created_ms >= k.created_ms.saturating_add(ROTATE_AFTER_MS));
+        recent && !aged
     }
 
     /// The highest epoch a member can have made by `now_ms`: one more than the current epoch, plus one for
@@ -400,6 +471,21 @@ impl TagKeyRing {
         bytes
     }
 
+    /// The ring with its current key moved to the last epoch, for tests of an exhausted counter.
+    #[cfg(test)]
+    pub(crate) fn at_last_epoch(self) -> Self {
+        Self {
+            keys: self
+                .keys
+                .into_iter()
+                .map(|k| EpochKey {
+                    epoch: u32::MAX,
+                    ..k
+                })
+                .collect(),
+        }
+    }
+
     /// Reads a ring written by [`Self::to_bytes`].
     ///
     /// # Errors
@@ -428,6 +514,11 @@ fn key_to_value(key: &EpochKey) -> Value {
             optional(key.notice.as_ref().map(|n| Value::Map(n.to_pairs()))),
         ),
         (int(KEY_RETIRED), optional(key.retired_ms.map(int))),
+        (
+            int(KEY_REMOVED_DIGEST),
+            Value::Bytes(key.removed_digest.to_vec()),
+        ),
+        (int(KEY_RECEIVED), int(key.received_ms)),
     ])
 }
 
@@ -451,8 +542,10 @@ fn key_from_value(value: &Value) -> Option<EpochKey> {
         key: Zeroizing::new(key),
         created_ms: uint(field(pairs, KEY_CREATED).ok()?).ok()?,
         removed_count: u32::try_from(uint(field(pairs, KEY_REMOVED).ok()?).ok()?).ok()?,
+        removed_digest: fixed(field(pairs, KEY_REMOVED_DIGEST).ok()?).ok()?,
         notice,
         retired_ms,
+        received_ms: uint(field(pairs, KEY_RECEIVED).ok()?).ok()?,
     })
 }
 

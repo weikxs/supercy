@@ -6,9 +6,13 @@
 //! 2. the joiner, then the opener, introduce themselves with their long-term keys, each signing the
 //!    handshake hash; the joiner checks the opener is the device its QR code or list entry named;
 //! 3. both people compare the six-digit check code; the joiner's answer goes first;
-//! 4. the opener sends the group; the joiner checks the opener belongs to it and certifies its new key for
-//!    the group; the opener signs the joiner's `Join` and sends the events back; the joiner signs its name
-//!    and sends it.
+//! 4. the opener sends the group; the joiner checks the opener belongs to it, certifies its new key for the
+//!    group and signs its consent to be admitted by the opener, bound to this channel's handshake hash; the
+//!    opener signs the joiner's `Join`, which carries that consent, and sends the events back; the joiner
+//!    checks the opener admitted it, signs its name and sends it.
+//!
+//! The consent is what makes the join the opener's own: no other member can sign a join of the device again
+//! (with an earlier stamp, say) and pass for the device that added it.
 //!
 //! Nothing about the group or either device's long-term keys is sent before the code is checked. Nothing is
 //! stored here: each side hands the new group to its [`MembershipListener`] and returns it.

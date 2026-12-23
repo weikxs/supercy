@@ -26,7 +26,7 @@ use crate::channel::noise::{Purpose, SecureChannel, accept_noise};
 use crate::group::{Group, GroupError};
 use crate::identity::{Identity, IdentityError, short_fingerprint};
 use crate::invite::{PAIR_CODE_DIGITS, new_code, new_random};
-use crate::membership::{MemberKind, Platform};
+use crate::membership::{MemberKind, Newcomer, Platform};
 use crate::transport::{Acceptor, BoxLink};
 use crate::window::{CloseReason, Timers};
 
@@ -296,8 +296,8 @@ impl Connection {
         Ok((peer, group))
     }
 
-    /// Sends the group, admits the joiner with the certificate it returns, sends the events back and takes
-    /// the joiner's signed name.
+    /// Sends the group, admits the joiner with the certificate and the consent it returns (the consent names
+    /// this device and is bound to this channel), sends the events back and takes the joiner's signed name.
     async fn exchange(
         &self,
         channel: &mut SecureChannel<BoxLink>,
@@ -305,19 +305,20 @@ impl Connection {
     ) -> Result<Group, ErrorCode> {
         let group = (self.host.group)();
         send_data(channel, &PairData::Group(group.clone())).await?;
-        let PairData::Certificate(cert) = receive_data(channel).await? else {
+        let PairData::Credentials { cert, consent } = receive_data(channel).await? else {
             return Err(ErrorCode::Protocol);
+        };
+        let newcomer = Newcomer {
+            device: joiner.device,
+            dx_public: joiner.dx_public,
+            dx_cert: cert,
+            platform: joiner.platform,
+            nonce: channel.handshake_hash(),
+            consent,
         };
         let wall = (self.host.wall)();
         let admitted = group
-            .admit(
-                &self.opener.identity,
-                joiner.device,
-                joiner.dx_public,
-                &cert,
-                joiner.platform,
-                wall,
-            )
+            .admit(&self.opener.identity, &newcomer, wall)
             .map_err(group_error)?;
         send_data(channel, &PairData::Admitted(admitted.events().to_vec())).await?;
         // The name is a courtesy: without it the device is still added, and it can rename itself later.
