@@ -1,15 +1,30 @@
-//! Announcing and finding pairing windows with mDNS on the desktop systems.
+//! Announcing and finding pairing windows and sync devices with mDNS on the desktop systems.
 //!
-//! Only the cards chosen by [`super::interfaces::eligible`] send and receive. The instance name and the host
-//! name in the SRV record are a random label made for each window, never the computer's own name; the
-//! announcement carries only the window's record. A found window is kept only with addresses on the link of
-//! one of this device's cards.
+//! A small responder and browser of this crate's own, for `_supercy-pair._tcp` and `_supercy._tcp` only.
+//! Only the cards chosen by [`super::interfaces::eligible`] send and receive, and a packet is read only when it
+//! came from port 5353 on the link of the card it arrived on, to the mDNS group, with the TTL of 255 that no
+//! router leaves (where the system reports it). Answers go only to the mDNS group on the card the question
+//! came in on, never to a unicast address, hold only that card's addresses, and are given only for this
+//! device's own names. The instance name and the host name are a random label made for each window or
+//! registration, never the computer's own name. A found window or device is kept only with addresses on the
+//! link of one of this device's cards.
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod cmsg;
+mod engine;
+mod filter;
+mod records;
+mod socket;
+mod wire;
 
 use std::fmt::Write as _;
 use std::net::IpAddr;
 
-use mdns_sd::{IfKind, ResolvedService, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo};
+use tokio::sync::{Mutex, mpsc};
 
+use self::engine::{FOUND_QUEUE, Role, Running};
+use self::records::{Cache, Resolved, Service};
+use self::wire::Name;
 use super::announce::{Announcement, FoundWindow, SERVICE_TYPE, from_txt, to_txt};
 use super::interfaces::{Eligible, peer_is_on_link};
 use crate::session::advert::{Registration, SYNC_SERVICE_TYPE, SyncAdvert, to_txt as sync_txt};
@@ -24,28 +39,12 @@ pub enum DiscoveryError {
     /// No card can be used (`NO_ELIGIBLE_INTERFACE`).
     #[error("there is no usable local network connection")]
     NoInterface,
-    /// The mDNS service failed.
+    /// The mDNS sockets could not be opened.
     #[error("local network discovery failed")]
-    Mdns(#[from] mdns_sd::Error),
+    Mdns(#[from] std::io::Error),
     /// No random bytes for the names.
     #[error("the system random number generator is unavailable")]
     Random,
-}
-
-/// An mDNS daemon limited to the eligible cards.
-pub(crate) fn daemon(eligible: &[Eligible]) -> Result<ServiceDaemon, DiscoveryError> {
-    if eligible.is_empty() {
-        return Err(DiscoveryError::NoInterface);
-    }
-    let daemon = ServiceDaemon::new()?;
-    daemon.disable_interface(IfKind::All)?;
-    let mut names: Vec<String> = eligible.iter().map(|e| e.interface.clone()).collect();
-    names.sort();
-    names.dedup();
-    for name in names {
-        daemon.enable_interface(IfKind::Name(name))?;
-    }
-    Ok(daemon)
 }
 
 /// A random label for one window, used as the instance name and as the host name.
@@ -63,9 +62,54 @@ pub fn random_label() -> Result<String, DiscoveryError> {
     }))
 }
 
-/// An open window's announcement; it stops when dropped.
+fn invalid(error: wire::WireError) -> DiscoveryError {
+    DiscoveryError::Mdns(std::io::Error::new(std::io::ErrorKind::InvalidInput, error))
+}
+
+/// Announces `txt` for the instance `names.0` of `service_type` on the host `names.1` at `port`.
+fn announce(
+    eligible: &[Eligible],
+    service_type: &str,
+    names: (&str, &str),
+    port: u16,
+    txt: Vec<(String, String)>,
+) -> Result<Running, DiscoveryError> {
+    if eligible.is_empty() {
+        return Err(DiscoveryError::NoInterface);
+    }
+    let service = Service::new(service_type, names.0, names.1, port, txt).map_err(invalid)?;
+    Ok(engine::start(eligible, Role::Announce(service))?)
+}
+
+/// Searches for `service_type`; resolved instances arrive on the receiver.
+fn browse(
+    eligible: &[Eligible],
+    service_type: &str,
+) -> Result<(Running, Mutex<mpsc::Receiver<Resolved>>), DiscoveryError> {
+    if eligible.is_empty() {
+        return Err(DiscoveryError::NoInterface);
+    }
+    let name = Name::parse(service_type).map_err(invalid)?;
+    let (found, events) = mpsc::channel(FOUND_QUEUE);
+    let running = engine::start(eligible, Role::Browse(Cache::new(name), found))?;
+    Ok((running, Mutex::new(events)))
+}
+
+/// The addresses of a found instance on the link of one of `eligible`, sorted.
+fn on_link(eligible: &[Eligible], resolved: &Resolved) -> Vec<(IpAddr, Option<u32>)> {
+    let mut addrs: Vec<(IpAddr, Option<u32>)> = resolved
+        .addrs
+        .iter()
+        .copied()
+        .filter(|(addr, scope)| eligible.iter().any(|e| peer_is_on_link(e, *addr, *scope)))
+        .collect();
+    addrs.sort();
+    addrs
+}
+
+/// An open window's announcement; it says goodbye and stops when dropped.
 pub struct Advertiser {
-    daemon: ServiceDaemon,
+    _running: Running,
 }
 
 impl Advertiser {
@@ -79,36 +123,25 @@ impl Advertiser {
         port: u16,
         announcement: &Announcement,
     ) -> Result<Self, DiscoveryError> {
-        let daemon = daemon(eligible)?;
+        if eligible.is_empty() {
+            return Err(DiscoveryError::NoInterface);
+        }
         let label = random_label()?;
-        let addrs: Vec<IpAddr> = eligible.iter().map(|e| e.addr).collect();
-        let txt = to_txt(announcement);
-        let properties: Vec<(&str, &str)> =
-            txt.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-        let host = format!("{label}.local.");
-        let info = ServiceInfo::new(
+        let running = announce(
+            eligible,
             SERVICE_TYPE,
-            &label,
-            &host,
-            &addrs[..],
+            (&label, &label),
             port,
-            &properties[..],
+            to_txt(announcement),
         )?;
-        daemon.register(info)?;
-        Ok(Self { daemon })
-    }
-}
-
-impl Drop for Advertiser {
-    fn drop(&mut self) {
-        let _ = self.daemon.shutdown();
+        Ok(Self { _running: running })
     }
 }
 
 /// Searching for windows; stops when dropped.
 pub struct Browser {
-    daemon: ServiceDaemon,
-    events: mdns_sd::Receiver<ServiceEvent>,
+    _running: Running,
+    events: Mutex<mpsc::Receiver<Resolved>>,
     eligible: Vec<Eligible>,
 }
 
@@ -119,10 +152,9 @@ impl Browser {
     ///
     /// Returns [`DiscoveryError`].
     pub fn start(eligible: &[Eligible]) -> Result<Self, DiscoveryError> {
-        let daemon = daemon(eligible)?;
-        let events = daemon.browse(SERVICE_TYPE)?;
+        let (running, events) = browse(eligible, SERVICE_TYPE)?;
         Ok(Self {
-            daemon,
+            _running: running,
             events,
             eligible: eligible.to_vec(),
         })
@@ -132,69 +164,31 @@ impl Browser {
     /// the search ended.
     pub async fn next(&self) -> Option<FoundWindow> {
         loop {
-            match self.events.recv_async().await.ok()? {
-                ServiceEvent::ServiceResolved(service) => {
-                    if let Some(found) = self.found(&service) {
-                        return Some(found);
-                    }
-                }
-                ServiceEvent::SearchStopped(_) => return None,
-                _ => {}
+            let resolved = self.events.lock().await.recv().await?;
+            if let Some(found) = self.found(&resolved) {
+                return Some(found);
             }
         }
     }
 
-    fn found(&self, service: &ResolvedService) -> Option<FoundWindow> {
-        let announcement = from_txt(&txt_of(service)).ok()?;
-        let addrs = on_link(&self.eligible, service);
+    fn found(&self, resolved: &Resolved) -> Option<FoundWindow> {
+        let announcement = from_txt(&resolved.txt).ok()?;
+        let addrs = on_link(&self.eligible, resolved);
         (!addrs.is_empty()).then_some(FoundWindow {
             announcement,
             route: Route::Lan {
                 addrs,
-                port: service.port,
+                port: resolved.port,
             },
             fallbacks: Vec::new(),
         })
     }
 }
 
-/// The TXT record of a found service.
-fn txt_of(service: &ResolvedService) -> Vec<(String, String)> {
-    service
-        .txt_properties
-        .iter()
-        .map(|p| (p.key().to_owned(), p.val_str().to_owned()))
-        .collect()
-}
-
-/// The addresses of a found service on the link of one of `eligible`, sorted.
-fn on_link(eligible: &[Eligible], service: &ResolvedService) -> Vec<(IpAddr, Option<u32>)> {
-    let mut addrs: Vec<(IpAddr, Option<u32>)> = service
-        .addresses
-        .iter()
-        .map(|scoped| {
-            let scope = match scoped {
-                ScopedIp::V6(v6) => Some(v6.scope_id().index),
-                _ => None,
-            };
-            (scoped.to_ip_addr(), scope)
-        })
-        .filter(|(addr, scope)| eligible.iter().any(|e| peer_is_on_link(e, *addr, *scope)))
-        .collect();
-    addrs.sort();
-    addrs
-}
-
-impl Drop for Browser {
-    fn drop(&mut self) {
-        let _ = self.daemon.shutdown();
-    }
-}
-
-/// Sync's announcement (`_supercy._tcp`) with the registration's random instance and host names; it stops
-/// when dropped.
+/// Sync's announcement (`_supercy._tcp`) with the registration's random instance and host names; it says
+/// goodbye and stops when dropped.
 pub struct SyncAdvertiser {
-    daemon: ServiceDaemon,
+    _running: Running,
 }
 
 impl SyncAdvertiser {
@@ -209,35 +203,21 @@ impl SyncAdvertiser {
         registration: &Registration,
         advert: &SyncAdvert,
     ) -> Result<Self, DiscoveryError> {
-        let daemon = daemon(eligible)?;
-        let addrs: Vec<IpAddr> = eligible.iter().map(|e| e.addr).collect();
-        let txt = sync_txt(advert);
-        let properties: Vec<(&str, &str)> =
-            txt.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-        let host = format!("{}.local.", registration.host);
-        let info = ServiceInfo::new(
+        let running = announce(
+            eligible,
             SYNC_SERVICE_TYPE,
-            &registration.instance,
-            &host,
-            &addrs[..],
+            (&registration.instance, &registration.host),
             port,
-            &properties[..],
+            sync_txt(advert),
         )?;
-        daemon.register(info)?;
-        Ok(Self { daemon })
-    }
-}
-
-impl Drop for SyncAdvertiser {
-    fn drop(&mut self) {
-        let _ = self.daemon.shutdown();
+        Ok(Self { _running: running })
     }
 }
 
 /// Searching for sync announcements; stops when dropped.
 pub struct SyncBrowser {
-    daemon: ServiceDaemon,
-    events: mdns_sd::Receiver<ServiceEvent>,
+    _running: Running,
+    events: Mutex<mpsc::Receiver<Resolved>>,
     eligible: Vec<Eligible>,
 }
 
@@ -248,10 +228,9 @@ impl SyncBrowser {
     ///
     /// Returns [`DiscoveryError`].
     pub fn start(eligible: &[Eligible]) -> Result<Self, DiscoveryError> {
-        let daemon = daemon(eligible)?;
-        let events = daemon.browse(SYNC_SERVICE_TYPE)?;
+        let (running, events) = browse(eligible, SYNC_SERVICE_TYPE)?;
         Ok(Self {
-            daemon,
+            _running: running,
             events,
             eligible: eligible.to_vec(),
         })
@@ -260,51 +239,43 @@ impl SyncBrowser {
     /// The next announcement with addresses on this device's links; `None` when the search ended.
     pub async fn next(&self) -> Option<FoundPeer> {
         loop {
-            match self.events.recv_async().await.ok()? {
-                ServiceEvent::ServiceResolved(service) => {
-                    let addrs = on_link(&self.eligible, &service);
-                    if !addrs.is_empty() {
-                        return Some(FoundPeer {
-                            instance: service.fullname.clone(),
-                            txt: txt_of(&service),
-                            addrs,
-                            port: service.port,
-                        });
-                    }
-                }
-                ServiceEvent::SearchStopped(_) => return None,
-                _ => {}
+            let resolved = self.events.lock().await.recv().await?;
+            let addrs = on_link(&self.eligible, &resolved);
+            if !addrs.is_empty() {
+                return Some(FoundPeer {
+                    instance: resolved.instance,
+                    txt: resolved.txt,
+                    addrs,
+                    port: resolved.port,
+                });
             }
         }
     }
 }
 
-impl Drop for SyncBrowser {
-    fn drop(&mut self) {
-        let _ = self.daemon.shutdown();
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::net::IpAddr;
     use std::time::Duration;
 
-    use super::{Advertiser, Browser, DiscoveryError, random_label};
+    use super::records::Resolved;
+    use super::{Advertiser, Browser, DiscoveryError, on_link, random_label};
     use crate::lan::announce::Announcement;
-    use crate::lan::interfaces::eligible;
+    use crate::lan::interfaces::{Eligible, eligible};
     use crate::lan::system::system_interfaces;
     use crate::transport::Route;
 
-    #[test]
-    fn nothing_starts_without_an_eligible_card() {
-        let announcement = Announcement {
-            short_fingerprint: "ABCD".to_owned(),
+    fn announcement() -> Announcement {
+        Announcement {
             remaining_s: 60,
             window_random: [7; 16],
-        };
+        }
+    }
 
+    #[test]
+    fn nothing_starts_without_an_eligible_card() {
         assert!(matches!(
-            Advertiser::start(&[], 45_123, &announcement),
+            Advertiser::start(&[], 45_123, &announcement()),
             Err(DiscoveryError::NoInterface)
         ));
         assert!(matches!(
@@ -321,24 +292,44 @@ mod tests {
         assert!(first.starts_with("w-") && first.len() == 14, "{first}");
     }
 
+    #[test]
+    fn only_addresses_on_this_devices_links_are_kept() {
+        let cards = [Eligible {
+            interface: "en0".to_owned(),
+            index: 4,
+            addr: IpAddr::from([192, 168, 1, 10]),
+            prefix: 24,
+        }];
+        let resolved = Resolved {
+            instance: "w-1._supercy-pair._tcp.local.".to_owned(),
+            txt: Vec::new(),
+            addrs: vec![
+                (IpAddr::from([10, 9, 9, 9]), None),
+                (IpAddr::from([192, 168, 1, 30]), None),
+                (IpAddr::from([8, 8, 8, 8]), None),
+            ],
+            port: 1,
+        };
+
+        assert_eq!(
+            on_link(&cards, &resolved),
+            vec![(IpAddr::from([192, 168, 1, 30]), None)]
+        );
+    }
+
     /// Needs a real local network with multicast; containers and CI runners have none. Run by hand with
     /// `--ignored`.
     #[tokio::test]
     #[ignore = "needs a local network with multicast"]
     async fn a_window_announced_here_is_found_here() {
         let cards = eligible(&system_interfaces());
-        let announcement = Announcement {
-            short_fingerprint: "ABCD".to_owned(),
-            remaining_s: 60,
-            window_random: [7; 16],
-        };
-        let advertiser = Advertiser::start(&cards, 45_123, &announcement).unwrap();
+        let advertiser = Advertiser::start(&cards, 45_123, &announcement()).unwrap();
         let browser = Browser::start(&cards).unwrap();
 
         let found = tokio::time::timeout(Duration::from_secs(10), async {
             loop {
                 let found = browser.next().await.unwrap();
-                if found.announcement == announcement {
+                if found.announcement == announcement() {
                     return found;
                 }
             }

@@ -20,10 +20,11 @@ use super::capture::bitmap_info;
 use super::clipboard;
 use super::consts::{
     GWLP_USERDATA, IDC_ARROW, MB_ICONERROR, MB_ICONINFORMATION, MF_STRING, SW_SHOW, TPM_NONOTIFY,
-    TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_KEYDOWN, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_KEYDOWN, WM_TEXT_FOUND, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP,
 };
 use super::dialogs::{local_time, save_path};
-use super::ocr::{self, Recognized, WM_TEXT_FOUND};
+use super::ocr::{self, Recognized};
 use super::system::{cursor, instance, message as message_box, work_area};
 use crate::image::Rgba;
 use crate::input::vk;

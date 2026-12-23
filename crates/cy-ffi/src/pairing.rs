@@ -11,8 +11,9 @@ use std::sync::Arc;
 
 use cy_link::flow::pair_open::OpenerHost;
 use cy_link::group::is_valid_device_name;
+use cy_link::identity::full_fingerprint;
 use cy_link::invite::PAIR_CODE_DIGITS;
-use cy_link::lan::announce::Announcement;
+use cy_link::lan::announce::{Announcement, window_label};
 use cy_link::window::{WINDOW_WAIT_DEFAULT_MS, WINDOW_WAIT_MAX_MS, WINDOW_WAIT_MIN_MS};
 use cy_link::{Group, Identity, PairInvite, PairOpener, Platform, run_pair_window};
 use cy_platform::{Clock, SystemClock};
@@ -189,19 +190,21 @@ impl SupercyEngine {
         let (identity, offered, founding) = core.opening_group(&device_name, now)?;
         let transport = core.hub.transport();
         let wait_ms = window_wait_ms(wait_seconds);
+        let own_fingerprint = full_fingerprint(identity.device_id());
         let opener = PairOpener::new(identity, &device_name, wait_ms, transport.pair_timers)
             .map_err(|error| SupercyError::Sync {
                 message: error.to_string(),
             })?;
         let announcement = Announcement {
-            short_fingerprint: opener.short_fingerprint(),
             remaining_s: u32::try_from(wait_ms / 1000).unwrap_or(u32::MAX),
             window_random: opener.window_random(),
         };
         let pair = transport.pair.clone();
+        // Only the cards the shell reported, as for sync (Windows leaves out public networks).
+        let networks = lock(&core.hub.networks).clone();
         let listening = core
             .hub
-            .block_on(async move { pair.open(&announcement).await })?
+            .block_on(async move { pair.open(&announcement, &networks).await })?
             .map_err(|error| link_error(&error))?;
         let invite = PairInvite {
             addrs: listening.addrs.iter().map(|card| card.addr).collect(),
@@ -214,6 +217,7 @@ impl SupercyEngine {
             qr_text: invite.encode().as_str().to_owned(),
             code: opener.code().to_owned(),
             short_fingerprint: opener.short_fingerprint(),
+            window_label: window_label(&opener.window_random()),
             expires_at_ms: now.saturating_add(wait_ms),
         };
         let host = opener_host(&core, offered);
@@ -224,7 +228,12 @@ impl SupercyEngine {
         };
         let shell = Arc::clone(&observer);
         core.start_pairing(observer, async move {
-            let forward = tokio::spawn(forward_opener_events(end.core.clone(), queue, shell));
+            let forward = tokio::spawn(forward_opener_events(
+                end.core.clone(),
+                queue,
+                shell,
+                own_fingerprint,
+            ));
             let outcome = run_pair_window(opener, listening.acceptor, host, events).await;
             // The window's senders are gone: the last events reach the shell before the outcome.
             let _ = tokio::time::timeout(FORWARD_LINGER, forward).await;
@@ -234,7 +243,8 @@ impl SupercyEngine {
     }
 
     /// Joins the pairing window of another device with its QR code's text or its 8-digit code.
-    /// With a typed code, `window` picks one of several windows found (its short fingerprint).
+    /// With a typed code, `window` picks the windows found with that label (`PairingWindowInfo::label`,
+    /// as the opening device shows it); each is tried in turn.
     /// Returns at once; `observer` hears what happens.
     ///
     /// # Errors

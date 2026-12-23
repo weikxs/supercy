@@ -52,6 +52,9 @@ pub enum OpenerEvent {
         /// The answer.
         answer: oneshot::Sender<bool>,
     },
+    /// Another device tried to connect while the window was busy with one and was turned away; the person
+    /// may want to cancel if they expected no one else.
+    Refused,
 }
 
 /// How a pairing window ended.
@@ -181,7 +184,11 @@ pub async fn run_pair_window(
         };
         tokio::spawn(connection.serve(link))
     };
-    run_window(wait_ms, timers, acceptor, serve_one)
+    let refused = |events: &mpsc::Sender<OpenerEvent>| {
+        // A full queue drops the warning; the person has been told already.
+        let _ = events.try_send(OpenerEvent::Refused);
+    };
+    run_window(wait_ms, timers, acceptor, serve_one, || refused(&events))
         .await
         .unwrap_or_else(PairOutcome::Closed)
 }

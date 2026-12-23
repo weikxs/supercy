@@ -121,11 +121,10 @@ async fn open_group(
 ) -> (Opened, u16) {
     let discovery = Discovery::Memory(WindowDirectory::default());
     let announcement = Announcement {
-        short_fingerprint: crate::identity::short_fingerprint(founder.device_id()),
         remaining_s: 60,
         window_random: [0; 16],
     };
-    let window = discovery.open(&announcement).await.unwrap();
+    let window = discovery.open(&announcement, &[]).await.unwrap();
     let port = window.port;
     (
         open_with(group, founder, window.acceptor, confirm, wait_ms),
@@ -145,7 +144,7 @@ pub(super) fn target(route: Route, opened: &Opened, secret: Secret) -> PairTarge
         route,
         fallbacks: Vec::new(),
         window_random: opened.random,
-        short_fingerprint: opened.fingerprint.clone(),
+        short_fingerprint: Some(opened.fingerprint.clone()),
         secret,
     }
 }
@@ -167,7 +166,7 @@ pub(super) async fn join(target: &PairTarget, decision: bool) -> (JoinPairOutcom
         target,
         &joiner,
         || 2 * MINUTE_MS,
-        |_, _| async move { decision },
+        |_, _, _| async move { decision },
         &listener,
     )
     .await;
@@ -330,7 +329,7 @@ async fn a_connector_with_a_wrong_code_never_learns_the_openers_long_term_key() 
 async fn the_device_must_be_the_one_the_person_chose() {
     let (opened, port) = open(Some(true), 60_000).await;
     let mut other = target(lan(port), &opened, scanned(&opened));
-    other.short_fingerprint = "0000".to_owned();
+    other.short_fingerprint = Some("0000".to_owned());
 
     let (joined, _) = join(&other, true).await;
 
@@ -387,6 +386,13 @@ async fn a_second_device_is_told_the_window_is_busy_during_a_handshake() {
     let (second, _) = join(&target(lan(port), &opened, scanned(&opened)), true).await;
 
     assert!(matches!(second, JoinPairOutcome::Busy), "{second:?}");
+    let warned = tokio::time::timeout(Duration::from_secs(5), async {
+        while !opened.told.lock().unwrap().iter().any(|e| e == "Refused") {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    assert!(warned.is_ok(), "the opener was told of the refused device");
     opened.task.abort();
 }
 
@@ -451,7 +457,6 @@ fn a_target_comes_from_a_qr_code_on_this_network_or_from_a_found_window_and_a_ty
 
     let found = FoundWindow {
         announcement: Announcement {
-            short_fingerprint: "7F3A".to_owned(),
             remaining_s: 30,
             window_random: [1; 16],
         },
@@ -464,7 +469,10 @@ fn a_target_comes_from_a_qr_code_on_this_network_or_from_a_found_window_and_a_ty
         typed.secret,
         Secret::PairCode(Zeroizing::new("12345678".to_owned()))
     );
-    assert_eq!(typed.short_fingerprint, "7F3A");
+    assert_eq!(
+        typed.short_fingerprint, None,
+        "an announcement names no device"
+    );
 }
 
 #[tokio::test]

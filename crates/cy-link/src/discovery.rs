@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::lan::announce::{Announcement, FoundWindow};
 use crate::lan::interfaces::Eligible;
 use crate::lan::listen::Listeners;
+use crate::session::NetworkObservation;
 use crate::transport::{Acceptor, Route};
 
 /// How long to search for windows by default.
@@ -88,14 +89,15 @@ pub struct OpenedWindow {
 }
 
 impl Discovery {
-    /// The addresses a window may listen on.
+    /// The addresses a window may listen on: the eligible cards the shell reported in `observed` (the same
+    /// cards sync may use, so a card the shell leaves out, such as one on a public network, is never used).
     ///
     /// # Errors
     ///
     /// Returns `NO_ELIGIBLE_INTERFACE` when there is no usable local network.
-    pub fn addresses(&self) -> Result<Vec<Eligible>, LinkError> {
+    pub fn addresses(&self, observed: &[NetworkObservation]) -> Result<Vec<Eligible>, LinkError> {
         let addrs = match self {
-            Self::System => system_addresses(),
+            Self::System => reported(system_addresses(), observed),
             Self::Memory(_) => vec![Eligible {
                 interface: "lo".to_owned(),
                 index: LOOPBACK_INDEX,
@@ -111,13 +113,17 @@ impl Discovery {
         Ok(addrs)
     }
 
-    /// Listens on the eligible addresses and announces `announcement`.
+    /// Listens on the eligible addresses of the cards in `observed` and announces `announcement`.
     ///
     /// # Errors
     ///
     /// Returns [`LinkError`] when there is no usable network or the window cannot listen or announce.
-    pub async fn open(&self, announcement: &Announcement) -> Result<OpenedWindow, LinkError> {
-        let addrs = self.addresses()?;
+    pub async fn open(
+        &self,
+        announcement: &Announcement,
+        observed: &[NetworkObservation],
+    ) -> Result<OpenedWindow, LinkError> {
+        let addrs = self.addresses(observed)?;
         let listeners = Listeners::bind(&addrs)
             .await
             .map_err(|_| LinkError::no_interface("the pairing window could not start listening"))?;
@@ -161,13 +167,18 @@ impl Discovery {
         }
     }
 
-    /// The windows found within `limit`; once one appears, others are collected for [`BROWSE_SETTLE`] more.
+    /// The windows found within `limit` on the cards in `observed`; once one appears, others are collected for
+    /// [`BROWSE_SETTLE`] more.
     ///
     /// # Errors
     ///
     /// Returns [`LinkError`] when the search cannot start.
-    pub async fn browse(&self, limit: Duration) -> Result<Vec<FoundWindow>, LinkError> {
-        let source = self.source()?;
+    pub async fn browse(
+        &self,
+        limit: Duration,
+        observed: &[NetworkObservation],
+    ) -> Result<Vec<FoundWindow>, LinkError> {
+        let source = self.source(observed)?;
         let mut found: Vec<FoundWindow> = Vec::new();
         let deadline = tokio::time::Instant::now() + limit;
         let mut settle: Option<tokio::time::Instant> = None;
@@ -184,12 +195,20 @@ impl Discovery {
         }
     }
 
-    fn source(&self) -> Result<Source, LinkError> {
+    fn source(&self, observed: &[NetworkObservation]) -> Result<Source, LinkError> {
         match self {
-            Self::System => system_browser(&self.addresses()?),
+            Self::System => system_browser(&self.addresses(observed)?),
             Self::Memory(directory) => Ok(Source::Memory(directory.clone())),
         }
     }
+}
+
+/// The addresses of `eligible` whose card the shell reported in `observed`.
+fn reported(eligible: Vec<Eligible>, observed: &[NetworkObservation]) -> Vec<Eligible> {
+    eligible
+        .into_iter()
+        .filter(|addr| observed.iter().any(|seen| seen.interface == addr.interface))
+        .collect()
 }
 
 /// Adds `window` to `found`; `true` when it is a window not seen before. A record of a known window that shares
@@ -323,8 +342,10 @@ mod tests {
     use std::net::IpAddr;
     use std::time::Duration;
 
-    use super::{Discovery, FoundWindow, MAX_FALLBACKS, WindowDirectory, note_window};
+    use super::{Discovery, FoundWindow, MAX_FALLBACKS, WindowDirectory, note_window, reported};
     use crate::lan::announce::Announcement;
+    use crate::lan::interfaces::Eligible;
+    use crate::session::NetworkObservation;
     use crate::transport::Route;
 
     fn record(random: u8, last: &[u8], port: u16) -> FoundWindow {
@@ -385,7 +406,6 @@ mod tests {
 
     fn announcement(random: u8) -> Announcement {
         Announcement {
-            short_fingerprint: "ABCD".to_owned(),
             remaining_s: 60,
             window_random: [random; 16],
         }
@@ -395,8 +415,8 @@ mod tests {
     async fn a_window_opened_in_memory_is_found_until_it_closes() {
         let discovery = Discovery::Memory(WindowDirectory::default());
 
-        let opened = discovery.open(&announcement(1)).await.unwrap();
-        let found = discovery.browse(Duration::from_secs(5)).await.unwrap();
+        let opened = discovery.open(&announcement(1), &[]).await.unwrap();
+        let found = discovery.browse(Duration::from_secs(5), &[]).await.unwrap();
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].announcement, announcement(1));
@@ -404,7 +424,7 @@ mod tests {
         drop(opened);
         assert!(
             discovery
-                .browse(Duration::from_millis(200))
+                .browse(Duration::from_millis(200), &[])
                 .await
                 .unwrap()
                 .is_empty()
@@ -414,9 +434,37 @@ mod tests {
     #[tokio::test]
     async fn the_system_never_offers_loopback() {
         // A CI container may have no eligible card at all; then the error is the documented one.
-        match Discovery::System.addresses() {
+        let observed: Vec<NetworkObservation> = super::system_addresses()
+            .into_iter()
+            .map(|card| seen(&card.interface))
+            .collect();
+        match Discovery::System.addresses(&observed) {
             Ok(addrs) => assert!(addrs.iter().all(|a| !a.addr.is_loopback())),
             Err(error) => assert_eq!(error.code, "NO_ELIGIBLE_INTERFACE"),
         }
+    }
+
+    fn seen(interface: &str) -> NetworkObservation {
+        NetworkObservation {
+            interface: interface.to_owned(),
+            ssid: None,
+            gateway_mac: None,
+        }
+    }
+
+    #[test]
+    fn a_window_uses_only_the_cards_the_shell_reported() {
+        let card = |name: &str, last: u8| Eligible {
+            interface: name.to_owned(),
+            index: u32::from(last),
+            addr: IpAddr::from([192, 168, last, 2]),
+            prefix: 24,
+        };
+        let eligible = vec![card("wifi", 1), card("public", 2), card("wifi", 3)];
+
+        let kept = reported(eligible, &[seen("wifi"), seen("other")]);
+
+        assert_eq!(kept, vec![card("wifi", 1), card("wifi", 3)]);
+        assert!(reported(vec![card("public", 2)], &[]).is_empty());
     }
 }

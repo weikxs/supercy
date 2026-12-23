@@ -18,6 +18,30 @@ pub const WM_CONTEXTMENU: u32 = 0x007B;
 pub const WM_HOTKEY: u32 = 0x0312;
 pub const WM_CLIPBOARDUPDATE: u32 = 0x031D;
 pub const WM_APP: u32 = 0x8000;
+
+// The app's own messages: every `WM_APP + n` is listed here, so no two share a value.
+/// `WM_APP + 1`: the tray icon's callback.
+pub const WM_TRAY_CALLBACK: u32 = WM_APP + 1;
+/// `WM_APP + 2`: another start of Supercy asks this one to open the history (sent across
+/// processes: the value never changes).
+pub const WM_OPEN_HISTORY: u32 = WM_APP + 2;
+/// `WM_APP + 3`: sync or a pairing queued notes for the window thread.
+pub const WM_SYNC_NOTE: u32 = WM_APP + 3;
+/// `WM_APP + 4`: a network card or route changed.
+pub const WM_NETWORK_CHANGED: u32 = WM_APP + 4;
+/// `WM_APP + 5`: a text recognition finished; `wparam` is the job's number.
+pub const WM_TEXT_FOUND: u32 = WM_APP + 5;
+/// `WM_APP + 20`: the editor's text box finished; `wparam` keeps or drops the text.
+pub const WM_TEXT_DONE: u32 = WM_APP + 20;
+/// Every message above, for the test that they differ.
+pub const APP_MESSAGES: [u32; 6] = [
+    WM_TRAY_CALLBACK,
+    WM_OPEN_HISTORY,
+    WM_SYNC_NOTE,
+    WM_NETWORK_CHANGED,
+    WM_TEXT_FOUND,
+    WM_TEXT_DONE,
+];
 /// `WM_ACTIVATE`: the window lost activation.
 pub const WA_INACTIVE: usize = 0;
 
@@ -94,18 +118,12 @@ pub const MF_CHECKED: u32 = 0x8;
 pub const SM_CXSMICON: i32 = 49;
 /// The icon format version `CreateIconFromResourceEx` expects.
 pub const ICON_VERSION: u32 = 0x0003_0000;
-/// `WM_APP + 2`: another start of Supercy asks this one to open the history.
-pub const WM_OPEN_HISTORY: u32 = WM_APP + 2;
 pub const MF_POPUP: u32 = 0x10;
 pub const ES_MULTILINE: u32 = 0x0004;
 pub const ES_AUTOVSCROLL: u32 = 0x0040;
 pub const ES_READONLY: u32 = 0x0800;
 
-// Sync: the app's own messages, the devices and pairing windows, the tray notices.
-/// `WM_APP + 3`: sync or a pairing queued notes for the window thread.
-pub const WM_SYNC_NOTE: u32 = WM_APP + 3;
-/// `WM_APP + 4`: a network card or route changed.
-pub const WM_NETWORK_CHANGED: u32 = WM_APP + 4;
+// Sync: the devices and pairing windows, the tray notices.
 pub const WS_CAPTION: u32 = 0x00C0_0000;
 pub const WS_SYSMENU: u32 = 0x0008_0000;
 pub const WS_MINIMIZEBOX: u32 = 0x0002_0000;
@@ -133,3 +151,19 @@ pub const NIIF_INFO: u32 = 0x1;
 pub const NIIF_WARNING: u32 = 0x2;
 /// `NIN_BALLOONUSERCLICK` (`WM_USER + 5`): the notice was clicked.
 pub const NIN_BALLOONUSERCLICK: u32 = 0x0405;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_apps_own_messages_all_differ() {
+        let distinct: std::collections::HashSet<_> = APP_MESSAGES.iter().collect();
+        assert_eq!(distinct.len(), APP_MESSAGES.len());
+        assert!(
+            APP_MESSAGES
+                .iter()
+                .all(|message| (WM_APP..0xC000).contains(message))
+        );
+    }
+}

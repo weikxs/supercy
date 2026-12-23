@@ -29,12 +29,15 @@ ed25519-dalek = "3.0"
 getrandom = "0.3"
 hkdf = "0.12"
 hmac = "0.12"
-mdns-sd = { version = "0.21", default-features = false, features = ["async"] }
+libc = "0.2"
 netdev = "0.46"
 png = "0.17"
 # Draws the pairing QR code in the Windows and Linux shells; no image backend.
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
 sha2 = "0.10"
+socket2 = { version = "0.6", features = ["all"] }
+# Windows only: each mDNS packet's card and destination (WSARecvMsg), for cy-link's responder.
+socket-pktinfo = "0.4"
 snow = "0.10"
 # 0.4.0 exactly: the pairing code check goes through our own interface, so an upgrade is a
 # deliberate change with its own review.

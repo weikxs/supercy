@@ -104,6 +104,10 @@ pub struct SyncStrings {
     pub ask_leave: &'static str,
     /// Asks before forgetting the approved networks.
     pub ask_forget_networks: &'static str,
+    /// Asks before switching sync on from the tray.
+    pub ask_sync_on: &'static str,
+    /// Asks before approving the networks this computer is on, from the tray.
+    pub ask_this_network: &'static str,
     /// A device name that cannot be used.
     pub invalid_name: &'static str,
     /// Devices: no group yet.
@@ -124,6 +128,8 @@ pub struct SyncStrings {
     pub add_hint: &'static str,
     /// Pairing: `{}` is the one-time code.
     pub code: &'static str,
+    /// Pairing: `{}` is the window's code, chosen on the other device when several answer.
+    pub window_code: &'static str,
     /// Pairing: `{}` is this computer's short fingerprint.
     pub this_fingerprint: &'static str,
     /// Pairing: `{}` is the time left, as m:ss.
@@ -132,13 +138,16 @@ pub struct SyncStrings {
     pub peer_connected: &'static str,
     /// Pairing: a device tried a wrong code.
     pub wrong_code_tried: &'static str,
+    /// Pairing: another device was refused while this window was busy.
+    pub other_refused: &'static str,
     /// Pairing: looking for the other device's window.
     pub looking: &'static str,
     /// Pairing: several windows answered the code.
     pub choose_window: &'static str,
-    /// Pairing: a window found; `{}` its fingerprint, then the time left.
+    /// Pairing: a window found; `{}` its window code, then the time left.
     pub window_entry: &'static str,
-    /// Pairing: the check; `{}` the other device's name, its platform, the check code.
+    /// Pairing: the check; `{}` the other device's name, its platform, this computer's full
+    /// fingerprint, the other device's name again, its full fingerprint, the check code.
     pub check: &'static str,
     /// Pairing: the check codes match.
     pub they_match: &'static str,
@@ -251,6 +260,8 @@ pub(super) const SYNC_ENGLISH: SyncStrings = SyncStrings {
     ask_remove: "Remove {} from sync? It is disconnected at once and can never join again with this identity.",
     ask_leave: "Leave sync on this computer? Its sync identity and keys are forgotten; the history stays. The other devices list this computer until one of them removes it.",
     ask_forget_networks: "Forget every approved network? Sync stops listening until a network is approved again.",
+    ask_sync_on: "Switch sync on? This computer then sends and receives clipboard items with the paired devices on approved networks.",
+    ask_this_network: "Let sync use the network this computer is on now? Paired devices on it can then connect and sync clipboard items.",
     invalid_name: "A device name has 1 to 32 characters, without spaces at either end.",
     not_set_up_hint: "Not paired yet. Use Sync → Add a Device… or Join a Device…",
     another_device: "another device",
@@ -261,14 +272,16 @@ pub(super) const SYNC_ENGLISH: SyncStrings = SyncStrings {
     code_label: "Code or QR text from the other device:",
     add_hint: "On the other device choose Join a Device, then scan the QR code or type the code.",
     code: "Code: {}",
+    window_code: "Window code: {}",
     this_fingerprint: "This computer: {}",
     closes_in: "Closes in {}",
     peer_connected: "A device connected. Waiting for its code…",
     wrong_code_tried: "A device tried a wrong code (three close the window).",
+    other_refused: "Another device tried to connect while this one was pairing. If you did not expect that, cancel and start again.",
     looking: "Looking for the other device…",
-    choose_window: "Several devices are pairing. Choose the one the other screen shows, then Join.",
-    window_entry: "Device {} · closes in {}",
-    check: "Pairing with {} ({}).\nCheck code: {}\nDoes the other screen show the same check code?",
+    choose_window: "Several devices are pairing. Choose the window code the other screen shows, then Join.",
+    window_entry: "Window {} · closes in {}",
+    check: "Pairing with {} ({}).\nThis device: {}\n{}: {}\nCheck code: {}\nCheck that the other screen shows the same check code and the same two fingerprints.",
     they_match: "They Match",
     they_differ: "They Don't Match",
     waiting_other: "Waiting for the other device…",
@@ -351,6 +364,8 @@ pub(super) const SYNC_CHINESE: SyncStrings = SyncStrings {
     ask_remove: "要把 {} 移出同步吗？它会立即断开，且无法以当前身份再次加入。",
     ask_leave: "要在本机退出同步吗？本机的同步身份和密钥会被删除，历史记录保留。其他设备会继续列出本机，直到其中一台将它移除。",
     ask_forget_networks: "要忘记所有已批准的网络吗？在重新批准网络之前，同步将停止监听。",
+    ask_sync_on: "要开启同步吗？开启后，本机会在已批准的网络上与已配对的设备互相收发剪贴板条目。",
+    ask_this_network: "要允许同步使用本机当前所在的网络吗？此网络上已配对的设备将可以连接并同步剪贴板条目。",
     invalid_name: "设备名称为 1 到 32 个字符，首尾不能有空格。",
     not_set_up_hint: "尚未配对。请使用“同步 → 添加设备…”或“加入设备…”。",
     another_device: "另一台设备",
@@ -361,14 +376,16 @@ pub(super) const SYNC_CHINESE: SyncStrings = SyncStrings {
     code_label: "另一台设备的配对码或二维码文字：",
     add_hint: "在另一台设备上选择“加入设备”，然后扫描二维码或输入配对码。",
     code: "配对码：{}",
+    window_code: "窗口码：{}",
     this_fingerprint: "本机：{}",
     closes_in: "{} 后关闭",
     peer_connected: "有设备已连接，正在等待它的配对码…",
     wrong_code_tried: "有设备输入了错误的配对码（错误 3 次将关闭窗口）。",
+    other_refused: "配对期间有另一台设备尝试连接。如果这不在你的预料之中，请取消并重新开始。",
     looking: "正在查找另一台设备…",
-    choose_window: "有多台设备正在配对。请选择另一台设备屏幕上显示的那一台，然后点击“加入”。",
-    window_entry: "设备 {} · {} 后关闭",
-    check: "正在与 {}（{}）配对。\n校验码：{}\n另一台设备屏幕上的校验码是否相同？",
+    choose_window: "有多台设备正在配对。请选择另一台设备屏幕上显示的窗口码，然后点击“加入”。",
+    window_entry: "窗口 {} · {} 后关闭",
+    check: "正在与 {}（{}）配对。\n本机：{}\n{}：{}\n校验码：{}\n请确认另一台设备屏幕上显示的校验码和这两个指纹都与此处相同。",
     they_match: "一致",
     they_differ: "不一致",
     waiting_other: "正在等待另一台设备…",
@@ -421,6 +438,7 @@ mod tests {
                 sync.restorable,
                 sync.ask_remove,
                 sync.code,
+                sync.window_code,
                 sync.this_fingerprint,
                 sync.closes_in,
                 sync.paired,
@@ -431,7 +449,10 @@ mod tests {
             for text in [sync.window_entry, sync.joined_notice, sync.paused_notice] {
                 assert_eq!(text.matches("{}").count(), 2, "{text}");
             }
-            assert_eq!(sync.check.matches("{}").count(), 3);
+            assert_eq!(sync.check.matches("{}").count(), 6);
+            for text in [sync.ask_sync_on, sync.ask_this_network, sync.other_refused] {
+                assert!(!text.contains("{}"), "{text}");
+            }
             assert!(!sync.this_device.contains("PC"));
         }
     }

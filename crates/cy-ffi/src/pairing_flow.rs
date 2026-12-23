@@ -25,11 +25,15 @@ fn closed(reason: PairingCloseReason) -> PairingEvent {
     PairingEvent::Closed { reason }
 }
 
-fn confirm_event(peer: &PeerInfo, check_code: String) -> PairingEvent {
+/// The most windows with one label a join tries.
+const MAX_CANDIDATES: usize = 8;
+
+fn confirm_event(peer: &PeerInfo, check_code: String, own_fingerprint: String) -> PairingEvent {
     PairingEvent::ConfirmFingerprint {
         peer_name: peer.name.clone(),
         peer_platform: peer.platform.into(),
         fingerprint: peer.fingerprint.clone(),
+        own_fingerprint,
         check_code,
     }
 }
@@ -67,14 +71,16 @@ pub(crate) async fn forward_opener_events(
     core: SyncCore,
     mut queue: mpsc::Receiver<OpenerEvent>,
     observer: Arc<dyn PairingObserver>,
+    own_fingerprint: String,
 ) {
     while let Some(event) = queue.recv().await {
         let shown = match event {
             OpenerEvent::Connected => PairingEvent::PeerConnected,
             OpenerEvent::WrongCode => PairingEvent::WrongCode,
+            OpenerEvent::Refused => PairingEvent::OtherDeviceRefused,
             OpenerEvent::CheckCode { peer, sas, answer } => {
                 *lock(&core.hub.answer) = Some(answer);
-                confirm_event(&peer, sas)
+                confirm_event(&peer, sas, own_fingerprint.clone())
             }
         };
         observer.pairing_event(shown);
@@ -145,54 +151,98 @@ pub(crate) async fn run_join(
     join(&core, name, input, window.as_deref(), &observer).await
 }
 
-/// The window to join, or the event that ends the attempt.
-async fn target(
+/// The windows to try in turn, or the event that ends the attempt.
+async fn targets(
     core: &SyncCore,
     input: JoinInput,
     window: Option<&str>,
     observer: &Arc<dyn PairingObserver>,
-) -> Result<PairTarget, PairingEvent> {
+) -> Result<Vec<PairTarget>, PairingEvent> {
     let transport = core.hub.transport();
     let discovery = transport.pair;
+    // Only the cards the shell reported, as for sync (Windows leaves out public networks).
+    let networks = lock(&core.hub.networks).clone();
     match input {
         JoinInput::Qr(text) => {
             let local = discovery
-                .addresses()
+                .addresses(&networks)
                 .map_err(|_| closed(PairingCloseReason::Unreachable))?;
             PairTarget::from_invite(&text, &local)
+                .map(|target| vec![target])
                 .map_err(|_| closed(PairingCloseReason::Unreachable))
         }
         JoinInput::Code(typed) => {
             let found: Vec<FoundWindow> = discovery
-                .browse(transport.browse)
+                .browse(transport.browse, &networks)
                 .await
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|found| {
-                    window.is_none_or(|chosen| {
-                        found
-                            .announcement
-                            .short_fingerprint
-                            .eq_ignore_ascii_case(chosen)
-                    })
-                })
-                .collect();
-            match found.as_slice() {
-                [] => Err(closed(PairingCloseReason::Unreachable)),
-                [one] => Ok(PairTarget::with_code(one, &typed)),
-                several => {
-                    let windows = several
-                        .iter()
-                        .map(|found| PairingWindowInfo {
-                            short_fingerprint: found.announcement.short_fingerprint.clone(),
-                            remaining_seconds: found.announcement.remaining_s,
-                        })
-                        .collect();
+                .unwrap_or_default();
+            match candidates(found, window) {
+                Ok(chosen) if chosen.is_empty() => Err(closed(PairingCloseReason::Unreachable)),
+                Ok(chosen) => Ok(chosen
+                    .iter()
+                    .map(|found| PairTarget::with_code(found, &typed))
+                    .collect()),
+                Err(windows) => {
                     observer.pairing_event(PairingEvent::ChooseWindow { windows });
                     Err(closed(PairingCloseReason::SeveralWindows))
                 }
             }
         }
+    }
+}
+
+/// The windows of `found` to try: those with the `chosen` label, or all when they show a single label (a
+/// window and others announced under its label: the code check tells them apart). `Err` lists the labels to
+/// choose from when several are shown and none was chosen.
+pub(crate) fn candidates(
+    found: Vec<FoundWindow>,
+    chosen: Option<&str>,
+) -> Result<Vec<FoundWindow>, Vec<PairingWindowInfo>> {
+    let kept: Vec<FoundWindow> = found
+        .into_iter()
+        .filter(|f| chosen.is_none_or(|label| f.announcement.label().eq_ignore_ascii_case(label)))
+        .take(MAX_CANDIDATES)
+        .collect();
+    let mut labels: Vec<PairingWindowInfo> = Vec::new();
+    for window in &kept {
+        let label = window.announcement.label();
+        if !labels.iter().any(|known| known.label == label) {
+            labels.push(PairingWindowInfo {
+                label,
+                remaining_seconds: window.announcement.remaining_s,
+            });
+        }
+    }
+    if chosen.is_none() && labels.len() > 1 {
+        return Err(labels);
+    }
+    Ok(kept)
+}
+
+/// Whether a failed attempt lets the next window with the same label be tried: the window was not the
+/// right one, or not there. Once the person was asked, or the right window refused, the join ends.
+fn try_next(outcome: &JoinPairOutcome) -> bool {
+    match outcome {
+        JoinPairOutcome::Busy
+        | JoinPairOutcome::WrongCode
+        | JoinPairOutcome::Unreachable
+        | JoinPairOutcome::Lost => true,
+        JoinPairOutcome::Stopped(code) => matches!(
+            code,
+            ErrorCode::NotInGroup | ErrorCode::Protocol | ErrorCode::VersionMismatch
+        ),
+        JoinPairOutcome::Paired { .. } => false,
+    }
+}
+
+/// How much a failure tells the person: a wrong code first, then a busy window, a stop, a lost connection.
+fn telling(outcome: &JoinPairOutcome) -> u8 {
+    match outcome {
+        JoinPairOutcome::WrongCode => 4,
+        JoinPairOutcome::Busy => 3,
+        JoinPairOutcome::Stopped(_) => 2,
+        JoinPairOutcome::Lost => 1,
+        JoinPairOutcome::Unreachable | JoinPairOutcome::Paired { .. } => 0,
     }
 }
 
@@ -203,8 +253,8 @@ async fn join(
     window: Option<&str>,
     observer: &Arc<dyn PairingObserver>,
 ) -> PairingEvent {
-    let target = match target(core, input, window, observer).await {
-        Ok(target) => target,
+    let targets = match targets(core, input, window, observer).await {
+        Ok(targets) => targets,
         Err(event) => return event,
     };
     let joiner = Joiner {
@@ -212,21 +262,45 @@ async fn join(
         platform: Platform::current(),
         timers: core.hub.transport().pair_timers,
     };
+    let mut failure = JoinPairOutcome::Unreachable;
+    for target in &targets {
+        let outcome = join_one(core, target, &joiner, observer).await;
+        if !try_next(&outcome) {
+            return shown(core, outcome);
+        }
+        if telling(&outcome) >= telling(&failure) {
+            failure = outcome;
+        }
+    }
+    shown(core, failure)
+}
+
+/// One attempt at `target`.
+async fn join_one(
+    core: &SyncCore,
+    target: &PairTarget,
+    joiner: &Joiner,
+    observer: &Arc<dyn PairingObserver>,
+) -> JoinPairOutcome {
     let (asking, shell) = (core.clone(), Arc::clone(observer));
-    let decide = move |peer: PeerInfo, sas: String| async move {
+    let decide = move |peer: PeerInfo, sas: String, own: String| async move {
         let (answer, decision) = oneshot::channel();
         *lock(&asking.hub.answer) = Some(answer);
-        shell.pairing_event(confirm_event(&peer, sas));
+        shell.pairing_event(confirm_event(&peer, sas, own));
         decision.await.unwrap_or(false)
     };
-    let outcome = join_pair(
-        &target,
-        &joiner,
+    join_pair(
+        target,
+        joiner,
         || SystemClock.now_ms(),
         decide,
         &|_: &Group| {},
     )
-    .await;
+    .await
+}
+
+/// The event for how joining ended, setting up sync when it paired.
+fn shown(core: &SyncCore, outcome: JoinPairOutcome) -> PairingEvent {
     match outcome {
         JoinPairOutcome::Paired {
             peer,
@@ -268,7 +342,84 @@ fn set_up_joined(
 
 #[cfg(test)]
 mod tests {
+    use std::net::IpAddr;
+
+    use cy_link::lan::announce::{Announcement, window_label};
+    use cy_link::transport::Route;
+
     use super::*;
+
+    fn window(random: u8, last: u8) -> FoundWindow {
+        FoundWindow {
+            announcement: Announcement {
+                remaining_s: 60,
+                window_random: [random; 16],
+            },
+            route: Route::Lan {
+                addrs: vec![(IpAddr::from([192, 168, 1, last]), None)],
+                port: 4000,
+            },
+            fallbacks: Vec::new(),
+        }
+    }
+
+    fn routes(windows: &[FoundWindow]) -> Vec<IpAddr> {
+        windows
+            .iter()
+            .filter_map(|w| match &w.route {
+                Route::Lan { addrs, .. } => addrs.first().map(|(addr, _)| *addr),
+                Route::Direct { .. } => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_window_is_chosen_by_the_label_its_opener_shows() {
+        let (real, other) = (window(1, 20), window(2, 30));
+        let label = window_label(&[1; 16]);
+        assert_ne!(label, window_label(&[2; 16]));
+
+        let several = candidates(vec![real.clone(), other.clone()], None).unwrap_err();
+        assert_eq!(several.len(), 2);
+        assert!(several.iter().any(|w| w.label == label));
+
+        let chosen = candidates(vec![other, real.clone()], Some(&label.to_lowercase())).unwrap();
+        assert_eq!(routes(&chosen), routes(&[real]));
+    }
+
+    #[test]
+    fn a_spoof_under_the_same_label_does_not_hide_the_real_window() {
+        // The spoof copies the real window's random value, so it shows the same label: both are tried.
+        let (spoof, real) = (window(1, 66), window(1, 20));
+
+        let tried = candidates(vec![spoof.clone(), real.clone()], None).unwrap();
+        assert_eq!(routes(&tried), routes(&[spoof, real]));
+
+        let flood: Vec<FoundWindow> = (0..20).map(|n| window(1, n)).collect();
+        assert_eq!(candidates(flood, None).unwrap().len(), MAX_CANDIDATES);
+        assert!(candidates(Vec::new(), None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn only_failures_that_point_elsewhere_try_the_next_window() {
+        for next in [
+            JoinPairOutcome::Busy,
+            JoinPairOutcome::WrongCode,
+            JoinPairOutcome::Unreachable,
+            JoinPairOutcome::Lost,
+            JoinPairOutcome::Stopped(ErrorCode::NotInGroup),
+        ] {
+            assert!(try_next(&next), "{next:?}");
+        }
+        for last in [
+            JoinPairOutcome::Stopped(ErrorCode::SasMismatch),
+            JoinPairOutcome::Stopped(ErrorCode::AlreadyMember),
+            JoinPairOutcome::Stopped(ErrorCode::Removed),
+        ] {
+            assert!(!try_next(&last), "{last:?}");
+        }
+        assert!(telling(&JoinPairOutcome::WrongCode) > telling(&JoinPairOutcome::Unreachable));
+    }
 
     #[test]
     fn every_close_reason_and_code_has_a_reason_for_the_shell() {

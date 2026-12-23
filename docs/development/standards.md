@@ -95,9 +95,11 @@ Enforced by `make privacy` (pre-commit hook) and review.
   size limit, never panics, and gets a fuzz target before the first release.
 - Network: listen only while sync is enabled or a pairing window is open, only on private addresses of
   physical interfaces.
-- `unsafe` is forbidden in the workspace, with two exceptions: the FFI crate, only for generated binding code,
-  and the `win` module of the Windows shell (`apps/windows/src/win`), only to call Win32 functions, each call
-  in a small function with a safe signature.
+- `unsafe` is forbidden in the workspace, with three exceptions: the FFI crate, only for generated binding code;
+  the `win` module of the Windows shell (`apps/windows/src/win`), only to call Win32 functions, each call
+  in a small function with a safe signature; and the `raw` module of cy-link's mDNS socket
+  (`crates/cy-link/src/lan/mdns/socket.rs`), only for `setsockopt` and reading the fully initialised
+  `recvmsg` buffers on Linux and macOS.
 
 ## 6. Supply chain
 

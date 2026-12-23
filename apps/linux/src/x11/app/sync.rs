@@ -51,6 +51,10 @@ enum Ask {
     Leave,
     /// Forget every approved network.
     ForgetNetworks,
+    /// Switch sync on (from the tray, which any client of the session bus can click).
+    SyncOn,
+    /// Approve the networks this computer is on now (from the tray, likewise).
+    ApproveNetworks,
 }
 
 /// Sync's part of the app.
@@ -116,13 +120,19 @@ impl App {
         })
     }
 
-    /// An entry of the Sync menu.
+    /// An entry of the Sync menu. Switching sync on and approving a network ask first: any
+    /// client of the session bus can click the tray's entries, so only a yes in the dialog does
+    /// them.
     pub(super) fn sync_menu(self: &Rc<Self>, item: SyncItem) {
         let settings = self.engine.settings().ok();
         let done = match item {
             SyncItem::Enabled => {
-                let on = settings.is_some_and(|settings| settings.sync_enabled);
-                self.engine.set_sync_enabled(!on).map(|_| ())
+                if settings.is_some_and(|settings| settings.sync_enabled) {
+                    self.engine.set_sync_enabled(false).map(|_| ())
+                } else {
+                    self.ask(Ask::SyncOn);
+                    Ok(())
+                }
             }
             SyncItem::Paused => {
                 let paused = settings.is_some_and(|settings| settings.sync_paused);
@@ -133,7 +143,8 @@ impl App {
                 if on_this_network(&networks) {
                     self.engine.forget_current_networks().map(|_| ())
                 } else {
-                    self.engine.approve_current_networks().map(|_| ())
+                    self.ask(Ask::ApproveNetworks);
+                    Ok(())
                 }
             }
             SyncItem::ForgetNetworks => {
@@ -271,6 +282,8 @@ impl App {
             Ask::Remove { label, .. } => fill(sync.ask_remove, &[label]),
             Ask::Leave => sync.ask_leave.to_owned(),
             Ask::ForgetNetworks => sync.ask_forget_networks.to_owned(),
+            Ask::SyncOn => sync.ask_sync_on.to_owned(),
+            Ask::ApproveNetworks => sync.ask_this_network.to_owned(),
         };
         let weak = Rc::downgrade(self);
         dialogs::show(
@@ -293,6 +306,8 @@ impl App {
             Ask::Remove { id, .. } => self.engine.remove_device(id),
             Ask::Leave => self.engine.leave_sync(),
             Ask::ForgetNetworks => self.engine.forget_all_networks().map(|_| ()),
+            Ask::SyncOn => self.engine.set_sync_enabled(true).map(|_| ()),
+            Ask::ApproveNetworks => self.engine.approve_current_networks().map(|_| ()),
         };
         if let Err(error) = done {
             self.sync_error(&error.to_string());

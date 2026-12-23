@@ -523,15 +523,17 @@ fn several_windows_ask_which_one() {
         Heard::Pairing(PairingEvent::ChooseWindow { windows }) => Some(windows),
         _ => None,
     });
-    assert_eq!(windows.unwrap().len(), 2);
+    let windows = windows.unwrap();
+    assert_eq!(windows.len(), 2);
+    assert!(windows.iter().any(|w| w.label == first.window_label));
 
-    // Choosing the Mac's window, the person declines the check code: nothing is stored.
+    // Choosing the Mac's window by the label it shows, the person declines the check code: nothing is stored.
     laptop
         .engine
         .join_pairing(
             "Demo Laptop".into(),
             first.code,
-            Some(first.short_fingerprint.to_lowercase()),
+            Some(first.window_label.to_lowercase()),
             joining.clone(),
         )
         .unwrap();

@@ -29,6 +29,8 @@ pub enum Stage {
         code: String,
         /// This PC's short fingerprint.
         short_fingerprint: String,
+        /// The window code the other device picks when several windows answer its code.
+        window_label: String,
         /// When the window closes.
         expires_at_ms: u64,
     },
@@ -44,6 +46,10 @@ pub enum Stage {
         platform: DevicePlatform,
         /// The six-digit check code.
         check_code: String,
+        /// The other device's full fingerprint.
+        fingerprint: String,
+        /// This PC's full fingerprint, which the other device shows.
+        own_fingerprint: String,
     },
     /// Answered; waiting for the other device.
     Answered,
@@ -82,6 +88,9 @@ pub struct Pairing {
     role: Role,
     stage: Stage,
     happened: Option<Happened>,
+    /// Another device tried to connect while this window was pairing (adding); the warning
+    /// stays until the pairing ends.
+    refused_other: bool,
 }
 
 impl Pairing {
@@ -92,6 +101,7 @@ impl Pairing {
             role,
             stage: Stage::Ready,
             happened: None,
+            refused_other: false,
         }
     }
 
@@ -110,9 +120,11 @@ impl Pairing {
     /// The window opened with `invite` (adding).
     pub fn opened(&mut self, invite: &PairingInvite) {
         self.happened = None;
+        self.refused_other = false;
         self.stage = Stage::Open {
             code: invite.code.clone(),
             short_fingerprint: invite.short_fingerprint.clone(),
+            window_label: invite.window_label.clone(),
             expires_at_ms: invite.expires_at_ms,
         };
     }
@@ -140,16 +152,20 @@ impl Pairing {
         match event {
             PairingEvent::PeerConnected => self.happened = Some(Happened::PeerConnected),
             PairingEvent::WrongCode => self.happened = Some(Happened::WrongCode),
+            PairingEvent::OtherDeviceRefused => self.refused_other = true,
             PairingEvent::ConfirmFingerprint {
                 peer_name,
                 peer_platform,
+                fingerprint,
+                own_fingerprint,
                 check_code,
-                ..
             } => {
                 self.stage = Stage::Confirming {
                     peer: peer_name,
                     platform: peer_platform,
                     check_code,
+                    fingerprint,
+                    own_fingerprint,
                 };
             }
             PairingEvent::ChooseWindow { windows } => self.stage = Stage::Choosing(windows),
@@ -187,9 +203,20 @@ impl Pairing {
         }
     }
 
-    /// The window's status text at `now_ms`.
+    /// The window's status text at `now_ms`, with the warning that another device tried to
+    /// connect while the pairing runs.
     #[must_use]
     pub fn status(&self, now_ms: u64, strings: &SyncStrings) -> String {
+        let status = self.stage_status(now_ms, strings);
+        if self.refused_other && self.role == Role::Add && self.is_running() {
+            format!("{status}\n{}", strings.other_refused)
+        } else {
+            status
+        }
+    }
+
+    /// The text for where the pairing stands at `now_ms`.
+    fn stage_status(&self, now_ms: u64, strings: &SyncStrings) -> String {
         match &self.stage {
             Stage::Ready => match self.role {
                 Role::Add => strings.add_hint.to_owned(),
@@ -198,10 +225,12 @@ impl Pairing {
             Stage::Open {
                 code,
                 short_fingerprint,
+                window_label,
                 expires_at_ms,
             } => {
                 let mut lines = vec![
                     fill(strings.code, &[&group_digits(code, 4)]),
+                    fill(strings.window_code, &[window_label]),
                     fill(strings.this_fingerprint, &[short_fingerprint]),
                     fill(strings.closes_in, &[&countdown(*expires_at_ms, now_ms)]),
                     strings.add_hint.to_owned(),
@@ -219,12 +248,17 @@ impl Pairing {
                 peer,
                 platform,
                 check_code,
+                fingerprint,
+                own_fingerprint,
             } => fill(
                 strings.check,
                 &[
                     peer,
                     platform_name(*platform, strings),
                     &group_digits(check_code, 3),
+                    own_fingerprint,
+                    peer,
+                    fingerprint,
                 ],
             ),
             Stage::Answered => strings.waiting_other.to_owned(),
@@ -242,10 +276,7 @@ impl Pairing {
                 .map(|window| {
                     fill(
                         strings.window_entry,
-                        &[
-                            &window.short_fingerprint,
-                            &countdown_seconds(window.remaining_seconds),
-                        ],
+                        &[&window.label, &countdown_seconds(window.remaining_seconds)],
                     )
                 })
                 .collect(),
@@ -253,13 +284,11 @@ impl Pairing {
         }
     }
 
-    /// The short fingerprint of the window at `row` of the list.
+    /// The window code of the window at `row` of the list.
     #[must_use]
     pub fn chosen_window(&self, row: usize) -> Option<String> {
         match &self.stage {
-            Stage::Choosing(windows) => windows
-                .get(row)
-                .map(|window| window.short_fingerprint.clone()),
+            Stage::Choosing(windows) => windows.get(row).map(|window| window.label.clone()),
             _ => None,
         }
     }
@@ -317,6 +346,7 @@ mod tests {
             qr_text: "supercy-pair:demo".into(),
             code: "12345678".into(),
             short_fingerprint: "1A2B".into(),
+            window_label: "K7QM".into(),
             expires_at_ms: NOW + 120_000,
         }
     }
@@ -331,7 +361,10 @@ mod tests {
         pairing.opened(&invite());
         assert!(pairing.is_running() && !pairing.controls().can_start);
         let status = pairing.status(NOW + 1_000, strings);
-        assert!(status.starts_with("Code: 1234 5678\nThis PC: 1A2B\nCloses in 1:59\n"));
+        assert!(
+            status
+                .starts_with("Code: 1234 5678\nWindow code: K7QM\nThis PC: 1A2B\nCloses in 1:59\n")
+        );
         pairing.event(PairingEvent::PeerConnected);
         assert!(
             pairing
@@ -347,13 +380,14 @@ mod tests {
         pairing.event(PairingEvent::ConfirmFingerprint {
             peer_name: "Demo Laptop".into(),
             peer_platform: DevicePlatform::MacOs,
-            fingerprint: "1A2B-0000".into(),
+            fingerprint: "C3D4-0000".into(),
+            own_fingerprint: "1A2B-0000".into(),
             check_code: "123456".into(),
         });
         assert!(pairing.controls().can_answer);
         assert_eq!(
             pairing.status(NOW, strings),
-            "Pairing with Demo Laptop (macOS).\nCheck code: 123 456\nDoes the other screen show the same check code?"
+            "Pairing with Demo Laptop (macOS).\nCheck code: 123 456\nThis PC: 1A2B-0000\nDemo Laptop: C3D4-0000\nCheck that the other device shows the same check code and these two fingerprints, swapped."
         );
         pairing.answered();
         assert_eq!(pairing.stage(), &Stage::Answered);
@@ -384,11 +418,11 @@ mod tests {
         pairing.event(PairingEvent::ChooseWindow {
             windows: vec![
                 PairingWindowInfo {
-                    short_fingerprint: "1A2B".into(),
+                    label: "K7QM".into(),
                     remaining_seconds: 95,
                 },
                 PairingWindowInfo {
-                    short_fingerprint: "C3D4".into(),
+                    label: "R2XD".into(),
                     remaining_seconds: 30,
                 },
             ],
@@ -402,11 +436,11 @@ mod tests {
         assert_eq!(
             pairing.window_rows(strings),
             [
-                "Device 1A2B · closes in 1:35",
-                "Device C3D4 · closes in 0:30"
+                "Window K7QM · closes in 1:35",
+                "Window R2XD · closes in 0:30"
             ]
         );
-        assert_eq!(pairing.chosen_window(1), Some("C3D4".into()));
+        assert_eq!(pairing.chosen_window(1), Some("R2XD".into()));
         assert_eq!(pairing.chosen_window(2), None);
         pairing.joining();
         assert!(pairing.window_rows(strings).is_empty());
@@ -418,6 +452,40 @@ mod tests {
         assert!(pairing.controls().can_start);
         pairing.failed();
         assert_eq!(pairing.stage(), &Stage::Ready);
+    }
+
+    #[test]
+    fn a_refused_device_warns_until_the_pairing_ends() {
+        let strings = english();
+        let mut pairing = Pairing::new(Role::Add);
+        pairing.opened(&invite());
+        pairing.event(PairingEvent::OtherDeviceRefused);
+        assert!(
+            pairing
+                .status(NOW, strings)
+                .ends_with(strings.other_refused)
+        );
+        pairing.event(PairingEvent::PeerConnected);
+        assert!(
+            pairing
+                .status(NOW, strings)
+                .ends_with(strings.other_refused)
+        );
+        pairing.event(PairingEvent::ConfirmFingerprint {
+            peer_name: "Demo Laptop".into(),
+            peer_platform: DevicePlatform::Linux,
+            fingerprint: "C3D4-0000".into(),
+            own_fingerprint: "1A2B-0000".into(),
+            check_code: "654321".into(),
+        });
+        let status = pairing.status(NOW, strings);
+        assert!(status.contains("C3D4-0000") && status.ends_with(strings.other_refused));
+        pairing.event(PairingEvent::Closed {
+            reason: PairingCloseReason::Cancelled,
+        });
+        assert_eq!(pairing.status(NOW, strings), strings.closed_cancelled);
+        pairing.opened(&invite());
+        assert!(!pairing.status(NOW, strings).contains(strings.other_refused));
     }
 
     #[test]

@@ -390,6 +390,10 @@ pub struct SyncStrings {
     pub code: &'static str,
     /// Pairing: `{}` is this PC's short fingerprint.
     pub this_fingerprint: &'static str,
+    /// Pairing: `{}` is the window code the other device picks when several windows answer.
+    pub window_code: &'static str,
+    /// Pairing: another device tried to connect while this window was pairing.
+    pub other_refused: &'static str,
     /// Pairing: `{}` is the time left, as m:ss.
     pub closes_in: &'static str,
     /// Pairing: a device connected to the window.
@@ -400,9 +404,10 @@ pub struct SyncStrings {
     pub looking: &'static str,
     /// Pairing: several windows answered the code.
     pub choose_window: &'static str,
-    /// Pairing: a window found; `{}` its fingerprint, then the time left.
+    /// Pairing: a window found; `{}` its window code, then the time left.
     pub window_entry: &'static str,
-    /// Pairing: the check; `{}` the other device's name, its platform, the check code.
+    /// Pairing: the check; `{}` the other device's name, its platform, the check code, this
+    /// PC's fingerprint, the other device's name again and its fingerprint.
     pub check: &'static str,
     /// Pairing: the check codes match.
     pub they_match: &'static str,
@@ -523,16 +528,18 @@ const SYNC_ENGLISH: SyncStrings = SyncStrings {
     show_code: "Show Code",
     join: "Join",
     code_label: "Code or QR text from the other device:",
-    add_hint: "On the other device choose Join a Device, then scan the QR code or type the code.",
+    add_hint: "On the other device choose Join a Device, then scan the QR code or type the code. If it asks, choose this window code.",
     code: "Code: {}",
     this_fingerprint: "This PC: {}",
+    window_code: "Window code: {}",
+    other_refused: "Another device tried to connect while this one was pairing. If you did not expect that, cancel and start again.",
     closes_in: "Closes in {}",
     peer_connected: "A device connected. Waiting for its code…",
     wrong_code_tried: "A device tried a wrong code (three close the window).",
     looking: "Looking for the other device…",
-    choose_window: "Several devices are pairing. Choose the one the other screen shows, then Join.",
-    window_entry: "Device {} · closes in {}",
-    check: "Pairing with {} ({}).\nCheck code: {}\nDoes the other screen show the same check code?",
+    choose_window: "Several devices are pairing. Choose the window code the other screen shows, then Join.",
+    window_entry: "Window {} · closes in {}",
+    check: "Pairing with {} ({}).\nCheck code: {}\nThis PC: {}\n{}: {}\nCheck that the other device shows the same check code and these two fingerprints, swapped.",
     they_match: "They Match",
     they_differ: "They Don't Match",
     waiting_other: "Waiting for the other device…",
@@ -623,16 +630,18 @@ const SYNC_CHINESE: SyncStrings = SyncStrings {
     show_code: "显示配对码",
     join: "加入",
     code_label: "另一台设备的配对码或二维码文字：",
-    add_hint: "在另一台设备上选择“加入设备”，然后扫描二维码或输入配对码。",
+    add_hint: "在另一台设备上选择“加入设备”，然后扫描二维码或输入配对码。如果它要求选择，请选这个窗口码。",
     code: "配对码：{}",
     this_fingerprint: "本机：{}",
+    window_code: "窗口码：{}",
+    other_refused: "本机配对时，另有一台设备试图连接。如果这不在你的预料之中，请取消并重新开始。",
     closes_in: "{} 后关闭",
     peer_connected: "有设备已连接，正在等待它的配对码…",
     wrong_code_tried: "有设备输入了错误的配对码（错误 3 次将关闭窗口）。",
     looking: "正在查找另一台设备…",
-    choose_window: "有多台设备正在配对。请选择另一台设备屏幕上显示的那一台，然后点击“加入”。",
-    window_entry: "设备 {} · {} 后关闭",
-    check: "正在与 {}（{}）配对。\n校验码：{}\n另一台设备屏幕上的校验码是否相同？",
+    choose_window: "有多台设备正在配对。请选择另一台设备屏幕上显示的窗口码，然后点击“加入”。",
+    window_entry: "窗口 {} · {} 后关闭",
+    check: "正在与 {}（{}）配对。\n校验码：{}\n本机：{}\n{}：{}\n请确认另一台设备显示相同的校验码，以及这两个指纹（位置对调）。",
     they_match: "一致",
     they_differ: "不一致",
     waiting_other: "正在等待另一台设备…",
@@ -736,6 +745,7 @@ mod tests {
                 sync.ask_remove,
                 sync.code,
                 sync.this_fingerprint,
+                sync.window_code,
                 sync.closes_in,
                 sync.paired,
                 sync.removed_notice,
@@ -745,7 +755,8 @@ mod tests {
             for text in [sync.window_entry, sync.joined_notice, sync.paused_notice] {
                 assert_eq!(text.matches("{}").count(), 2, "{text}");
             }
-            assert_eq!(sync.check.matches("{}").count(), 3);
+            assert_eq!(sync.check.matches("{}").count(), 6);
+            assert!(!sync.other_refused.contains("{}"));
         }
         assert_eq!(ENGLISH.sync, SYNC_ENGLISH);
         assert_eq!(CHINESE.sync.menu, "同步");

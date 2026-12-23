@@ -144,8 +144,8 @@ final class DevicesViewModelTests: XCTestCase {
         control.pairing.code = "12345678"
         control.pairing.phase = .choose
         model.pollPairing()
-        model.choose(PairingState.Window(shortFingerprint: "91C4", remainingSeconds: 60))
-        XCTAssertEqual(control.requests.last, .joinPairing(name: "Demo Mac (2)", code: "12345678", window: "91C4"))
+        model.choose(PairingState.Window(label: "R2XD", remainingSeconds: 60))
+        XCTAssertEqual(control.requests.last, .joinPairing(name: "Demo Mac (2)", code: "12345678", window: "R2XD"))
     }
 
     func testAnEmptyOrLongNameIsRefusedBeforeAskingTheCore() {

@@ -36,7 +36,7 @@ enum SyncDemo {
     }
 
     static let invite = PairingInvite(qrText: "supercy-pair:v1:demo-window:12345678", code: "12345678",
-                                      shortFingerprint: "3F2A", expiresAtMs: demoNow + 119_000)
+                                      shortFingerprint: "3F2A", windowLabel: "K7QM", expiresAtMs: demoNow + 119_000)
 
     static func syncDevice(_ info: DeviceInfo) -> SyncDevice {
         SyncDevice(deviceId: info.id, name: info.name, shortFingerprint: info.shortFingerprint,

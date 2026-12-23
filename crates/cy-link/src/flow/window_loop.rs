@@ -39,12 +39,14 @@ pub(crate) enum Progress<O> {
 type Current<O> = Option<(ConnectionId, JoinHandle<()>, mpsc::Receiver<Progress<O>>)>;
 
 /// Runs a window until a session finishes (`Ok`) or the window closes (`Err`). Dropping the acceptor, once a
-/// code is verified, stops listening and announcing.
+/// code is verified, stops listening and announcing. `refused` hears of each connection turned away because
+/// the window was busy with another.
 pub(crate) async fn run_window<O: Send + 'static>(
     wait_ms: u64,
     timers: Timers,
     acceptor: Acceptor,
     serve: impl Fn(BoxLink, mpsc::Sender<Progress<O>>) -> JoinHandle<()>,
+    refused: impl Fn(),
 ) -> Result<O, CloseReason> {
     let started = Instant::now();
     let now = || u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -109,6 +111,7 @@ pub(crate) async fn run_window<O: Send + 'static>(
                         current = Some((id, serve(link, progress), reports));
                     }
                     Accept::Busy => {
+                        refused();
                         reply_busy(&busy, link);
                     }
                     Accept::Closed => {

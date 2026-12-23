@@ -52,5 +52,6 @@ public enum L10nKey: String, CaseIterable {
     case pairingMismatch, pairingConfirmTimeout, pairingTimeout, pairingBusy, pairingUnreachable
     case pairingSeveralWindows, pairingDeviceRemoved, pairingAlreadyMember, pairingGroupFull
     case pairingVersionMismatch, pairingWrongDevice, pairingCancelled, pairingFailed, deviceJoinedTitle
-    case devicePausedTitle, removedFromSyncTitle, removedFromSyncDetail, openDevices
+    case devicePausedTitle, removedFromSyncTitle, removedFromSyncDetail, openDevices, pairingWindowCode
+    case pairingOtherRefused
 }

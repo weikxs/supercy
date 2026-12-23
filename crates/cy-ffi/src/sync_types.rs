@@ -237,8 +237,11 @@ pub struct PairingInvite {
     pub qr_text: String,
     /// The 8-digit code for devices that cannot scan.
     pub code: String,
-    /// This device's short fingerprint, shown next to the code.
+    /// This device's short fingerprint.
     pub short_fingerprint: String,
+    /// The window's label, shown next to the code: the joining device picks the window that shows it.
+    /// It comes from the window's random value and changes with every window.
+    pub window_label: String,
     /// When the window closes (milliseconds since the Unix epoch).
     pub expires_at_ms: u64,
 }
@@ -247,6 +250,7 @@ impl std::fmt::Debug for PairingInvite {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PairingInvite")
             .field("short_fingerprint", &self.short_fingerprint)
+            .field("window_label", &self.window_label)
             .field("expires_at_ms", &self.expires_at_ms)
             .finish_non_exhaustive()
     }
@@ -255,8 +259,8 @@ impl std::fmt::Debug for PairingInvite {
 /// A pairing window found on the network.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct PairingWindowInfo {
-    /// The opening device's short fingerprint.
-    pub short_fingerprint: String,
+    /// The window's label, as the opening device shows it next to its code; join with it.
+    pub label: String,
     /// Seconds it said were left when it was announced.
     pub remaining_seconds: u32,
 }
@@ -305,6 +309,9 @@ pub enum PairingEvent {
     PeerConnected,
     /// A device tried a wrong code (the opening side; three close the window).
     WrongCode,
+    /// Another device tried to connect while the window was busy with one and was turned away (the
+    /// opening side): warn that someone else may be trying to pair.
+    OtherDeviceRefused,
     /// The code was right: show the other device and the check code, and ask the person whether
     /// the check code matches the other screen; answer with `confirm_pairing`.
     ConfirmFingerprint {
@@ -314,6 +321,8 @@ pub enum PairingEvent {
         peer_platform: DevicePlatform,
         /// Its full fingerprint.
         fingerprint: String,
+        /// This device's full fingerprint, which the other screen shows as the other device's.
+        own_fingerprint: String,
         /// The six-digit check code both screens show.
         check_code: String,
     },

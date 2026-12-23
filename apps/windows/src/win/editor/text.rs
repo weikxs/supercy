@@ -1,6 +1,6 @@
-use super::super::consts::WM_APP;
 use super::super::consts::WM_KEYDOWN;
 use super::super::consts::WM_SETFONT;
+use super::super::consts::WM_TEXT_DONE;
 use super::super::consts::WS_CHILD;
 use super::super::consts::WS_VISIBLE;
 use super::super::system::held_keys;
@@ -29,9 +29,6 @@ use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowTextLengthW;
 use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowTextW;
 use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;
-
-/// Sent to the editor by its text box: `wparam` is [`TEXT_KEEP`] or [`TEXT_DROP`].
-pub(super) const WM_TEXT_DONE: u32 = WM_APP + 20;
 
 pub(super) const TEXT_KEEP: usize = 1;
 
