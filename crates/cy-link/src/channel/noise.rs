@@ -23,6 +23,9 @@ const MAX_FRAME: usize = 65_535;
 const TAG_LEN: usize = 16;
 const LENGTH_PREFIX: usize = 4;
 const DRAIN_BUFFER: usize = 4096;
+/// The longest first message a busy window reads before it answers: the joiner's is an ephemeral key with
+/// an empty payload.
+const MAX_BUSY_FIRST: usize = 64;
 
 /// What a connection is for; part of the prologue, so the kinds never mix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,17 +73,20 @@ pub enum ChannelError {
 }
 
 /// Tells a connection that arrived while another is handled that the window is busy, before any handshake:
-/// an empty frame in place of the handshake's second message, which no Noise message can be. The caller limits
-/// how long this may take.
+/// an empty frame in place of the handshake's second message, which no Noise message can be. A first message
+/// longer than a joiner's is not read; the reply goes out at once. The caller limits how long this may take
+/// and how many such replies run at once.
 ///
 /// # Errors
 ///
 /// Returns the connection's error.
 pub async fn refuse_busy<S: AsyncRead + AsyncWrite + Unpin>(mut stream: S) -> std::io::Result<()> {
     // The joiner speaks first; answer its first message, so it reads the reply rather than a reset.
-    let len = stream.read_u16().await?;
-    let mut first = vec![0u8; usize::from(len)];
-    stream.read_exact(&mut first).await?;
+    let len = usize::from(stream.read_u16().await?);
+    if len <= MAX_BUSY_FIRST {
+        let mut first = [0u8; MAX_BUSY_FIRST];
+        stream.read_exact(&mut first[..len]).await?;
+    }
     stream.write_u16(0).await?;
     stream.flush().await?;
     stream.shutdown().await
@@ -290,6 +296,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin> SecureChannel<S> {
     /// Returns [`ChannelError::Tampered`] for a changed frame, [`ChannelError::TooLarge`], or a connection
     /// error.
     pub async fn recv(&mut self) -> Result<Zeroizing<Vec<u8>>, ChannelError> {
+        self.recv_at_most(MAX_MESSAGE).await
+    }
+
+    /// Receives one message of at most `max` bytes (and never more than [`MAX_MESSAGE`]); a longer one fails
+    /// with [`ChannelError::TooLarge`] before the rest of it is read.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::recv`].
+    pub async fn recv_at_most(&mut self, max: usize) -> Result<Zeroizing<Vec<u8>>, ChannelError> {
         let mut message = Zeroizing::new(Vec::new());
         let mut first = self.decrypt_frame().await?;
         if first.len() < LENGTH_PREFIX {
@@ -298,7 +314,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> SecureChannel<S> {
         let mut len = [0u8; LENGTH_PREFIX];
         len.copy_from_slice(&first[..LENGTH_PREFIX]);
         let total = usize::try_from(u32::from_be_bytes(len)).map_err(|_| ChannelError::TooLarge)?;
-        if total > MAX_MESSAGE || self.received.saturating_add(total) > MAX_SESSION {
+        if total > max.min(MAX_MESSAGE) || self.received.saturating_add(total) > MAX_SESSION {
             return Err(ChannelError::TooLarge);
         }
         message.extend_from_slice(&first[LENGTH_PREFIX..]);

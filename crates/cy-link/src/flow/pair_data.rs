@@ -3,6 +3,7 @@
 use ciborium::Value;
 use zeroize::Zeroizing;
 
+use crate::channel::MAX_CBOR_DEPTH;
 use crate::channel::introduction::Introduction;
 use crate::channel::message::wipe;
 use crate::group::{Group, MAX_EVENTS};
@@ -55,7 +56,8 @@ impl PairData {
 
     /// Reads a data message; `None` for anything malformed.
     pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
-        let mut message: Value = ciborium::de::from_reader(bytes).ok()?;
+        let mut message: Value =
+            ciborium::de::from_reader_with_recursion_limit(bytes, MAX_CBOR_DEPTH).ok()?;
         let data = Self::from_value(&message);
         wipe(&mut message);
         data

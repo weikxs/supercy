@@ -100,6 +100,9 @@ impl std::fmt::Debug for Confirmed {
     }
 }
 
+/// The largest message of the code check; anything longer is refused unread.
+const MAX_CODE_MESSAGE: usize = 1024;
+
 /// Runs the code check on an established channel.
 ///
 /// # Errors
@@ -109,15 +112,29 @@ pub async fn confirm_code<S: AsyncRead + AsyncWrite + Unpin>(
     channel: &mut SecureChannel<S>,
     check: CodeCheck<'_>,
 ) -> Result<Confirmed, CodeError> {
+    confirm_code_counting(channel, check, || {}).await
+}
+
+/// Runs the code check like [`confirm_code`]; on the opener, `guess_arrived` is called as soon as the other
+/// side's guess arrives, before anything is answered, so the window can count the guess whatever follows.
+///
+/// # Errors
+///
+/// Returns [`CodeError`].
+pub async fn confirm_code_counting<S: AsyncRead + AsyncWrite + Unpin>(
+    channel: &mut SecureChannel<S>,
+    check: CodeCheck<'_>,
+    guess_arrived: impl FnOnce(),
+) -> Result<Confirmed, CodeError> {
     match check {
         CodeCheck::Joiner(secret) => joiner(channel, secret).await,
         CodeCheck::Opener { secret, code } => {
-            opener(channel, |mode| match mode {
+            let secret_for = |mode| match mode {
                 MODE_PAIR_SECRET => Some(Secret::PairSecret(Zeroizing::new(*secret))),
                 MODE_PAIR_CODE => Some(Secret::PairCode(Zeroizing::new(code.to_owned()))),
                 _ => None,
-            })
-            .await
+            };
+            opener(channel, secret_for, guess_arrived).await
         }
     }
 }
@@ -154,6 +171,7 @@ async fn joiner<S: AsyncRead + AsyncWrite + Unpin>(
 async fn opener<S: AsyncRead + AsyncWrite + Unpin>(
     channel: &mut SecureChannel<S>,
     secret_for: impl Fn(u8) -> Option<Secret>,
+    guess_arrived: impl FnOnce(),
 ) -> Result<Confirmed, CodeError> {
     let (mode, inbound) = match receive(channel).await? {
         Message::CodeStart { mode, spake } => (mode, spake),
@@ -163,6 +181,7 @@ async fn opener<S: AsyncRead + AsyncWrite + Unpin>(
         let _ = send(channel, &Message::Error(ErrorCode::Protocol)).await;
         return Err(CodeError::Broken);
     };
+    guess_arrived();
     let (state, outbound) = Spake2::<Ed25519Group>::start_b(
         &Password::new(secret.password().as_slice()),
         &Identity::new(INITIATOR),
@@ -236,10 +255,14 @@ async fn send<S: AsyncRead + AsyncWrite + Unpin>(
         .map_err(|_| CodeError::Broken)
 }
 
+/// The next message of the code check: no larger than [`MAX_CODE_MESSAGE`], since nothing is proved yet.
 async fn receive<S: AsyncRead + AsyncWrite + Unpin>(
     channel: &mut SecureChannel<S>,
 ) -> Result<Message, CodeError> {
-    let bytes = channel.recv().await.map_err(|_| CodeError::Broken)?;
+    let bytes = channel
+        .recv_at_most(MAX_CODE_MESSAGE)
+        .await
+        .map_err(|_| CodeError::Broken)?;
     Message::decode(&bytes).ok_or(CodeError::Broken)
 }
 

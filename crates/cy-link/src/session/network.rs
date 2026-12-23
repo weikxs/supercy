@@ -11,6 +11,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
+use std::net::IpAddr;
 
 use zeroize::Zeroizing;
 
@@ -165,12 +166,20 @@ pub fn approved_addresses(
         .collect()
 }
 
+/// Whether a session whose local end is `local` runs on one of the `approved` addresses; an unknown local
+/// address is not.
+#[must_use]
+pub fn on_approved_network(local: Option<IpAddr>, approved: &[Eligible]) -> bool {
+    local.is_some_and(|local| approved.iter().any(|addr| addr.addr == local))
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::IpAddr;
 
     use super::{
         ApprovedNetworks, MAX_SSID_LEN, NetworkKey, NetworkObservation, approved_addresses,
+        on_approved_network,
     };
     use crate::lan::interfaces::Eligible;
 
@@ -241,5 +250,24 @@ mod tests {
         let revoked = approved.revoking(key.identify(&home).unwrap());
         assert!(approved_addresses(&cards, &[home], &key, &revoked).is_empty());
         assert!(approved_addresses(&cards, &[], &key, &approved).is_empty());
+    }
+
+    #[test]
+    fn a_session_stays_only_while_its_local_address_is_approved() {
+        let cards = [card("en0", [192, 168, 0, 20])];
+
+        assert!(on_approved_network(
+            Some(IpAddr::from([192, 168, 0, 20])),
+            &cards
+        ));
+        assert!(!on_approved_network(
+            Some(IpAddr::from([10, 0, 0, 7])),
+            &cards
+        ));
+        assert!(!on_approved_network(
+            Some(IpAddr::from([192, 168, 0, 20])),
+            &[]
+        ));
+        assert!(!on_approved_network(None, &cards));
     }
 }

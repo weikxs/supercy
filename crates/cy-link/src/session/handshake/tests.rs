@@ -1,8 +1,13 @@
 use std::sync::Mutex;
+use std::time::Duration;
 
-use tokio::io::duplex;
+use tokio::io::{AsyncReadExt, duplex};
+use tokio::time::Instant;
 
-use super::{MSG1_LEN, MSG2_LEN, REPLAY_CAPACITY, ReplayCache, decoy_reply, initiate, respond};
+use super::{
+    MSG1_LEN, MSG2_LEN, REPLAY_CAPACITY, ReplayCache, decoy_reply, initiate, linger, linger_for,
+    refusal_linger, respond,
+};
 use crate::session::slot::Slot;
 use crate::session::testing::{
     answer, first_message, founded, members_except, params, two_members,
@@ -221,4 +226,53 @@ fn decoy_replies_are_fresh_each_time() {
         0,
         "an X25519 public key, as a real reply carries"
     );
+}
+
+#[tokio::test]
+async fn a_refused_connection_stays_open_until_its_linger_ends() {
+    let (group, founder, _) = two_members();
+    let (_, stranger) = founded();
+    let (mut left, mut right) = duplex(4096);
+    let cache = Mutex::new(ReplayCache::default());
+    let bound = params(1, 7);
+    let members = members_except(&group, founder.device_id());
+    let founder_dx = founder.dx_public();
+    let (initiated, responded) = tokio::join!(
+        initiate(
+            &mut left,
+            stranger.exchange_secret(),
+            founder.device_id(),
+            &founder_dx,
+            &bound
+        ),
+        respond(
+            &mut right,
+            founder.exchange_secret(),
+            &members,
+            &bound,
+            &cache
+        ),
+    );
+    assert!(initiated.is_err() && responded.is_err());
+
+    let limit = Duration::from_millis(200);
+    let started = Instant::now();
+    let mut rest = Vec::new();
+    let ((), read) = tokio::join!(linger(&mut right, limit), left.read_to_end(&mut rest));
+
+    assert!(read.is_ok());
+    assert!(started.elapsed() >= limit, "not closed at once");
+}
+
+#[test]
+fn a_refusal_lingers_between_half_the_start_time_and_all_of_it() {
+    let start = Duration::from_secs(10);
+
+    assert_eq!(linger_for(start, 0), Duration::from_secs(5));
+    assert_eq!(linger_for(start, u16::MAX), start);
+    assert!(linger_for(start, u16::MAX / 2) > Duration::from_secs(7));
+    for _ in 0..32 {
+        let wait = refusal_linger(start);
+        assert!(wait >= Duration::from_secs(5) && wait <= start, "{wait:?}");
+    }
 }

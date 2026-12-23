@@ -24,9 +24,12 @@ use crate::membership::MemberEvent;
 use crate::session::advert::{from_txt, recognise};
 use crate::session::directory::FoundPeer;
 use crate::session::frame::RecordKind;
-use crate::session::gate::{Candidate, HandshakeGate, PeerBook, Permit, SessionRank};
+use crate::session::gate::{
+    Candidate, HandshakeGate, MAX_ANNOUNCED_ADDRESSES, PeerBook, Permit, SessionRank,
+};
 use crate::session::handshake::{HandshakeParams, ReplayCache};
 use crate::session::host::{Delivery, EndReason};
+use crate::session::network::on_approved_network;
 use crate::session::rekey::RekeyEnvelope;
 use crate::session::slot::Slot;
 use crate::session::tag_keys::TagKeyRing;
@@ -51,6 +54,8 @@ pub(crate) enum Control {
 pub(crate) struct SessionEntry {
     pub(crate) id: u64,
     pub(crate) rank: SessionRank,
+    /// The session's local address; it closes when that address leaves the approved networks.
+    pub(crate) local: Option<IpAddr>,
     pub(crate) data: mpsc::Sender<Zeroizing<Vec<u8>>>,
     pub(crate) control: mpsc::Sender<Control>,
     pub(crate) kill: Arc<Notify>,
@@ -390,9 +395,10 @@ impl Shared {
         (members.is_member(self.me) && members.is_member(peer)).then(|| state.ring.envelopes(now))
     }
 
-    /// Records announcements other than this device's own. Each address's hints are noted; one from a current
-    /// member (by its hint), on the link of an address this device listens on, from an address that did not
-    /// show another hint in the same slot, becomes a candidate to connect to.
+    /// Records announcements other than this device's own. One from a current member (by its hint), on the
+    /// link of an address this device listens on, from an address that did not show another member in the
+    /// same slot, becomes a candidate to connect to. A stranger's announcement changes nothing, and only the
+    /// first [`MAX_ANNOUNCED_ADDRESSES`] addresses of an announcement are looked at.
     pub(crate) fn found(&self, peers: Vec<FoundPeer>) {
         let now = self.now();
         let slot = Slot::at(now);
@@ -413,19 +419,19 @@ impl Shared {
             {
                 continue;
             }
-            let recognised = recognise(&advert, &members, self.me, &keys, slot);
-            let hint_slot = recognised.map_or(slot, |(_, hint_slot)| hint_slot);
+            let Some((device, hint_slot)) = recognise(&advert, &members, self.me, &keys, slot)
+            else {
+                continue;
+            };
             let local = &state.local_addrs;
             let book = &mut state.book;
             let addrs: Vec<(IpAddr, Option<u32>)> = peer
                 .addrs
                 .into_iter()
+                .take(MAX_ANNOUNCED_ADDRESSES)
                 .filter(|(addr, scope)| local.iter().any(|e| peer_is_on_link(e, *addr, *scope)))
-                .filter(|(addr, _)| book.admit_address(*addr, advert.hint, hint_slot, now))
+                .filter(|(addr, _)| book.admit_address(*addr, device, advert.hint, hint_slot, now))
                 .collect();
-            let Some((device, hint_slot)) = recognised else {
-                continue;
-            };
             if addrs.is_empty() {
                 continue;
             }
@@ -435,6 +441,21 @@ impl Shared {
                 nonce: advert.nonce,
             };
             book.found(device, addrs, peer.port, params, now);
+        }
+    }
+
+    /// Asks every session whose local address is not one of `approved` to close: the network it runs on was
+    /// forgotten, changed or is no longer approved (such as one that turned public).
+    pub(crate) fn close_off_network(&self, approved: &[Eligible]) {
+        let entries: Vec<SessionEntry> = self
+            .lock()
+            .sessions
+            .values()
+            .filter(|entry| !on_approved_network(entry.local, approved))
+            .cloned()
+            .collect();
+        for entry in entries {
+            entry.close(EndReason::Stopped);
         }
     }
 
