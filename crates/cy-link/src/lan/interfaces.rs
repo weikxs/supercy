@@ -3,9 +3,9 @@
 //! Only physical wired or wireless cards with private addresses count: IPv4 RFC 1918, IPv6 link-local
 //! (`fe80::/10`) and unique local (`fc00::/7`). Tunnels, VPNs, bridges and virtual cards are excluded by kind,
 //! flags, name, display name and description, and by the system's own word that no hardware backs a card
-//! (on Linux, a card without `/sys/class/net/<name>/device`). On Windows the system name is the adapter's
-//! GUID, so there the display name (`vEthernet (WSL)`) and the description (`TAP-Windows Adapter V9`) are what
-//! tell a virtual card. Nothing ever listens on an unspecified address. The checks are pure; the platform
+//! (on Linux, a bridge, a TUN/TAP card or a device under `/sys/devices/virtual`). On Windows the system name
+//! is the adapter's GUID, so there the display name (`vEthernet (WSL)`) and the description
+//! (`TAP-Windows Adapter V9`) are what tell a virtual card. Nothing ever listens on an unspecified address. The checks are pure; the platform
 //! layer only describes its cards.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};

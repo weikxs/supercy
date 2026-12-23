@@ -156,7 +156,7 @@ mod tests {
         }
         assert_eq!(wait, ACCEPT_BACKOFF_MAX);
         assert_eq!(
-            accept_backoff(Some(Duration::from_secs(600))),
+            accept_backoff(Some(Duration::from_mins(10))),
             ACCEPT_BACKOFF_MAX
         );
     }

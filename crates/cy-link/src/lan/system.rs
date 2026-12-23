@@ -37,19 +37,21 @@ fn describe(card: &netdev::Interface) -> Interface {
     }
 }
 
-/// Linux: a card with no device behind it in sysfs (bridges, veth pairs, tunnels, dummy cards) is virtual.
+/// Linux: whatever its name, a bridge (`bridge/` in sysfs), a TUN/TAP card (`tun_flags`) or a card whose
+/// device sits under `/sys/devices/virtual` is virtual. A card with no device at all is not ruled out: inside
+/// a container the only card is one end of a veth pair, and that is the network the container has.
 #[cfg(target_os = "linux")]
 fn is_virtual(name: &str) -> bool {
     if name.is_empty() || name.contains('/') || name.starts_with('.') {
         return true;
     }
-    let device = std::path::Path::new("/sys/class/net")
-        .join(name)
-        .join("device");
-    match device.canonicalize() {
-        Ok(real) => real.starts_with("/sys/devices/virtual"),
-        Err(_) => true,
+    let card = std::path::Path::new("/sys/class/net").join(name);
+    if card.join("bridge").exists() || card.join("tun_flags").exists() {
+        return true;
     }
+    card.join("device")
+        .canonicalize()
+        .is_ok_and(|real| real.starts_with("/sys/devices/virtual"))
 }
 
 /// Other systems give no such word; their names, display names and descriptions are checked instead.
