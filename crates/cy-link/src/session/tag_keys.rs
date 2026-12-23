@@ -8,6 +8,13 @@
 //! accepted for [`TRANSITION_MS`], so devices that have not heard of the new epoch yet are recognised and can
 //! be given it.
 //!
+//! A received epoch may be at most one after the current one, plus one for each removal and each rotation
+//! period since the current key was made (which a device that was away may have missed), and may not claim
+//! more removals than the receiver knows of: no member can push the epoch counter to its end at once or win
+//! every tie in advance. A ring that holds only the key received when pairing is the exception: that key's
+//! epoch is not known yet, so its signed notice may name any epoch up to [`MAX_PAIRING_EPOCH`]. Keys made by a device that was later removed are dropped at the next
+//! rotation, which such a removal makes due.
+//!
 //! A device starts from the group's tag key as received when pairing ([`TagKeyRing::from_group`]); the
 //! layer above should hand new devices the current key by putting it in the group before a pairing window
 //! opens ([`crate::Group::with_tag_key`]).
@@ -22,7 +29,7 @@ use super::SyncError;
 use super::rekey::{RekeyEnvelope, RekeyError, RekeyNotice, commitment};
 use crate::channel::message::wipe;
 use crate::group::Group;
-use crate::identity::Identity;
+use crate::identity::{DeviceId, Identity};
 use crate::membership::MAX_CLOCK_AHEAD_MS;
 use crate::membership::codec::{field, fixed, int, uint};
 
@@ -33,6 +40,9 @@ pub const ROTATE_AFTER_MS: u64 = 30 * DAY_MS;
 pub const TRANSITION_MS: u64 = 7 * DAY_MS;
 /// The most epochs kept.
 pub const MAX_EPOCHS: usize = 8;
+/// The highest epoch the signed notice of the key received when pairing may name: far more rotations than a
+/// group makes, and far from the end of the counter.
+pub const MAX_PAIRING_EPOCH: u32 = u32::MAX / 2;
 /// The largest stored ring.
 const MAX_RING_BYTES: usize = 16 * 1024;
 
@@ -73,6 +83,10 @@ impl EpochKey {
             notice: Some(envelope.notice.clone()),
             retired_ms: None,
         }
+    }
+
+    fn author(&self) -> Option<DeviceId> {
+        self.notice.as_ref().map(|notice| notice.author)
     }
 
     fn is_accepted(&self, now_ms: u64) -> bool {
@@ -159,12 +173,16 @@ impl TagKeyRing {
         keys
     }
 
-    /// Whether a new epoch is due: a device was removed since the current key was made, or it is older than
-    /// [`ROTATE_AFTER_MS`].
+    /// Whether a new epoch is due: a device was removed since the current key was made, the device that
+    /// made it was removed, or it is older than [`ROTATE_AFTER_MS`].
     #[must_use]
     pub fn rotation_due(&self, group: &Group, now_ms: u64) -> bool {
         let current = self.current();
+        let members = group.members();
         removed_count(group) > current.removed_count
+            || current
+                .author()
+                .is_some_and(|author| members.is_removed(author))
             || now_ms.saturating_sub(current.created_ms) >= ROTATE_AFTER_MS
     }
 
@@ -195,10 +213,26 @@ impl TagKeyRing {
             &key,
         );
         let envelope = RekeyEnvelope { notice, key };
-        Ok((
-            self.with_new(EpochKey::from_envelope(&envelope), now_ms),
-            envelope,
-        ))
+        let ring = self
+            .with_new(EpochKey::from_envelope(&envelope), now_ms)
+            .without_removed_authors(group);
+        Ok((ring, envelope))
+    }
+
+    /// Without the superseded keys made by devices that were removed: nobody is given them again, and
+    /// announcements under them are no longer recognised.
+    #[must_use]
+    fn without_removed_authors(self, group: &Group) -> Self {
+        let members = group.members();
+        Self {
+            keys: self
+                .keys
+                .into_iter()
+                .filter(|k| {
+                    k.retired_ms.is_none() || !k.author().is_some_and(|a| members.is_removed(a))
+                })
+                .collect(),
+        }
     }
 
     /// The signed epochs still accepted at `now_ms`, to send to a member.
@@ -221,7 +255,8 @@ impl TagKeyRing {
     /// # Errors
     ///
     /// Returns [`RekeyError`] when the notice is not signed for this group, its author is not a current
-    /// member, the key does not match it, or it is dated more than [`MAX_CLOCK_AHEAD_MS`] after `now_ms`.
+    /// member, the key does not match it, it is dated more than [`MAX_CLOCK_AHEAD_MS`] after `now_ms`, or it
+    /// names an epoch after the next one or more removals than `group` holds.
     pub fn accepting(
         &self,
         envelope: &RekeyEnvelope,
@@ -245,6 +280,16 @@ impl TagKeyRing {
         if known.is_some_and(|k| k.notice.is_some()) {
             return Ok(None);
         }
+        let only_unsigned = self.keys.iter().all(|k| k.notice.is_none());
+        let highest = if known.is_some() && only_unsigned {
+            // The key received when pairing, whose epoch is not known yet.
+            MAX_PAIRING_EPOCH
+        } else {
+            self.highest_next_epoch(group, now_ms)
+        };
+        if notice.epoch > highest || notice.removed_count > removed_count(group) {
+            return Err(RekeyError::TooFarAhead);
+        }
         // A key received unsigned when pairing is replaced by its signed notice, which names its epoch.
         let others = Self {
             keys: self
@@ -257,6 +302,50 @@ impl TagKeyRing {
         Ok(Some(
             others.with_new(EpochKey::from_envelope(envelope), now_ms),
         ))
+    }
+
+    /// The highest epoch a member can have made by `now_ms`: one more than the current epoch, plus one for
+    /// every removal and every [`ROTATE_AFTER_MS`] since the current key was made, which a device that was
+    /// away may have missed.
+    fn highest_next_epoch(&self, group: &Group, now_ms: u64) -> u32 {
+        let current = self.current();
+        let removals = removed_count(group).saturating_sub(current.removed_count);
+        let periods = now_ms.saturating_sub(current.created_ms) / ROTATE_AFTER_MS;
+        current
+            .epoch
+            .saturating_add(1)
+            .saturating_add(removals)
+            .saturating_add(u32::try_from(periods).unwrap_or(u32::MAX))
+    }
+
+    /// The ring with every envelope of `envelopes` it accepts added; `None` when nothing changed. The key
+    /// received when pairing is matched first, then the others go from the lowest epoch up, so a run of
+    /// epochs is taken one after the other. Refused envelopes are logged and skipped.
+    #[must_use]
+    pub fn accepting_all(
+        &self,
+        envelopes: &[RekeyEnvelope],
+        group: &Group,
+        now_ms: u64,
+    ) -> Option<Self> {
+        let unsigned: Vec<[u8; 32]> = self
+            .keys
+            .iter()
+            .filter(|k| k.notice.is_none())
+            .map(|k| k.commitment)
+            .collect();
+        let mut ordered: Vec<&RekeyEnvelope> = envelopes.iter().collect();
+        ordered.sort_by_key(|e| (!unsigned.contains(&e.notice.commitment), e.notice.epoch));
+        let mut ring: Option<Self> = None;
+        for envelope in ordered {
+            let current = ring.as_ref().unwrap_or(self);
+            match current.accepting(envelope, group, now_ms) {
+                Ok(Some(next)) => ring = Some(next),
+                Ok(None) => {}
+                Err(error) => tracing::warn!(%error, "dropped a tag key"),
+            }
+        }
+        ring
     }
 
     /// The ring with `entry` added: the current key when it ranks above it, else a superseded one.

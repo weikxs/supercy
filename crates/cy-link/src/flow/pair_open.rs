@@ -317,9 +317,9 @@ impl Connection {
         send_data(channel, &PairData::Admitted(admitted.events().to_vec())).await?;
         // The name is a courtesy: without it the device is still added, and it can rename itself later.
         let named = match receive_data(channel).await {
-            Ok(PairData::Name(event)) if is_own_name(&event, joiner) => {
-                admitted.merged(&[event], (self.host.wall)())
-            }
+            Ok(PairData::Name(event)) if is_own_name(&event, joiner) => admitted
+                .merged(&[event], (self.host.wall)())
+                .unwrap_or_else(|_| admitted.clone()),
             _ => admitted,
         };
         Ok(named)
@@ -378,6 +378,8 @@ fn group_error(error: GroupError) -> ErrorCode {
         GroupError::AlreadyMember => ErrorCode::AlreadyMember,
         GroupError::Removed => ErrorCode::Removed,
         GroupError::BadCertificate | GroupError::NotAMember => ErrorCode::NotInGroup,
-        GroupError::Random | GroupError::BadName | GroupError::Damaged => ErrorCode::Cancelled,
+        GroupError::Random | GroupError::BadName | GroupError::Damaged | GroupError::TooLarge => {
+            ErrorCode::Cancelled
+        }
     }
 }

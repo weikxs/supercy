@@ -45,8 +45,9 @@ where
     }
     let events = decode_members(&events).ok_or(EndReason::Protocol)?;
     shared.merge_members(peer, &events).await?;
+    let envelopes = shared.envelopes_for(peer).ok_or(EndReason::NotAMember)?;
     writer
-        .write(RecordKind::Keys, &encode_keys(&shared.envelopes()))
+        .write(RecordKind::Keys, &encode_keys(&envelopes))
         .await
         .map_err(|_| EndReason::Lost)
 }

@@ -247,7 +247,7 @@ async fn exchange(
     let PairData::Group(sent) = receive_data(channel).await? else {
         return Err(ErrorCode::Protocol);
     };
-    let group = sent.received(now_ms());
+    let group = sent.received(now_ms()).map_err(|_| ErrorCode::Protocol)?;
     if !opener_belongs(&group, opener) {
         return Err(ErrorCode::NotInGroup);
     }
@@ -256,7 +256,9 @@ async fn exchange(
     let PairData::Admitted(events) = receive_data(channel).await? else {
         return Err(ErrorCode::Protocol);
     };
-    let with_join = group.merged(&events, now_ms());
+    let with_join = group
+        .merged(&events, now_ms())
+        .map_err(|_| ErrorCode::Protocol)?;
     if !with_join.members().is_member(identity.device_id()) {
         return Err(ErrorCode::Protocol);
     }

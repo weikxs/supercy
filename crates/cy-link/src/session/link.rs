@@ -89,6 +89,11 @@ pub(crate) async fn run(
             drain(&mut reader).await;
             return;
         }
+        Registered::NotAMember => {
+            close(&mut writer, EndReason::NotAMember).await;
+            drain(&mut reader).await;
+            return;
+        }
     }
     let closing = Arc::new(AtomicBool::new(false));
     let receiving = {
