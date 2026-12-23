@@ -16,8 +16,8 @@ use crate::identity::{
 };
 use crate::membership::codec::{event_from_value, event_to_value, field, fixed, int};
 use crate::membership::{
-    DecodeError, MemberEvent, MemberKind, Membership, Platform, membership, merge_events,
-    sign_event,
+    DecodeError, MemberEvent, MemberKind, Membership, Platform, TooManyEvents, appended,
+    membership, merge_events, sign_event,
 };
 
 /// A group's random id.
@@ -27,7 +27,7 @@ pub const NAME_MAX_CHARS: usize = 32;
 /// The largest stored or received group.
 pub const MAX_GROUP_BYTES: usize = 1024 * 1024;
 /// The most events a group may hold.
-pub const MAX_EVENTS: usize = 4096;
+pub const MAX_EVENTS: usize = crate::membership::MAX_EVENTS;
 
 const KEY_GROUP_ID: u64 = 1;
 const KEY_FOUNDER: u64 = 2;
@@ -63,6 +63,9 @@ pub enum GroupError {
     /// Stored or received group data could not be read.
     #[error("the group data is damaged")]
     Damaged,
+    /// The group would hold more membership events than allowed (`TOO_LARGE`).
+    #[error("the group has too many membership events")]
+    TooLarge,
 }
 
 impl From<DecodeError> for GroupError {
@@ -71,13 +74,28 @@ impl From<DecodeError> for GroupError {
     }
 }
 
-/// 1–32 characters, no surrounding spaces, no control characters.
+impl From<TooManyEvents> for GroupError {
+    fn from(_: TooManyEvents) -> Self {
+        Self::TooLarge
+    }
+}
+
+/// 1–32 characters, no surrounding spaces, no control characters and no bidirectional formatting
+/// characters (which could make a name show as another).
 #[must_use]
 pub fn is_valid_device_name(name: &str) -> bool {
     let count = name.chars().count();
     (1..=NAME_MAX_CHARS).contains(&count)
         && name.trim() == name
-        && !name.chars().any(char::is_control)
+        && !name.chars().any(|c| c.is_control() || is_bidi_control(c))
+}
+
+/// The characters that change the direction text is shown in.
+const fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
 }
 
 /// The devices that pair with each other.
@@ -132,12 +150,12 @@ impl Group {
             dx_cert: identity.dx_cert(),
             platform,
         };
-        let founded = empty.signed(&identity, join, now_ms);
+        let founded = empty.signed(&identity, join, now_ms)?;
         let rename = MemberKind::Rename {
             device: me,
             name: name.to_owned(),
         };
-        Ok((founded.signed(&identity, rename, now_ms), identity))
+        Ok((founded.signed(&identity, rename, now_ms)?, identity))
     }
 
     /// The group's id.
@@ -182,13 +200,17 @@ impl Group {
     }
 
     /// The group with `theirs` merged in: valid new events are added, invalid ones and ones stamped too far
-    /// after `now_ms` are dropped.
-    #[must_use]
-    pub fn merged(&self, theirs: &[MemberEvent], now_ms: u64) -> Self {
-        Self {
-            events: merge_events(&self.id, &self.events, theirs, now_ms),
+    /// after `now_ms` are dropped, and the result is bounded ([`merge_events`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GroupError::TooLarge`] when the result would hold more events than allowed; nothing should
+    /// be stored then.
+    pub fn merged(&self, theirs: &[MemberEvent], now_ms: u64) -> Result<Self, GroupError> {
+        Ok(Self {
+            events: merge_events(&self.id, self.founder, &self.events, theirs, now_ms)?,
             ..self.clone()
-        }
+        })
     }
 
     /// Signs the join of a new `device` that presented the exchange key `dx_public` with a certificate for
@@ -228,7 +250,7 @@ impl Group {
             dx_cert: *dx_cert,
             platform,
         };
-        Ok(self.signed(me, join, now_ms))
+        self.signed(me, join, now_ms)
     }
 
     /// Signs the permanent removal of `device`, which may be this device itself. `me` must be in the group
@@ -236,7 +258,8 @@ impl Group {
     ///
     /// # Errors
     ///
-    /// Returns [`GroupError::Removed`] or [`GroupError::NotAMember`].
+    /// Returns [`GroupError::Removed`], [`GroupError::NotAMember`] or, only when the room kept for removals
+    /// is used up, [`GroupError::TooLarge`].
     pub fn remove(&self, me: &Identity, device: DeviceId, now_ms: u64) -> Result<Self, GroupError> {
         let members = self.members();
         if !in_group(&members, me.device_id()) {
@@ -257,7 +280,7 @@ impl Group {
             join: target.join,
         };
         tracing::info!("signed a member removal");
-        Ok(self.signed(me, removal, now_ms))
+        self.signed(me, removal, now_ms)
     }
 
     /// Vouches for a quarantined `device`. `me` must be a current member.
@@ -275,7 +298,7 @@ impl Group {
         if !members.is_member(me.device_id()) || !members.is_quarantined(device) {
             return Err(GroupError::NotAMember);
         }
-        Ok(self.signed(me, MemberKind::Confirm { device }, now_ms))
+        self.signed(me, MemberKind::Confirm { device }, now_ms)
     }
 
     /// Renames this device.
@@ -294,7 +317,7 @@ impl Group {
             device: me.device_id(),
             name: name.to_owned(),
         };
-        Ok(self.signed(me, rename, now_ms))
+        self.signed(me, rename, now_ms)
     }
 
     /// The group as stored. It holds the tag key, so it is wiped from memory when dropped.
@@ -334,8 +357,11 @@ impl Group {
 
     /// A group received from another device: only its events with valid signatures and stamps no further
     /// than the allowed skew after `now_ms` are kept.
-    #[must_use]
-    pub fn received(&self, now_ms: u64) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GroupError::TooLarge`] when it holds more events than allowed.
+    pub fn received(&self, now_ms: u64) -> Result<Self, GroupError> {
         Self {
             events: Vec::new(),
             ..self.clone()
@@ -343,15 +369,15 @@ impl Group {
         .merged(&self.events, now_ms)
     }
 
-    /// The group with one more event signed by `me`, stamped after every event already known.
-    fn signed(&self, me: &Identity, kind: MemberKind, now_ms: u64) -> Self {
+    /// The group with one more event signed by `me`, stamped after every event already known, so that a
+    /// group is never stored that could not be read back, sent or paired with.
+    fn signed(&self, me: &Identity, kind: MemberKind, now_ms: u64) -> Result<Self, GroupError> {
         let stamp = self.next_stamp(me.device_id(), now_ms);
-        let mut events = self.events.clone();
-        events.push(sign_event(me, &self.id, kind, stamp));
-        Self {
-            events,
+        let event = sign_event(me, &self.id, kind, stamp);
+        Ok(Self {
+            events: appended(self.founder, &self.events, &event)?,
             ..self.clone()
-        }
+        })
     }
 
     /// A stamp for `device` later than every event in the group.

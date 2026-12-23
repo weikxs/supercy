@@ -1,6 +1,11 @@
-use super::{Group, GroupError, MAX_GROUP_BYTES, is_valid_device_name};
+use cy_model::Hlc;
+
+use super::{Group, GroupError, MAX_EVENTS, MAX_GROUP_BYTES, is_valid_device_name};
 use crate::identity::{Identity, NewDevice, device_tag};
-use crate::membership::{MAX_CLOCK_AHEAD_MS, MAX_GROUP_MEMBERS, Platform};
+use crate::membership::{
+    MAX_CLOCK_AHEAD_MS, MAX_EVENTS_PER_AUTHOR, MAX_GROUP_MEMBERS, MemberEvent, MemberKind,
+    Platform, REMOVE_RESERVE_EVENTS, sign_event,
+};
 
 const MINUTE_MS: u64 = 60_000;
 
@@ -237,6 +242,97 @@ fn names_have_one_to_thirty_two_characters_without_surrounding_spaces() {
     assert!(!is_valid_device_name(" Demo"));
     assert!(!is_valid_device_name("Demo\n"));
     assert!(!is_valid_device_name("De\u{7}mo"));
+    assert!(!is_valid_device_name("\u{202E}caM-omeD"));
+    assert!(!is_valid_device_name("Demo\u{2066}PC"));
+    assert!(!is_valid_device_name("Demo\u{200F}"));
+}
+
+/// `count` confirmations of `me` signed by `author`, stamped after everything in `group`.
+fn confirmations(group: &Group, author: &Identity, count: usize, first: u64) -> Vec<MemberEvent> {
+    (0..count)
+        .map(|n| {
+            let stamp = Hlc::new(
+                first + u64::try_from(n).unwrap(),
+                0,
+                device_tag(author.device_id()),
+            );
+            let kind = MemberKind::Confirm {
+                device: group.founder(),
+            };
+            sign_event(author, group.group_id(), kind, stamp)
+        })
+        .collect()
+}
+
+#[test]
+fn a_group_at_its_limits_is_stored_and_read_back_and_still_takes_a_removal() {
+    let (mut group, me) = founded();
+    let mut devices = Vec::new();
+    for n in 1..MAX_GROUP_MEMBERS {
+        let (grown, device) = admitted(&group, &me, MINUTE_MS + u64::try_from(n).unwrap());
+        group = grown;
+        devices.push(device);
+    }
+    // Every device but the last signs as many events as it may, until only the room kept for removals is
+    // left.
+    let room = MAX_EVENTS - REMOVE_RESERVE_EVENTS;
+    let mut flood = Vec::new();
+    for author in std::iter::once(&me).chain(&devices[..devices.len() - 1]) {
+        let signed = group
+            .events()
+            .iter()
+            .filter(|e| e.author == author.device_id())
+            .count();
+        let left = room - group.events().len() - flood.len();
+        let count = (MAX_EVENTS_PER_AUTHOR - signed).min(left);
+        flood.extend(confirmations(&group, author, count, 2 * MINUTE_MS));
+    }
+    let now = 3 * MINUTE_MS;
+
+    let full = group.merged(&flood, now).unwrap();
+
+    assert_eq!(full.events().len(), room);
+    let bytes = full.to_bytes();
+    assert!(bytes.len() < MAX_GROUP_BYTES);
+    assert_eq!(Group::from_bytes(&bytes).unwrap(), full);
+    assert_eq!(full.received(now).unwrap(), full);
+    let last = devices.last().unwrap();
+    let one_more = confirmations(&group, last, 1, 2 * MINUTE_MS);
+    assert_eq!(
+        full.merged(&one_more, now).err(),
+        Some(GroupError::TooLarge)
+    );
+    let renamed = full.rename(&me, "Renamed", now).unwrap();
+    assert_eq!(
+        renamed.events().len(),
+        room,
+        "a new name replaces the old one"
+    );
+
+    let removed = full.remove(&me, devices[0].device_id(), now).unwrap();
+
+    assert!(removed.members().is_removed(devices[0].device_id()));
+    let removal = removed.events().last().unwrap().clone();
+    let elsewhere = full.merged(std::slice::from_ref(&removal), now).unwrap();
+    assert!(elsewhere.members().is_removed(devices[0].device_id()));
+    assert!(Group::from_bytes(&removed.to_bytes()).is_ok());
+}
+
+#[test]
+fn a_device_cannot_sign_more_events_than_allowed() {
+    let (group, me) = founded();
+    let (group, phone) = admitted(&group, &me, 2 * MINUTE_MS);
+    let flood = confirmations(&group, &phone, MAX_EVENTS_PER_AUTHOR + 10, 3 * MINUTE_MS);
+
+    let merged = group.merged(&flood, 4 * MINUTE_MS).unwrap();
+
+    let by_phone = merged
+        .events()
+        .iter()
+        .filter(|e| e.author == phone.device_id())
+        .count();
+    assert_eq!(by_phone, MAX_EVENTS_PER_AUTHOR);
+    assert!(merged.rename(&phone, "Demo-Phone", 4 * MINUTE_MS).is_ok());
 }
 
 #[test]
@@ -289,14 +385,14 @@ fn a_received_group_keeps_only_valid_events() {
         ..grown.clone()
     };
 
-    assert_eq!(damaged.received(2 * MINUTE_MS).events().len(), 2);
-    assert_eq!(grown.received(2 * MINUTE_MS), grown);
+    assert_eq!(damaged.received(2 * MINUTE_MS).unwrap().events().len(), 2);
+    assert_eq!(grown.received(2 * MINUTE_MS).unwrap(), grown);
     let ahead = grown
         .rename(&me, "Later", MINUTE_MS + MAX_CLOCK_AHEAD_MS + 1)
         .unwrap();
-    assert_eq!(
-        ahead.received(MINUTE_MS).events().len(),
-        grown.events().len(),
+    let later = ahead.events().last().unwrap();
+    assert!(
+        !ahead.received(MINUTE_MS).unwrap().events().contains(later),
         "events far ahead of the receiver's clock are dropped"
     );
 }
@@ -307,7 +403,7 @@ fn merging_adds_the_other_devices_events() {
     let (grown, phone) = admitted(&group, &me, 2 * MINUTE_MS);
     let renamed = grown.rename(&phone, "Demo-Phone", 3 * MINUTE_MS).unwrap();
 
-    let merged = grown.merged(renamed.events(), 3 * MINUTE_MS);
+    let merged = grown.merged(renamed.events(), 3 * MINUTE_MS).unwrap();
 
     assert_eq!(
         merged.members().members[&phone.device_id()].name.as_deref(),

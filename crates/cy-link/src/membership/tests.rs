@@ -2,13 +2,25 @@ use cy_model::{DeviceTag, Hlc};
 use proptest::prelude::*;
 
 use super::{
-    MAX_CLOCK_AHEAD_MS, MAX_GROUP_MEMBERS, MemberEvent, MemberKind, Platform, event_hash,
-    membership, merge_events, sign_event, verify_event,
+    MAX_CLOCK_AHEAD_MS, MAX_EVENTS_PER_AUTHOR, MAX_GROUP_MEMBERS, MAX_OTHER_BYTES,
+    MAX_OTHER_PER_AUTHOR, MemberEvent, MemberKind, Platform, event_hash, membership, sign_event,
+    verify_event,
 };
+use crate::group::GroupId;
 use crate::identity::{DeviceId, Identity};
 
 const GROUP: [u8; 16] = [0x42; 16];
 const NOW: u64 = 1_000_000;
+
+/// Merges into a group founded by device 1; the tests stay within the limits.
+fn merge_events(
+    group: &GroupId,
+    ours: &[MemberEvent],
+    theirs: &[MemberEvent],
+    now: u64,
+) -> Vec<MemberEvent> {
+    super::merge_events(group, device(1).device_id(), ours, theirs, now).unwrap()
+}
 
 fn device(n: u8) -> Identity {
     Identity::from_seeds(&[n; 32], &[n.wrapping_add(100); 32], &GROUP)
@@ -449,6 +461,129 @@ fn a_removal_naming_a_forged_or_foreign_join_has_no_effect() {
         event_hash(&known[0]),
         "each member names the join a removal must cite"
     );
+}
+
+fn other(author: &Identity, size: usize, wall_ms: u64) -> MemberEvent {
+    let body = ciborium::Value::Map(vec![
+        (
+            ciborium::Value::Integer(0.into()),
+            ciborium::Value::Integer(50.into()),
+        ),
+        (
+            ciborium::Value::Integer(1.into()),
+            ciborium::Value::Bytes(vec![7; size]),
+        ),
+    ]);
+    sign_event(
+        author,
+        &GROUP,
+        MemberKind::Other { kind: 50, body },
+        at(wall_ms),
+    )
+}
+
+fn by(events: &[MemberEvent], author: &Identity) -> usize {
+    events
+        .iter()
+        .filter(|e| e.author == author.device_id())
+        .count()
+}
+
+#[test]
+fn events_of_devices_that_were_never_admitted_are_dropped_when_merged() {
+    let (a, b, c, outsider, friend) = (device(1), device(2), device(3), device(9), device(10));
+    let ours = vec![join(&a, &a, 1), join(&a, &b, 2)];
+    let junk = [
+        join(&outsider, &friend, 3),
+        join(&friend, &c, 4),
+        confirm(&outsider, &b, 5),
+        rename(&outsider, &outsider, "Junk", 6),
+        other(&outsider, 8, 7),
+        removal(&outsider, &b, event_hash(&ours[1]), 8),
+        // B signs a join stamped before its own admission.
+        join(&b, &c, 1),
+    ];
+    // A chain: B is admitted by A, C by B, and C names itself; all in one batch.
+    let chain = [join(&b, &c, 10), rename(&c, &c, "Demo-Tablet", 11)];
+
+    let merged = merge_events(&GROUP, &ours, &junk, NOW);
+    let with_chain = merge_events(&GROUP, &ours, &[junk.as_slice(), &chain].concat(), NOW);
+
+    assert_eq!(merged, ours);
+    assert_eq!(with_chain, [ours.as_slice(), &chain].concat());
+    assert_eq!(
+        table(&with_chain).members[&c.device_id()].name.as_deref(),
+        Some("Demo-Tablet")
+    );
+}
+
+#[test]
+fn each_author_signs_a_bounded_number_of_events_and_only_its_latest_name_is_kept() {
+    let (a, b) = (device(1), device(2));
+    let ours = vec![join(&a, &a, 1), join(&a, &b, 2)];
+    let mut flood: Vec<MemberEvent> = (0..40).map(|n| other(&b, 8, 10 + n)).collect();
+    flood.push(other(&b, MAX_OTHER_BYTES, 9));
+    flood.extend((0..300).map(|n| confirm(&b, &a, 100 + n)));
+    flood.extend((0..50).map(|n| rename(&b, &b, &format!("Name {n}"), 1000 + n)));
+
+    let merged = merge_events(&GROUP, &ours, &flood, NOW);
+
+    let others = merged
+        .iter()
+        .filter(|e| matches!(e.kind, MemberKind::Other { .. }))
+        .count();
+    let renames = merged
+        .iter()
+        .filter(|e| matches!(e.kind, MemberKind::Rename { .. }))
+        .count();
+    assert_eq!(others, MAX_OTHER_PER_AUTHOR, "the oversized one is dropped");
+    assert_eq!(renames, 1);
+    assert_eq!(by(&merged, &b), MAX_EVENTS_PER_AUTHOR + 1);
+    assert_eq!(
+        table(&merged).members[&b.device_id()].name.as_deref(),
+        Some("Name 49")
+    );
+    assert_eq!(by(&merged, &a), 2, "other authors are not limited by B");
+}
+
+#[test]
+fn names_that_break_the_rules_are_ignored() {
+    let (a, b) = (device(1), device(2));
+    let ours = vec![
+        join(&a, &a, 1),
+        join(&a, &b, 2),
+        rename(&b, &b, "Demo-Phone", 3),
+    ];
+    let bad = [
+        rename(&b, &b, "\u{202E}caM-omeD", 4),
+        rename(&b, &b, &"x".repeat(100_000), 5),
+        rename(&b, &b, "Demo\nMac", 6),
+    ];
+
+    let merged = merge_events(&GROUP, &ours, &bad, NOW);
+    let stored = table(&[ours.as_slice(), &bad].concat());
+
+    assert_eq!(merged, ours);
+    assert_eq!(
+        stored.members[&b.device_id()].name.as_deref(),
+        Some("Demo-Phone"),
+        "a stored invalid name is ignored too"
+    );
+}
+
+#[test]
+fn only_one_removal_per_author_and_target_naming_a_join_that_counts_is_kept() {
+    let (a, b, c) = (device(1), device(2), device(3));
+    let ours = vec![join(&a, &a, 1), join(&a, &b, 2), join(&a, &c, 3)];
+    let removals: Vec<MemberEvent> = (0..20)
+        .map(|n| removal(&b, &c, event_hash(&ours[2]), 10 + n))
+        .chain((0u8..20).map(|n| removal(&b, &c, [n; 32], 40 + u64::from(n))))
+        .collect();
+
+    let merged = merge_events(&GROUP, &ours, &removals, NOW);
+
+    assert_eq!(merged.len(), ours.len() + 1);
+    assert!(table(&merged).is_removed(c.device_id()));
 }
 
 /// One scripted event: kind (join, remove, confirm, rename), author, target and stamp.

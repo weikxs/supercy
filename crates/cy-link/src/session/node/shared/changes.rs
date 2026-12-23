@@ -38,7 +38,9 @@ impl Shared {
         }
     }
 
-    /// Merges events from `source`. Then fails when this device or `source` is not a current member.
+    /// Merges events from `source`. Then fails when this device or `source` is not a current member. Events
+    /// that would make the group larger than allowed are refused whole, and end the session as a protocol
+    /// error: nothing of them is stored or passed on.
     pub(crate) async fn merge_members(
         &self,
         source: DeviceId,
@@ -47,8 +49,11 @@ impl Shared {
         let now = self.now();
         let changed = {
             let mut state = self.lock();
-            let merged = state.group.merged(events, now);
-            if merged.events().len() == state.group.events().len() {
+            let merged = state.group.merged(events, now).map_err(|error| {
+                tracing::warn!(%error, "refused a peer's membership events");
+                EndReason::Protocol
+            })?;
+            if merged.events() == state.group.events() {
                 None
             } else {
                 state.group.clone_from(&merged);
@@ -73,12 +78,16 @@ impl Shared {
         let now = self.now();
         let changed = {
             let mut state = self.lock();
-            let merged = group.merged(state.group.events(), now);
-            if merged.events().len() == state.group.events().len() {
-                None
-            } else {
-                state.group.clone_from(&merged);
-                Some(merged)
+            match group.merged(state.group.events(), now) {
+                Ok(merged) if merged.events() != state.group.events() => {
+                    state.group.clone_from(&merged);
+                    Some(merged)
+                }
+                Ok(_) => None,
+                Err(error) => {
+                    tracing::error!(%error, "could not take the changed group");
+                    None
+                }
             }
         };
         if let Some(group) = changed {
@@ -149,7 +158,7 @@ impl Shared {
                         Some(ring)
                     }
                     Err(error) => {
-                        tracing::warn!(%error, "could not rotate the tag key");
+                        tracing::error!(%error, "could not rotate the tag key");
                         None
                     }
                 }
@@ -168,24 +177,11 @@ impl Shared {
         let now = self.now();
         let changed = {
             let mut state = self.lock();
-            let mut ring = state.ring.clone();
-            let mut changed = false;
-            for envelope in envelopes {
-                match ring.accepting(envelope, &state.group, now) {
-                    Ok(Some(next)) => {
-                        ring = next;
-                        changed = true;
-                    }
-                    Ok(None) => {}
-                    Err(error) => tracing::warn!(%error, "dropped a tag key"),
-                }
+            let ring = state.ring.accepting_all(envelopes, &state.group, now);
+            if let Some(ring) = &ring {
+                state.ring.clone_from(ring);
             }
-            if changed {
-                state.ring.clone_from(&ring);
-                Some(ring)
-            } else {
-                None
-            }
+            ring
         };
         if let Some(ring) = changed {
             // Announced under the new key from the next slot: a new hint within a slot would make the

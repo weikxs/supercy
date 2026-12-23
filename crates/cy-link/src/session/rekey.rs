@@ -42,6 +42,9 @@ pub enum RekeyError {
     /// Made too far in the future.
     #[error("the key notice is dated in the future")]
     FromTheFuture,
+    /// Its epoch skips ahead of the next one, or it claims more removals than this device knows of.
+    #[error("the key notice claims an epoch or removals this device cannot have reached")]
+    TooFarAhead,
 }
 
 /// A commitment to `key`: BLAKE3 keyed with it over a fixed text.

@@ -20,7 +20,8 @@
 //!    the stamp order decides.
 //!
 //! Received events stamped more than [`MAX_CLOCK_AHEAD_MS`] ahead of the receiver's clock are refused when
-//! they are merged.
+//! they are merged, and the merged set is bounded so that it can always be stored, sent and still take a
+//! removal (see [`merge_events`]).
 //!
 //! Known limits: a removed device can still remove the devices whose joins it saw before it was removed
 //! (indistinguishable from a removal it signed in time). Removal of every device that could vouch for the
@@ -34,9 +35,15 @@ use crate::group::GroupId;
 use crate::identity::{DeviceId, Identity, verify, verify_dx_cert};
 
 pub(crate) mod codec;
+mod merge;
 mod table;
 
 pub use codec::DecodeError;
+pub(crate) use merge::appended;
+pub use merge::{
+    MAX_EVENT_BYTES, MAX_EVENTS, MAX_EVENTS_PER_AUTHOR, MAX_OTHER_BYTES, MAX_OTHER_PER_AUTHOR,
+    REMOVE_RESERVE_BYTES, REMOVE_RESERVE_EVENTS, TooManyEvents, merge_events,
+};
 pub use table::membership;
 
 /// The most devices a group may have, quarantined ones included.
@@ -265,37 +272,6 @@ fn event_message(group_id: &GroupId, author: DeviceId, kind: &MemberKind, stamp:
         &codec::encode_kind(kind),
     ]
     .concat()
-}
-
-/// The union of our events and theirs, in canonical order. Ours were checked when they were stored; each of
-/// theirs that is new here is checked now, and dropped when its signature or certificate is invalid or it is
-/// stamped more than [`MAX_CLOCK_AHEAD_MS`] after `now_ms` (this device's wall clock).
-#[must_use]
-pub fn merge_events(
-    group_id: &GroupId,
-    ours: &[MemberEvent],
-    theirs: &[MemberEvent],
-    now_ms: u64,
-) -> Vec<MemberEvent> {
-    let mut merged: BTreeMap<SortKey, MemberEvent> =
-        ours.iter().map(|e| (sort_key(e), e.clone())).collect();
-    let limit = now_ms.saturating_add(MAX_CLOCK_AHEAD_MS);
-    for event in theirs {
-        let key = sort_key(event);
-        if merged.contains_key(&key) {
-            continue;
-        }
-        if event.stamp.wall_ms() > limit {
-            tracing::warn!("dropped a membership event stamped too far in the future");
-            continue;
-        }
-        if !verify_event(group_id, event) {
-            tracing::warn!("dropped a membership event with an invalid signature");
-            continue;
-        }
-        merged.insert(key, event.clone());
-    }
-    merged.into_values().collect()
 }
 
 /// Orders events totally: stamp, author, content, signature.

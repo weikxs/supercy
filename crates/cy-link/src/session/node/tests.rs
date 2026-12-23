@@ -14,6 +14,8 @@ use zeroize::Zeroizing;
 use super::{SyncConfig, SyncNode};
 use crate::group::Group;
 use crate::identity::{DeviceId, Identity};
+use crate::membership::MemberEvent;
+use crate::membership::codec::event_to_value;
 use crate::session::advert::{SyncAdvert, device_hint, from_txt, recognise};
 use crate::session::directory::{FoundPeer, MEMORY_INTERFACE, SyncDirectory, SyncDiscovery};
 use crate::session::frame::MAX_BODY;
@@ -401,6 +403,28 @@ async fn a_removal_closes_the_session_tells_the_removed_device_and_rotates_the_k
     b.node.stop().await;
 }
 
+/// `group` as stored with `extra` added, whether it counts or not.
+fn stored_with(group: &Group, extra: &MemberEvent) -> Group {
+    use ciborium::Value;
+    /// The key of the events in a stored group.
+    const EVENTS: u64 = 4;
+    let mut value: Value = ciborium::de::from_reader(&group.to_bytes()[..]).unwrap();
+    let events = match &mut value {
+        Value::Map(pairs) => pairs
+            .iter_mut()
+            .find(|(key, _)| *key == Value::Integer(EVENTS.into()))
+            .map(|(_, events)| events),
+        _ => None,
+    };
+    let Some(Value::Array(events)) = events else {
+        panic!("a stored group has events");
+    };
+    events.push(event_to_value(extra));
+    let mut bytes = Vec::new();
+    ciborium::ser::into_writer(&value, &mut bytes).unwrap();
+    Group::from_bytes(&bytes).unwrap()
+}
+
 #[tokio::test]
 async fn a_session_start_that_reveals_a_removal_closes_before_any_data() {
     let (base, founder) = founded();
@@ -411,8 +435,15 @@ async fn a_session_start_that_reveals_a_removal_closes_before_any_data() {
         .remove(&c_identity, b_identity.device_id(), NOW_MS)
         .unwrap();
     let removal = full.events().last().unwrap().clone();
-    // A has the removal but not C's join, B has C's join but not the removal: neither sees B removed.
-    let a_view = with_b.merged(&[removal], NOW_MS);
+    // A has the removal but not C's join (as an earlier version may have stored it; a merge now drops an
+    // event whose author it does not know), B has C's join but not the removal: neither sees B removed.
+    assert_eq!(
+        with_b
+            .merged(std::slice::from_ref(&removal), NOW_MS)
+            .unwrap(),
+        with_b
+    );
+    let a_view = stored_with(&with_b, &removal);
     assert!(a_view.members().is_member(b_identity.device_id()));
     assert!(with_c.members().is_member(b_identity.device_id()));
     let (directory, clock) = (SyncDirectory::default(), clock());

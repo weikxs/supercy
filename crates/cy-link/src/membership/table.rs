@@ -2,7 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use cy_model::Hlc;
+
 use super::{Member, MemberEvent, MemberKind, Membership, SortKey, event_hash, sort_key};
+use crate::group::is_valid_device_name;
 use crate::identity::DeviceId;
 
 /// The member table of a group founded by `founder`, computed from its events.
@@ -47,6 +50,40 @@ pub fn membership(founder: DeviceId, events: &[MemberEvent]) -> Membership {
     }
     apply_names(&mut state, &ordered, &joined);
     state
+}
+
+/// What decides whether an event of a set counts, for bounding the set before it is stored.
+pub(super) struct Counting {
+    /// Each admitted device with the stamp of its admission.
+    admitted_at: BTreeMap<DeviceId, Hlc>,
+    /// The joins that count, by device and event hash.
+    valid_joins: BTreeSet<(DeviceId, [u8; 32])>,
+}
+
+impl Counting {
+    /// Whether the author of `event` was admitted, and `event` is not stamped before that.
+    pub(super) fn counts(&self, event: &MemberEvent) -> bool {
+        self.admitted_at
+            .get(&event.author)
+            .is_some_and(|stamp| event.stamp >= *stamp)
+    }
+
+    /// Whether `join` is the hash of a join of `device` that counts.
+    pub(super) fn is_valid_join(&self, device: DeviceId, join: [u8; 32]) -> bool {
+        self.valid_joins.contains(&(device, join))
+    }
+}
+
+/// [`Counting`] for `ordered`, which is in canonical order.
+pub(super) fn counting(founder: DeviceId, ordered: &[&MemberEvent]) -> Counting {
+    let joined = admissions(founder, ordered);
+    Counting {
+        admitted_at: joined
+            .iter()
+            .map(|(device, index)| (*device, ordered[*index].stamp))
+            .collect(),
+        valid_joins: valid_joins(ordered, &joined),
+    }
 }
 
 /// Each admitted device with the index of its earliest valid join: the least fixed point from the founder's
@@ -99,14 +136,7 @@ fn removals(
     ordered: &[&MemberEvent],
     joined: &BTreeMap<DeviceId, usize>,
 ) -> BTreeMap<DeviceId, BTreeSet<DeviceId>> {
-    let valid_joins: BTreeSet<(DeviceId, [u8; 32])> = ordered
-        .iter()
-        .filter(|event| acts_after_join(joined, ordered, event))
-        .filter_map(|event| match &event.kind {
-            MemberKind::Join { device, .. } => Some((*device, event_hash(event))),
-            _ => None,
-        })
-        .collect();
+    let valid_joins = valid_joins(ordered, joined);
     let mut removed: BTreeMap<DeviceId, BTreeSet<DeviceId>> = BTreeMap::new();
     for event in ordered {
         if let MemberKind::Remove { device, join } = &event.kind
@@ -117,6 +147,21 @@ fn removals(
         }
     }
     removed
+}
+
+/// The joins that count: by an admitted device, not stamped before its admission.
+fn valid_joins(
+    ordered: &[&MemberEvent],
+    joined: &BTreeMap<DeviceId, usize>,
+) -> BTreeSet<(DeviceId, [u8; 32])> {
+    ordered
+        .iter()
+        .filter(|event| acts_after_join(joined, ordered, event))
+        .filter_map(|event| match &event.kind {
+            MemberKind::Join { device, .. } => Some((*device, event_hash(event))),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The current members, each with the member that vouched for it: the least fixed point from the founder
@@ -177,7 +222,7 @@ fn member_from(join: &MemberEvent) -> Option<Member> {
     })
 }
 
-/// Each device's latest valid rename of itself.
+/// Each device's latest valid rename of itself; a name that breaks the naming rules is ignored.
 fn apply_names(
     state: &mut Membership,
     ordered: &[&MemberEvent],
@@ -187,7 +232,10 @@ fn apply_names(
         let MemberKind::Rename { device, name } = &event.kind else {
             continue;
         };
-        if *device != event.author || !acts_after_join(joined, ordered, event) {
+        if *device != event.author
+            || !is_valid_device_name(name)
+            || !acts_after_join(joined, ordered, event)
+        {
             continue;
         }
         let entry = state

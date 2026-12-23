@@ -79,6 +79,8 @@ pub(crate) enum Registered {
     Lost,
     /// Sync stopped or this device left the group.
     Refused,
+    /// The peer is no longer a current member.
+    NotAMember,
 }
 
 struct State {
@@ -243,8 +245,8 @@ impl Shared {
             .map(|entry| entry.data.clone())
     }
 
-    pub(crate) fn current_key(&self) -> [u8; 32] {
-        *self.lock().ring.current_key()
+    pub(crate) fn current_key(&self) -> Zeroizing<[u8; 32]> {
+        Zeroizing::new(*self.lock().ring.current_key())
     }
 
     /// The registration responders use, the addresses it listens on and its port; all `None` when not
@@ -317,11 +319,16 @@ impl Shared {
         self.lock().book.connected(device);
     }
 
-    /// Registers a session that finished its start; of two with one peer, both devices keep the same.
+    /// Registers a session that finished its start; of two with one peer, both devices keep the same. The
+    /// peer's membership is checked under the same lock, so a removal taken since the start cannot leave a
+    /// removed peer registered (and given the next tag key).
     pub(crate) fn register(&self, peer: DeviceId, entry: SessionEntry) -> Registered {
         let mut state = self.lock();
         if state.stopped || state.removed {
             return Registered::Refused;
+        }
+        if !state.group.members().is_member(peer) {
+            return Registered::NotAMember;
         }
         let existing = state.sessions.get(&peer).map(|e| e.rank);
         match existing {
@@ -374,10 +381,13 @@ impl Shared {
         self.lock().group.events().to_vec()
     }
 
-    /// The tag key envelopes to give a member.
-    pub(crate) fn envelopes(&self) -> Vec<RekeyEnvelope> {
+    /// The tag key envelopes to give `peer`, checked to be a current member under the same lock; `None`
+    /// when it is not (or this device is not).
+    pub(crate) fn envelopes_for(&self, peer: DeviceId) -> Option<Vec<RekeyEnvelope>> {
         let now = self.now();
-        self.lock().ring.envelopes(now)
+        let state = self.lock();
+        let members = state.group.members();
+        (members.is_member(self.me) && members.is_member(peer)).then(|| state.ring.envelopes(now))
     }
 
     /// Records announcements other than this device's own. Each address's hints are noted; one from a current
