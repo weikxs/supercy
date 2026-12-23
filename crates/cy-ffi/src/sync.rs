@@ -256,6 +256,7 @@ impl SupercyEngine {
     /// Why the group's tag key could not be rotated, while that lasts; `nil` when all is well.
     /// The shell reads it when told `sync_state_changed` and shows it beside the sync state:
     /// `Exhausted` asks the person to pair the devices again.
+    #[must_use]
     pub fn sync_key_problem(&self) -> Option<SyncKeyProblem> {
         *lock(&self.core().hub.key_problem)
     }
