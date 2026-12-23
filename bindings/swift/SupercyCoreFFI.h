@@ -817,6 +817,11 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_snippets(void*_Nonnull ptr, Rus
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_sync_devices(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SYNC_KEY_PROBLEM
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SYNC_KEY_PROBLEM
+RustBuffer uniffi_cy_ffi_fn_method_supercyengine_sync_key_problem(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SYNC_STATUS
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SYNC_STATUS
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_sync_status(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
@@ -1772,6 +1777,12 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_snippets(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SYNC_DEVICES
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SYNC_DEVICES
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_sync_devices(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SYNC_KEY_PROBLEM
+#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SYNC_KEY_PROBLEM
+uint16_t uniffi_cy_ffi_checksum_method_supercyengine_sync_key_problem(void
     
 );
 #endif
