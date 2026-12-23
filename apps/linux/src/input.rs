@@ -243,11 +243,13 @@ pub fn type_keys(codes: &[u8], mut send: impl FnMut(Stroke) -> bool) -> bool {
         .iter()
         .take_while(|code| send(Stroke::Down(**code)))
         .count();
-    let released = codes
+    // Counted, not `all()`: that would stop at the first refusal and leave keys held.
+    let refused_releases = codes
         .iter()
         .rev()
-        .fold(true, |all, code| send(Stroke::Up(*code)) && all);
-    pressed == codes.len() && released
+        .filter(|code| !send(Stroke::Up(**code)))
+        .count();
+    pressed == codes.len() && refused_releases == 0
 }
 
 /// What a key does in the history window.
