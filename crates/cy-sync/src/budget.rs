@@ -475,13 +475,15 @@ mod tests {
             at,
         };
         let mut watch = PauseWatch::default();
+        // Well after the epoch: a window starting before 0 would drop events at 0.
+        let now = 10 * MINUTE_MS;
 
         for n in 0..MAX_DESTRUCTIVE_PER_MINUTE {
-            assert_eq!(watch.note_op(peer, &redirect, 0), None, "redirect {n}");
+            assert_eq!(watch.note_op(peer, &redirect, now), None, "redirect {n}");
         }
 
         assert_eq!(
-            watch.note_op(peer, &redirect, 0),
+            watch.note_op(peer, &redirect, now),
             Some(PauseReason::ManyDeletes)
         );
     }
