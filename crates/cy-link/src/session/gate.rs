@@ -355,8 +355,9 @@ impl PeerBook {
     }
 
     /// The candidate for `device`, if found.
+    #[cfg(test)]
     #[must_use]
-    pub fn candidate(&self, device: DeviceId) -> Option<&Candidate> {
+    pub(crate) fn candidate(&self, device: DeviceId) -> Option<&Candidate> {
         self.candidates.get(&device)
     }
 }

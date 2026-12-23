@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use zeroize::Zeroizing;
 
-use super::{Control, SessionEntry, Shared};
+use super::{Control, SessionEntry, SessionKind, Shared, is_in_group, session_kind, session_peers};
 use crate::group::Group;
 use crate::identity::DeviceId;
 use crate::membership::{MemberEvent, MemberKind};
@@ -38,7 +38,8 @@ impl Shared {
         }
     }
 
-    /// Merges events from `source`. Then fails when this device or `source` is not a current member. Events
+    /// Merges events from `source`. Then fails when this device left the group, or there may be no session
+    /// with `source` (it is not in the group, or neither of the two is a current member). Events
     /// that would make the group larger than allowed are refused whole, and end the session as a protocol
     /// error: nothing of them is stored or passed on.
     pub(crate) async fn merge_members(
@@ -57,17 +58,18 @@ impl Shared {
                 None
             } else {
                 state.group.clone_from(&merged);
-                Some(merged)
+                state.group_version += 1;
+                Some((merged, state.group_version))
             }
         };
-        if let Some(group) = changed {
-            self.group_changed(&group, Some(source)).await;
+        if let Some((group, version)) = changed {
+            self.group_changed(&group, version, Some(source)).await;
         }
         let members = self.lock().group.members();
-        if !members.is_member(self.me) {
+        if !is_in_group(&members, self.me) {
             return Err(EndReason::Removed);
         }
-        if !members.is_member(source) {
+        if session_kind(&members, self.me, source).is_none() {
             return Err(EndReason::NotAMember);
         }
         Ok(())
@@ -81,7 +83,8 @@ impl Shared {
             match group.merged(state.group.events(), now) {
                 Ok(merged) if merged.events() != state.group.events() => {
                     state.group.clone_from(&merged);
-                    Some(merged)
+                    state.group_version += 1;
+                    Some((merged, state.group_version))
                 }
                 Ok(_) => None,
                 Err(error) => {
@@ -90,19 +93,22 @@ impl Shared {
                 }
             }
         };
-        if let Some(group) = changed {
-            self.group_changed(&group, None).await;
+        if let Some((group, version)) = changed {
+            self.group_changed(&group, version, None).await;
         }
     }
 
-    /// After the group changed: hand it to the host; stop when this device was removed; otherwise close the
-    /// sessions of devices that are no longer members (telling each who removed it), pass the events on to
-    /// the other sessions, and rotate the tag key when due.
-    async fn group_changed(&self, group: &Group, source: Option<DeviceId>) {
-        self.deliver(Delivery::Members(Box::new(group.clone())))
+    /// After the group changed: hand it to the host; stop when this device left the group; otherwise close
+    /// the sessions there may no longer be (telling a removed device who removed it), pass the events on to
+    /// the other sessions, set up again the ones that now carry something else (a device was quarantined
+    /// or confirmed), and rotate the tag key when due. A quarantined device does not stop: it keeps sessions
+    /// with the members, for their membership events only. `version` orders the snapshots handed to the
+    /// host: two changes handled at once may reach the queue in either order, and the host keeps the latest.
+    async fn group_changed(&self, group: &Group, version: u64, source: Option<DeviceId>) {
+        self.deliver(Delivery::Members(version, Box::new(group.clone())))
             .await;
         let members = group.members();
-        if !members.is_member(self.me) {
+        if !is_in_group(&members, self.me) {
             let entries: Vec<SessionEntry> = {
                 let mut state = self.lock();
                 state.removed = true;
@@ -121,7 +127,7 @@ impl Shared {
         }
         let sessions: Vec<(DeviceId, SessionEntry)> = {
             let mut state = self.lock();
-            let keep: BTreeSet<DeviceId> = members.members.keys().copied().collect();
+            let keep: BTreeSet<DeviceId> = session_peers(&members, self.me).into_keys().collect();
             state.book.keep_members(&keep);
             state
                 .sessions
@@ -131,15 +137,19 @@ impl Shared {
         };
         let all = Zeroizing::new(encode_members(group.events()));
         for (peer, entry) in sessions {
-            if members.is_member(peer) {
-                if Some(peer) != source {
-                    entry.post(Control::Send(RecordKind::Members, all.clone()));
-                }
+            let Some(kind) = session_kind(&members, self.me, peer) else {
+                let proof = encode_members(&removal_proof(group, peer));
+                entry.post(Control::Send(RecordKind::Members, Zeroizing::new(proof)));
+                entry.close(EndReason::NotAMember);
                 continue;
+            };
+            if Some(peer) != source {
+                entry.post(Control::Send(RecordKind::Members, all.clone()));
             }
-            let proof = encode_members(&removal_proof(group, peer));
-            entry.post(Control::Send(RecordKind::Members, Zeroizing::new(proof)));
-            entry.close(EndReason::NotAMember);
+            if kind != entry.kind {
+                // Sent the events first: the session is set up again for what it may carry now.
+                entry.close(EndReason::Rehandshake);
+            }
         }
         self.rotate_if_due().await;
     }
@@ -150,19 +160,23 @@ impl Shared {
         let now = self.now();
         let rotated = {
             let mut state = self.lock();
-            let due =
-                !state.stopped && !state.removed && state.ring.rotation_due(&state.group, now);
+            // Only a current member makes epochs: the others refuse a notice from a quarantined device.
+            let due = !state.stopped
+                && !state.removed
+                && state.group.members().is_member(self.me)
+                && state.ring.rotation_due(&state.group, now);
             if !due {
                 return;
             }
             let rotated = state.ring.rotated(&self.identity, &state.group, now);
             if let Ok((ring, _)) = &rotated {
                 state.ring.clone_from(ring);
+                state.ring_version += 1;
             }
-            rotated
+            rotated.map(|(ring, _)| (ring, state.ring_version))
         };
         match rotated {
-            Ok((ring, _)) => {
+            Ok(ring) => {
                 tracing::info!("rotated the tag key");
                 self.keys_changed(ring, None, true).await;
             }
@@ -181,8 +195,9 @@ impl Shared {
             let ring = state.ring.accepting_all(envelopes, &state.group, now);
             if let Some(ring) = &ring {
                 state.ring.clone_from(ring);
+                state.ring_version += 1;
             }
-            ring
+            ring.map(|ring| (ring, state.ring_version))
         };
         if let Some(ring) = changed {
             // Announced under the new key from the next slot: a new hint within a slot would make the
@@ -192,18 +207,28 @@ impl Shared {
     }
 
     /// After the tag keys changed: hand them to the host, pass them on to the other members' sessions, and
-    /// announce again under the new key at once when `reannounce` (this device rotated it).
-    async fn keys_changed(&self, ring: TagKeyRing, source: Option<DeviceId>, reannounce: bool) {
+    /// announce again under the new key at once when `reannounce` (this device rotated it). The version
+    /// orders the rings handed to the host, as for the group.
+    async fn keys_changed(
+        &self,
+        (ring, version): (TagKeyRing, u64),
+        source: Option<DeviceId>,
+        reannounce: bool,
+    ) {
         let now = self.now();
         let body = encode_keys(&ring.envelopes(now));
-        self.deliver(Delivery::Keys(Box::new(ring))).await;
+        self.deliver(Delivery::Keys(version, Box::new(ring))).await;
         let targets: Vec<SessionEntry> = {
             let state = self.lock();
             let members = state.group.members();
             state
                 .sessions
                 .iter()
-                .filter(|(peer, _)| members.is_member(**peer) && Some(**peer) != source)
+                .filter(|(peer, entry)| {
+                    entry.kind == SessionKind::Full
+                        && members.is_member(**peer)
+                        && Some(**peer) != source
+                })
                 .map(|(_, entry)| entry.clone())
                 .collect()
         };

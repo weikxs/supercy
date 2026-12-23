@@ -17,9 +17,10 @@
 //! removed devices this device knows of): a member flooding new epochs cannot creep the counter towards its
 //! end, while the epochs removals make are taken at once (and so are rotations made a rotation period apart,
 //! which a device that was away catches up on). A ring that holds only the key received when pairing is the
-//! exception: that key's epoch is not known yet, so its signed notice may name any epoch up to
-//! [`MAX_PAIRING_EPOCH`]. Keys made by a device that was later removed are dropped at the next rotation, which
-//! such a removal makes due.
+//! exception: that key's epoch is not known yet, so any member's signed notice may name any epoch up to
+//! [`MAX_PAIRING_EPOCH`], whether for that key or a later one (the group may have rotated since, under an
+//! author removed since or longer ago than a transition, and no notice for the paired key may come any more).
+//! Superseded keys made by a device that was later removed are dropped whenever the ring changes.
 //!
 //! A device starts from the group's tag key as received when pairing ([`TagKeyRing::from_group`]); the
 //! layer above should hand new devices the current key by putting it in the group before a pairing window
@@ -294,7 +295,8 @@ impl TagKeyRing {
     /// member, the key does not match it, it is dated more than [`MAX_CLOCK_AHEAD_MS`] after `now_ms`, it
     /// names an epoch after the next one or more removals than `group` holds, or it raises the epoch less
     /// than [`MIN_EPOCH_INTERVAL_MS`] after this device took a new epoch from the same author and no removal
-    /// calls for it ([`RekeyError::TooSoon`]).
+    /// calls for it ([`RekeyError::TooSoon`]). While the ring holds only the key received when pairing, whose
+    /// epoch is not known, the notice may name any epoch up to [`MAX_PAIRING_EPOCH`].
     pub fn accepting(
         &self,
         envelope: &RekeyEnvelope,
@@ -318,9 +320,11 @@ impl TagKeyRing {
         if known.is_some_and(|k| k.notice.is_some()) {
             return Ok(None);
         }
-        let only_unsigned = self.keys.iter().all(|k| k.notice.is_none());
-        let highest = if known.is_some() && only_unsigned {
-            // The key received when pairing, whose epoch is not known yet.
+        let only_unsigned = self.is_only_unsigned();
+        let highest = if only_unsigned {
+            // Only the key received when pairing is held, whose epoch is not known yet: the group may be any
+            // number of epochs past it, and the notice for that key may never come (its author was removed,
+            // or it was superseded longer than a transition ago).
             MAX_PAIRING_EPOCH
         } else {
             self.highest_next_epoch(group, now_ms)
@@ -340,10 +344,16 @@ impl TagKeyRing {
                 .cloned()
                 .collect(),
         };
-        Ok(Some(others.with_new(
-            EpochKey::from_envelope(envelope, now_ms),
-            now_ms,
-        )))
+        Ok(Some(
+            others
+                .with_new(EpochKey::from_envelope(envelope, now_ms), now_ms)
+                .without_removed_authors(group),
+        ))
+    }
+
+    /// Whether the ring holds only keys without a notice: the key received when pairing or founding.
+    fn is_only_unsigned(&self) -> bool {
+        self.keys.iter().all(|k| k.notice.is_none())
     }
 
     /// Whether `notice` raises the epoch less than [`MIN_EPOCH_INTERVAL_MS`] after this device took another
@@ -391,7 +401,9 @@ impl TagKeyRing {
 
     /// The ring with every envelope of `envelopes` it accepts added; `None` when nothing changed. The key
     /// received when pairing is matched first, then the others go from the lowest epoch up, so a run of
-    /// epochs is taken one after the other. Refused envelopes are logged and skipped.
+    /// epochs is taken one after the other. A ring that holds only the key received when pairing, which none
+    /// of `envelopes` names, takes the highest epoch first: the run that led up to it may no longer be
+    /// complete, and the lower epochs then become superseded keys. Refused envelopes are logged and skipped.
     #[must_use]
     pub fn accepting_all(
         &self,
@@ -405,8 +417,19 @@ impl TagKeyRing {
             .filter(|k| k.notice.is_none())
             .map(|k| k.commitment)
             .collect();
+        let highest_first = self.is_only_unsigned()
+            && !envelopes
+                .iter()
+                .any(|e| unsigned.contains(&e.notice.commitment));
         let mut ordered: Vec<&RekeyEnvelope> = envelopes.iter().collect();
-        ordered.sort_by_key(|e| (!unsigned.contains(&e.notice.commitment), e.notice.epoch));
+        ordered.sort_by_key(|e| {
+            let epoch = if highest_first {
+                u32::MAX - e.notice.epoch
+            } else {
+                e.notice.epoch
+            };
+            (!unsigned.contains(&e.notice.commitment), epoch)
+        });
         let mut ring: Option<Self> = None;
         for envelope in ordered {
             let current = ring.as_ref().unwrap_or(self);

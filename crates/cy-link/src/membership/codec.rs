@@ -1,7 +1,9 @@
 //! CBOR encoding of membership events and clock stamps.
 //!
 //! An event's kind is kept exactly as received when this version does not know it, or knows it but finds
-//! other fields: it is signed, so it must travel on unchanged, and it is then ignored for membership.
+//! other fields as well: it is signed, so it must travel on unchanged, and it is then ignored for membership.
+//! A kind this version knows that lacks one of its fields (as an older format would) is refused as damaged
+//! instead: kept as an unknown kind, a join would silently count for nothing and the group would empty.
 
 use ciborium::Value;
 use cy_model::{DeviceTag, Hlc};
@@ -123,6 +125,9 @@ fn kind_from_value(value: Value) -> Result<MemberKind, DecodeError> {
         return Err(DecodeError);
     };
     let code = uint(field(pairs, KIND_CODE)?)?;
+    if required_keys(code).is_some_and(|keys| !keys.iter().all(|key| field(pairs, *key).is_ok())) {
+        return Err(DecodeError);
+    }
     match known_kind(code, pairs) {
         Some(kind) => Ok(kind),
         None => Ok(MemberKind::Other {
@@ -132,9 +137,9 @@ fn kind_from_value(value: Value) -> Result<MemberKind, DecodeError> {
     }
 }
 
-/// A kind this version understands completely, or `None` to keep it as received.
-fn known_kind(code: u64, pairs: &[(Value, Value)]) -> Option<MemberKind> {
-    let keys: &[u64] = match code {
+/// The fields of a kind this version knows; `None` for a kind it does not know.
+const fn required_keys(code: u64) -> Option<&'static [u64]> {
+    let keys: &'static [u64] = match code {
         KIND_JOIN => &[
             KIND_CODE,
             KIND_DEVICE,
@@ -149,6 +154,12 @@ fn known_kind(code: u64, pairs: &[(Value, Value)]) -> Option<MemberKind> {
         KIND_RENAME => &[KIND_CODE, KIND_DEVICE, RENAME_NAME],
         _ => return None,
     };
+    Some(keys)
+}
+
+/// A kind this version understands completely, or `None` to keep it as received.
+fn known_kind(code: u64, pairs: &[(Value, Value)]) -> Option<MemberKind> {
+    let keys = required_keys(code)?;
     // Exactly these keys, each once: anything more is kept as received.
     if pairs.len() != keys.len() || !keys.iter().all(|key| field(pairs, *key).is_ok()) {
         return None;

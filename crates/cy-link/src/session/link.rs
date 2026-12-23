@@ -4,6 +4,9 @@
 //! stops reading from the network) and control records to the sending loop. The sending loop sends queued
 //! frames after the jitter delay, control records, a heartbeat every interval, and ends the session when it
 //! is closed, its peer goes silent, or it reaches its age or data limit for a new handshake.
+//!
+//! A session with a quarantined device ([`SessionKind::MembersOnly`]) carries membership events only: the host
+//! does not hear of it, and an application frame on it ends it.
 
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -19,7 +22,7 @@ use super::frame::{FrameError, RecordKind, RecordReader, RecordWriter};
 use super::gate::SessionRank;
 use super::handshake::Established;
 use super::host::{Delivery, EndReason, SEND_QUEUE};
-use super::node::shared::{Control, Registered, SessionEntry, Shared};
+use super::node::shared::{Control, Registered, SessionEntry, SessionKind, Shared};
 use super::start::exchange;
 use crate::identity::DeviceId;
 use crate::transport::BoxLink;
@@ -73,38 +76,22 @@ pub(crate) async fn run(
     let entry = SessionEntry {
         id,
         rank,
+        // Set when registered.
+        kind: SessionKind::MembersOnly,
         local,
         data,
         control: control.clone(),
         kill: Arc::clone(&kill),
     };
-    match shared.register(peer, entry) {
-        Registered::First => {
-            shared.deliver(Delivery::Up(peer)).await;
-        }
-        Registered::Replaced(previous) => previous.close(EndReason::Duplicate),
-        Registered::Lost => {
-            close(&mut writer, EndReason::Duplicate).await;
-            drain(&mut reader).await;
-            return;
-        }
-        Registered::Refused => {
-            close(&mut writer, EndReason::Stopped).await;
-            drain(&mut reader).await;
-            return;
-        }
-        Registered::NotAMember => {
-            close(&mut writer, EndReason::NotAMember).await;
-            drain(&mut reader).await;
-            return;
-        }
-    }
+    let Some(kind) = register(shared, peer, entry, &mut writer, &mut reader).await else {
+        return;
+    };
     let closing = Arc::new(AtomicBool::new(false));
     let receiving = {
         let task_shared = Arc::clone(shared);
         let closing = Arc::clone(&closing);
         shared.spawn(async move {
-            read_loop(&task_shared, &mut reader, peer, &control, &closing).await;
+            read_loop(&task_shared, &mut reader, peer, kind, &control, &closing).await;
         })
     };
     let mut loops = Loops {
@@ -120,8 +107,49 @@ pub(crate) async fn run(
         let _ = tokio::time::timeout(LINGER, reader_ended(&mut loops.control)).await;
     }
     receiving.abort();
-    if shared.unregister(peer, id) {
+    if shared.unregister(peer, id) && kind == SessionKind::Full {
         shared.deliver(Delivery::Down(peer, reason)).await;
+    }
+}
+
+/// Registers the session and tells the host when it carries application data; `None` when it must end
+/// (it was closed already).
+async fn register(
+    shared: &Shared,
+    peer: DeviceId,
+    entry: SessionEntry,
+    writer: &mut Writer,
+    reader: &mut Reader,
+) -> Option<SessionKind> {
+    let outcome = match shared.register(peer, entry) {
+        Registered::First(kind) => Ok(kind),
+        Registered::Replaced(previous, kind) => {
+            previous.close(EndReason::Duplicate);
+            // The replaced session no longer tells the host when it ends, and what was queued on it may be
+            // lost: the host hears it end, so that it sends again from what the peer confirmed.
+            if previous.kind == SessionKind::Full {
+                shared
+                    .deliver(Delivery::Down(peer, EndReason::Duplicate))
+                    .await;
+            }
+            Ok(kind)
+        }
+        Registered::Lost => Err(EndReason::Duplicate),
+        Registered::Refused => Err(EndReason::Stopped),
+        Registered::NotAMember => Err(EndReason::NotAMember),
+    };
+    match outcome {
+        Ok(kind) => {
+            if kind == SessionKind::Full {
+                shared.deliver(Delivery::Up(peer)).await;
+            }
+            Some(kind)
+        }
+        Err(reason) => {
+            close(writer, reason).await;
+            drain(reader).await;
+            None
+        }
     }
 }
 
@@ -153,6 +181,7 @@ async fn read_loop(
     shared: &Shared,
     reader: &mut Reader,
     peer: DeviceId,
+    kind: SessionKind,
     control: &mpsc::Sender<Control>,
     closing: &AtomicBool,
 ) {
@@ -168,6 +197,7 @@ async fn read_loop(
             continue;
         }
         match record.kind {
+            RecordKind::Data if kind == SessionKind::MembersOnly => break EndReason::Protocol,
             RecordKind::Data => {
                 if !shared.deliver(Delivery::Frame(peer, record.body)).await {
                     break EndReason::Stopped;

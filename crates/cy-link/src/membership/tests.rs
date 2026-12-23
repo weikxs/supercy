@@ -337,6 +337,34 @@ fn kinds_from_newer_versions_are_kept_but_ignored() {
 }
 
 #[test]
+fn a_known_kind_missing_one_of_its_fields_is_refused_as_damaged() {
+    let a = device(1);
+    let event = join(&a, &a, 1);
+    let ciborium::Value::Map(mut pairs) = super::codec::event_to_value(&event) else {
+        panic!("an event is a map");
+    };
+    let kind = pairs
+        .iter_mut()
+        .find(|(key, _)| *key == ciborium::Value::Integer(1.into()))
+        .map(|(_, kind)| kind)
+        .unwrap();
+    let ciborium::Value::Map(fields) = kind else {
+        panic!("a kind is a map");
+    };
+    // A join in an older format, without the newcomer's consent.
+    fields.retain(|(key, _)| *key != ciborium::Value::Integer(6.into()));
+
+    assert_eq!(
+        super::codec::event_from_value(super::codec::event_to_value(&event)),
+        Ok(event)
+    );
+    assert_eq!(
+        super::codec::event_from_value(ciborium::Value::Map(pairs)),
+        Err(super::DecodeError)
+    );
+}
+
+#[test]
 fn merging_events_is_a_set_union_without_invalid_or_future_events() {
     let (a, b, c) = (device(1), device(2), device(3));
     let ours = vec![join(&a, &a, 1), join(&a, &b, 2)];

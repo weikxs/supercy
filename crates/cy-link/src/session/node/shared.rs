@@ -20,7 +20,7 @@ use crate::flow::pair_open::WallClock;
 use crate::group::Group;
 use crate::identity::{DeviceId, Identity};
 use crate::lan::interfaces::{Eligible, peer_is_on_link};
-use crate::membership::MemberEvent;
+use crate::membership::{Member, MemberEvent, Membership};
 use crate::session::advert::{from_txt, recognise};
 use crate::session::directory::FoundPeer;
 use crate::session::frame::RecordKind;
@@ -49,11 +49,57 @@ pub(crate) enum Control {
     ReaderEnded(EndReason),
 }
 
+/// What a session with a peer may carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SessionKind {
+    /// Both devices are members: membership events, tag keys and application data.
+    Full,
+    /// One of the two waits in quarantine: membership events only, so that it learns when a member
+    /// confirms it (or removes it). It is given no tag key and no application data, and the host does not
+    /// hear of the session.
+    MembersOnly,
+}
+
+/// What a session between `me` and `peer` may carry under `members`; `None` when there may be none.
+pub(crate) fn session_kind(
+    members: &Membership,
+    me: DeviceId,
+    peer: DeviceId,
+) -> Option<SessionKind> {
+    if peer == me {
+        return None;
+    }
+    match (members.is_member(me), members.is_member(peer)) {
+        (true, true) => Some(SessionKind::Full),
+        (true, false) if members.is_quarantined(peer) => Some(SessionKind::MembersOnly),
+        (false, true) if members.is_quarantined(me) => Some(SessionKind::MembersOnly),
+        _ => None,
+    }
+}
+
+/// The devices `me` may have a session with under `members`.
+pub(crate) fn session_peers(members: &Membership, me: DeviceId) -> BTreeMap<DeviceId, Member> {
+    members
+        .members
+        .iter()
+        .chain(&members.quarantined)
+        .filter(|(device, _)| session_kind(members, me, **device).is_some())
+        .map(|(device, member)| (*device, member.clone()))
+        .collect()
+}
+
+/// Whether `device` is in the group: a member, or quarantined until a member confirms it.
+pub(crate) fn is_in_group(members: &Membership, device: DeviceId) -> bool {
+    members.is_member(device) || members.is_quarantined(device)
+}
+
 /// A registered session.
 #[derive(Clone)]
 pub(crate) struct SessionEntry {
     pub(crate) id: u64,
     pub(crate) rank: SessionRank,
+    /// What it may carry; set when it is registered.
+    pub(crate) kind: SessionKind,
     /// The session's local address; it closes when that address leaves the approved networks.
     pub(crate) local: Option<IpAddr>,
     pub(crate) data: mpsc::Sender<Zeroizing<Vec<u8>>>,
@@ -76,15 +122,15 @@ impl SessionEntry {
 
 /// What registering a session decided.
 pub(crate) enum Registered {
-    /// The first session with the peer.
-    First,
-    /// It replaced this one, which must close.
-    Replaced(SessionEntry),
+    /// The first session with the peer, carrying this.
+    First(SessionKind),
+    /// It replaced this one, which must close; it carries this.
+    Replaced(SessionEntry, SessionKind),
     /// Another session with the peer is kept; this one must close.
     Lost,
     /// Sync stopped or this device left the group.
     Refused,
-    /// The peer is no longer a current member.
+    /// There may be no session with the peer: it is not in the group, or neither of the two is a member.
     NotAMember,
 }
 
@@ -98,7 +144,13 @@ struct State {
     gate: HandshakeGate,
     book: PeerBook,
     stopped: bool,
+    /// This device left the group: it is neither a member nor quarantined. A quarantined device is not
+    /// removed: it keeps sessions with the members for their membership events, to learn of its confirmation.
     removed: bool,
+    /// Counts the changes of `group`, to order the snapshots handed to the host.
+    group_version: u64,
+    /// Counts the changes of `ring`, likewise.
+    ring_version: u64,
 }
 
 pub(crate) struct Shared {
@@ -158,6 +210,8 @@ impl Shared {
                 book: PeerBook::default(),
                 stopped: false,
                 removed: false,
+                group_version: 0,
+                ring_version: 0,
             }),
             tasks: Mutex::new(JoinSet::new()),
             next_id: AtomicU64::new(1),
@@ -221,7 +275,7 @@ impl Shared {
         self.listening.load(Ordering::SeqCst)
     }
 
-    /// Whether this device may sync: not stopped and still a member.
+    /// Whether this device may sync: not stopped and still in the group (a member, or quarantined).
     pub(crate) fn is_active(&self) -> bool {
         let state = self.lock();
         !state.stopped && !state.removed
@@ -239,14 +293,28 @@ impl Shared {
         self.lock().port
     }
 
+    /// The peers with a session, whatever it carries.
+    #[cfg(test)]
     pub(crate) fn peers(&self) -> Vec<DeviceId> {
         self.lock().sessions.keys().copied().collect()
     }
 
+    /// The peers with a session that carries application data.
+    pub(crate) fn data_peers(&self) -> Vec<DeviceId> {
+        self.lock()
+            .sessions
+            .iter()
+            .filter(|(_, entry)| entry.kind == SessionKind::Full)
+            .map(|(peer, _)| *peer)
+            .collect()
+    }
+
+    /// The queue of application frames for `peer`; `None` without a session that carries them.
     pub(crate) fn data_sender(&self, peer: DeviceId) -> Option<mpsc::Sender<Zeroizing<Vec<u8>>>> {
         self.lock()
             .sessions
             .get(&peer)
+            .filter(|entry| entry.kind == SessionKind::Full)
             .map(|entry| entry.data.clone())
     }
 
@@ -269,31 +337,24 @@ impl Shared {
         state.port = port;
     }
 
-    /// The current members other than this device with their static keys, and the registration, for a
-    /// responder; `None` when not listening or not active.
+    /// The devices this device may have a session with, with their static keys, and the registration, for
+    /// a responder; `None` when not listening or not active.
     pub(crate) fn responder_view(&self) -> Option<ResponderView> {
         let state = self.lock();
         if state.stopped || state.removed {
             return None;
         }
         let params = state.responder?;
-        let members = state
-            .group
-            .members()
-            .members
-            .values()
-            .filter(|m| m.device != self.me)
+        let members = session_peers(&state.group.members(), self.me)
+            .into_values()
             .map(|m| (m.device, m.dx_public))
             .collect();
         Some((members, params))
     }
 
-    /// The static key of `device` when it is a current member.
+    /// The static key of `device` when this device may have a session with it.
     pub(crate) fn member_dx(&self, device: DeviceId) -> Option<[u8; 32]> {
-        self.lock()
-            .group
-            .members()
-            .members
+        session_peers(&self.lock().group.members(), self.me)
             .get(&device)
             .map(|m| m.dx_public)
     }
@@ -332,20 +393,17 @@ impl Shared {
         if state.stopped || state.removed {
             return Registered::Refused;
         }
-        if !state.group.members().is_member(peer) {
+        let Some(kind) = session_kind(&state.group.members(), self.me, peer) else {
             return Registered::NotAMember;
-        }
+        };
+        let entry = SessionEntry { kind, ..entry };
         let existing = state.sessions.get(&peer).map(|e| e.rank);
         match existing {
             Some(rank) if rank <= entry.rank => Registered::Lost,
-            Some(_) => state
-                .sessions
-                .insert(peer, entry)
-                .map_or(Registered::First, Registered::Replaced),
-            None => {
-                state.sessions.insert(peer, entry);
-                Registered::First
-            }
+            _ => match state.sessions.insert(peer, entry) {
+                Some(previous) => Registered::Replaced(previous, kind),
+                None => Registered::First(kind),
+            },
         }
     }
 
@@ -386,16 +444,19 @@ impl Shared {
         self.lock().group.events().to_vec()
     }
 
-    /// The tag key envelopes to give `peer`, checked to be a current member under the same lock; `None`
-    /// when it is not (or this device is not).
+    /// The tag key envelopes to give `peer`, checked under the same lock: every accepted one when both are
+    /// current members, none when one of them is quarantined, and `None` when there may be no session.
     pub(crate) fn envelopes_for(&self, peer: DeviceId) -> Option<Vec<RekeyEnvelope>> {
         let now = self.now();
         let state = self.lock();
-        let members = state.group.members();
-        (members.is_member(self.me) && members.is_member(peer)).then(|| state.ring.envelopes(now))
+        match session_kind(&state.group.members(), self.me, peer)? {
+            SessionKind::Full => Some(state.ring.envelopes(now)),
+            SessionKind::MembersOnly => Some(Vec::new()),
+        }
     }
 
-    /// Records announcements other than this device's own. One from a current member (by its hint), on the
+    /// Records announcements other than this device's own. One from a device this one may have a session
+    /// with (by its hint: a current member, or a quarantined device when this one is a member), on the
     /// link of an address this device listens on, from an address that did not show another member in the
     /// same slot, becomes a candidate to connect to. A stranger's announcement changes nothing, and only the
     /// first [`MAX_ANNOUNCED_ADDRESSES`] addresses of an announcement are looked at.
@@ -408,6 +469,11 @@ impl Shared {
             return;
         }
         let members = state.group.members();
+        let reachable = session_peers(&members, self.me);
+        let members = Membership {
+            members: reachable,
+            ..members
+        };
         let keys = state.ring.accepted_keys(now);
         for peer in peers {
             let Ok(advert) = from_txt(&peer.txt) else {
@@ -468,7 +534,9 @@ impl Shared {
         if state.stopped || state.removed || state.local_addrs.is_empty() {
             return Vec::new();
         }
-        let members: BTreeSet<DeviceId> = state.group.members().members.into_keys().collect();
+        let members: BTreeSet<DeviceId> = session_peers(&state.group.members(), self.me)
+            .into_keys()
+            .collect();
         let connected: BTreeSet<DeviceId> = state.sessions.keys().copied().collect();
         state.book.keep_members(&members);
         state.book.forget_stale(Slot::at(now));
