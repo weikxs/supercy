@@ -61,8 +61,8 @@ pub use settings::{
 pub use snippets::{Snippet, SnippetGroup};
 pub use sync_types::{
     DevicePlatform, HiddenItem, NetworkObservation, NetworkStatus, PairingCloseReason,
-    PairingEvent, PairingInvite, PairingWindowInfo, PeerPauseReason, SyncDevice, SyncState,
-    SyncStatus,
+    PairingEvent, PairingInvite, PairingWindowInfo, PeerPauseReason, SyncDevice, SyncKeyProblem,
+    SyncState, SyncStatus,
 };
 pub use types::{
     CapturePlan, ClipEntry, ClipboardSnapshot, DropReason, ImageFormat, IngestOutcome,

@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 use cy_engine::{Engine, IngestOutcome, Settings, SyncReport};
 use cy_link::identity::device_tag;
-use cy_link::{DeviceId, Group, Identity, Platform};
+use cy_link::{DeviceId, Group, Identity, Newcomer, Platform};
 use cy_model::{
     ClipEntry, ClipboardSnapshot, Hlc, ItemId, Representation, SecretString, SourceApp,
 };
@@ -52,16 +52,14 @@ pub fn group(count: u8, now: u64) -> (Group, Vec<Identity>) {
     let mut identities = vec![founder];
     for n in 1..count {
         let identity = Identity::from_seeds(&[n; 32], &[n + 100; 32], group.group_id());
-        group = group
-            .admit(
-                &identities[0],
-                identity.device_id(),
-                identity.dx_public(),
-                &identity.dx_cert(),
-                Platform::current(),
-                now,
-            )
-            .unwrap();
+        let newcomer = Newcomer::consenting(
+            &identity,
+            group.group_id(),
+            identities[0].device_id(),
+            [n; 32],
+            Platform::current(),
+        );
+        group = group.admit(&identities[0], &newcomer, now).unwrap();
         identities.push(identity);
     }
     (group, identities)

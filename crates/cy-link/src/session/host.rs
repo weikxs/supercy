@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
+use super::SyncError;
 use super::frame::MAX_BODY;
 use super::tag_keys::TagKeyRing;
 use crate::group::Group;
@@ -79,6 +80,12 @@ pub trait SessionHost: Send + Sync + 'static {
     fn removed(&self, by: &BTreeSet<DeviceId>);
     /// The tag keys changed; `ring` is the new value to keep (it holds keys).
     fn tag_keys_changed(&self, ring: &TagKeyRing);
+    /// A rotation of the tag key that a removal or the key's age called for failed with `error`; sync goes on
+    /// with the current key and tries again at the next change. With [`SyncError::Exhausted`] it never
+    /// succeeds: the devices must be paired again, so the person should be told. Ignored unless overridden.
+    fn tag_key_rotation_failed(&self, error: SyncError) {
+        let _ = error;
+    }
 }
 
 /// One item for the host.
@@ -89,6 +96,7 @@ pub(crate) enum Delivery {
     Members(Box<Group>),
     Removed(BTreeSet<DeviceId>),
     Keys(Box<TagKeyRing>),
+    RotationFailed(SyncError),
 }
 
 /// Hands queued items to the host, in order, until every sender is gone.
@@ -101,6 +109,7 @@ pub(crate) async fn deliver(host: &dyn SessionHost, mut queue: mpsc::Receiver<De
             Delivery::Members(group) => host.membership_changed(&group),
             Delivery::Removed(by) => host.removed(&by),
             Delivery::Keys(ring) => host.tag_keys_changed(&ring),
+            Delivery::RotationFailed(error) => host.tag_key_rotation_failed(error),
         }
     }
 }

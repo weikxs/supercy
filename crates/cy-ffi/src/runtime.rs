@@ -25,7 +25,7 @@ use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
-use crate::{SupercyError, SyncObserver};
+use crate::{SupercyError, SyncKeyProblem, SyncObserver};
 
 /// Worker threads of the sync runtime.
 const WORKERS: usize = 2;
@@ -135,6 +135,8 @@ pub(crate) struct SyncHub {
     pub(crate) last_seen: Mutex<BTreeMap<DeviceId, u64>>,
     pub(crate) networks: Mutex<Vec<LinkObservation>>,
     pub(crate) transport: Mutex<Transport>,
+    /// Why the last rotation of the tag key failed, until a new key is taken or sync stops.
+    pub(crate) key_problem: Mutex<Option<SyncKeyProblem>>,
     next_id: AtomicU64,
 }
 

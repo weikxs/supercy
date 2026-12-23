@@ -19,6 +19,8 @@ const KIND_DEVICE: u64 = 1;
 const JOIN_DX_PUBLIC: u64 = 2;
 const JOIN_DX_CERT: u64 = 3;
 const JOIN_PLATFORM: u64 = 4;
+const JOIN_NONCE: u64 = 5;
+const JOIN_CONSENT: u64 = 6;
 const RENAME_NAME: u64 = 2;
 const REMOVE_JOIN: u64 = 2;
 
@@ -82,12 +84,16 @@ fn kind_to_value(kind: &MemberKind) -> Value {
             dx_public,
             dx_cert,
             platform,
+            nonce,
+            consent,
         } => Value::Map(vec![
             (int(KIND_CODE), int(KIND_JOIN)),
             device(joined),
             (int(JOIN_DX_PUBLIC), Value::Bytes(dx_public.to_vec())),
             (int(JOIN_DX_CERT), Value::Bytes(dx_cert.to_vec())),
             (int(JOIN_PLATFORM), int(platform_code(*platform))),
+            (int(JOIN_NONCE), Value::Bytes(nonce.to_vec())),
+            (int(JOIN_CONSENT), Value::Bytes(consent.to_vec())),
         ]),
         MemberKind::Remove {
             device: removed,
@@ -135,6 +141,8 @@ fn known_kind(code: u64, pairs: &[(Value, Value)]) -> Option<MemberKind> {
             JOIN_DX_PUBLIC,
             JOIN_DX_CERT,
             JOIN_PLATFORM,
+            JOIN_NONCE,
+            JOIN_CONSENT,
         ],
         KIND_REMOVE => &[KIND_CODE, KIND_DEVICE, REMOVE_JOIN],
         KIND_CONFIRM => &[KIND_CODE, KIND_DEVICE],
@@ -153,6 +161,8 @@ fn known_kind(code: u64, pairs: &[(Value, Value)]) -> Option<MemberKind> {
             dx_public: fixed(get(JOIN_DX_PUBLIC)?).ok()?,
             dx_cert: fixed(get(JOIN_DX_CERT)?).ok()?,
             platform: platform_from_code(uint(get(JOIN_PLATFORM)?).ok()?),
+            nonce: fixed(get(JOIN_NONCE)?).ok()?,
+            consent: fixed(get(JOIN_CONSENT)?).ok()?,
         },
         KIND_REMOVE => MemberKind::Remove {
             device,

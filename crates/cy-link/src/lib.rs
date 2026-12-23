@@ -54,6 +54,6 @@ pub use flow::{MembershipListener, PeerInfo};
 pub use group::{Group, GroupError, GroupId};
 pub use identity::{DeviceId, Identity, IdentityError, NewDevice};
 pub use invite::PairInvite;
-pub use membership::{Member, MemberEvent, MemberKind, Membership, Platform};
+pub use membership::{Member, MemberEvent, MemberKind, Membership, Newcomer, Platform};
 pub use session::{SessionHost, SyncConfig, SyncNode, TagKeyRing};
 pub use window::{CloseReason, PairingWindow, Timers};

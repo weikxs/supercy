@@ -23,7 +23,7 @@ use crate::identity::{Identity, NewDevice, short_fingerprint, verify_dx_cert};
 use crate::invite::{InviteError, PairInvite};
 use crate::lan::announce::FoundWindow;
 use crate::lan::interfaces::{Eligible, peer_is_on_link};
-use crate::membership::Platform;
+use crate::membership::{Newcomer, Platform};
 use crate::transport::{BoxLink, Route};
 use crate::window::Timers;
 
@@ -267,8 +267,8 @@ async fn introduce(
     Ok(opener)
 }
 
-/// Receives the group, certifies the new identity for it, receives the events with this device's join, and
-/// sends this device's name.
+/// Receives the group, certifies the new identity for it and consents to be admitted by the opener on this
+/// channel, receives the events with this device's join, and sends this device's name.
 async fn exchange(
     channel: &mut SecureChannel<BoxLink>,
     opener: &Introduction,
@@ -284,14 +284,30 @@ async fn exchange(
         return Err(ErrorCode::NotInGroup);
     }
     let identity = new.into_identity(group.group_id());
-    send_data(channel, &PairData::Certificate(identity.dx_cert())).await?;
+    let newcomer = Newcomer::consenting(
+        &identity,
+        group.group_id(),
+        opener.device,
+        channel.handshake_hash(),
+        joiner.platform,
+    );
+    let credentials = PairData::Credentials {
+        cert: newcomer.dx_cert,
+        consent: newcomer.consent,
+    };
+    send_data(channel, &credentials).await?;
     let PairData::Admitted(events) = receive_data(channel).await? else {
         return Err(ErrorCode::Protocol);
     };
     let with_join = group
         .merged(&events, now_ms())
         .map_err(|_| ErrorCode::Protocol)?;
-    if !with_join.members().is_member(identity.device_id()) {
+    let added_by_opener = with_join
+        .members()
+        .members
+        .get(&identity.device_id())
+        .is_some_and(|member| member.added_by == opener.device);
+    if !added_by_opener {
         return Err(ErrorCode::Protocol);
     }
     let named = with_join

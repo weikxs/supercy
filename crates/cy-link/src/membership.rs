@@ -6,18 +6,32 @@
 //!
 //! 1. **Joined.** The founder's self-join admits it. A `Join` admits a device when its author was admitted
 //!    and the join is not stamped before the author's own admission. Any event stamped before its author's
-//!    admission counts for nothing.
+//!    admission counts for nothing. A join carries the new device's **consent**: its signature, made inside
+//!    the pairing channel, over the group, its keys, the device that admits it (the join's author) and the
+//!    pairing's handshake hash. A join whose consent does not name its author is refused, so no device can
+//!    sign another device's join again and pass for the one that added it.
 //! 2. **Removed (remove-wins).** A `Remove` names its target and the hash of a join of the target that
 //!    counts. Signed by any device that was ever admitted, it removes its target for good, whatever the stamps
 //!    say; two devices that remove each other are both removed; a removed device never becomes a member
 //!    again. A device that was removed is cut off from sessions, so it never learns the joins of devices added
 //!    after that and cannot remove them: a removal naming no join that counts counts for nothing.
-//! 3. **Trusted.** Current members are reached from the founder through joins and confirmations whose
-//!    authors are current members themselves. A device admitted only by a device that was later removed is
-//!    **quarantined**: it is listed, with who added it, but is not a member until a current member signs a
+//! 3. **Live, at most [`MAX_GROUP_MEMBERS`].** The devices that are neither removed nor over the cap: from the
+//!    founder, joins whose authors are live or removed let their devices in, in rounds and in canonical order
+//!    within a round, until the group holds [`MAX_GROUP_MEMBERS`]. A device over the cap is not in the group;
+//!    its join and its events are dropped.
+//! 4. **Trusted.** Current members are reached from the founder through joins and confirmations whose
+//!    authors are current members themselves. A live device admitted only by a device that was later removed
+//!    is **quarantined**: it is listed, with who added it, but is not a member until a current member signs a
 //!    `Confirm` for it.
-//! 4. **Names.** A device may only rename itself; its latest rename wins. Names are not security relevant, so
+//! 5. **Names.** A device may only rename itself; its latest rename wins. Names are not security relevant, so
 //!    the stamp order decides.
+//!
+//! The set cleans itself (see [`merge_events`] and `table`): it keeps only what the table above needs. Live
+//! devices keep their events; a removed device keeps its join and the removals that remove it (a tombstone),
+//! and only while a live device admitted or removed it, or another kept removal needs it; every other event of
+//! a removed or over-the-cap device is dropped. So once a device that filled the group with devices of its own
+//! is removed, and those devices are removed, nothing of them is left but their tombstones, and nothing at all
+//! of the devices it made and removed again itself.
 //!
 //! Received events stamped more than [`MAX_CLOCK_AHEAD_MS`] ahead of the receiver's clock are refused when
 //! they are merged, and the merged set is bounded so that it can always be stored, sent and still take a
@@ -25,7 +39,11 @@
 //!
 //! Known limits: a removed device can still remove the devices whose joins it saw before it was removed
 //! (indistinguishable from a removal it signed in time). Removal of every device that could vouch for the
-//! others — for example the founder, when it added everyone — leaves the rest quarantined.
+//! others — for example the founder, when it added everyone — leaves the rest quarantined. A member that is
+//! admitted before another can, by stamping its own joins early, take the last places of a full group from
+//! devices admitted later; removing it and its devices gives them back (they pair again). A device that a
+//! member made and removed again itself loses its tombstone once that member is removed; a device that was
+//! away since before that removal can bring it back, quarantined, until it is removed again.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,6 +73,8 @@ pub const MAX_CLOCK_AHEAD_MS: u64 = 10 * 60 * 1000;
 const EVENT_CONTEXT: &[u8] = b"supercy member v1";
 /// Domain separation for event hashes.
 const EVENT_HASH_CONTEXT: &[u8] = b"supercy member event v1";
+/// Domain separation for a new device's consent to be admitted.
+const CONSENT_CONTEXT: &[u8] = b"supercy member consent v1";
 
 /// The platform a device said it runs on when it joined; shown on the devices page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -104,6 +124,11 @@ pub enum MemberKind {
         dx_cert: [u8; 64],
         /// Its platform.
         platform: Platform,
+        /// What its consent is bound to: the pairing channel's handshake hash (random for the founder).
+        nonce: [u8; 32],
+        /// Its signature over the group, itself, `dx_public`, the admitting device (the join's author) and
+        /// `nonce` ([`consent_message`]).
+        consent: [u8; 64],
     },
     /// `device` is removed for good.
     Remove {
@@ -178,7 +203,8 @@ pub struct Membership {
     pub members: BTreeMap<DeviceId, Member>,
     /// Devices added only by devices that were later removed, waiting for a member's confirmation.
     pub quarantined: BTreeMap<DeviceId, Member>,
-    /// Devices removed for good, each with the devices that removed it.
+    /// Devices removed for good whose tombstone the set keeps, each with the devices whose removals of it are
+    /// kept: every live one, and the first of the others in canonical order.
     pub removed: BTreeMap<DeviceId, BTreeSet<DeviceId>>,
 }
 
@@ -232,7 +258,106 @@ pub fn sign_event(
     }
 }
 
-/// Whether the event is signed by its author for this group, and a join's certificate is valid.
+/// What a new device presents to be admitted: its keys, its certificate for the group, and its consent naming
+/// the device that admits it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Newcomer {
+    /// The new device.
+    pub device: DeviceId,
+    /// Its X25519 static public key.
+    pub dx_public: [u8; 32],
+    /// Its signature over the group id and `dx_public`.
+    pub dx_cert: [u8; 64],
+    /// Its platform.
+    pub platform: Platform,
+    /// What the consent is bound to: the pairing channel's handshake hash.
+    pub nonce: [u8; 32],
+    /// Its signature over [`consent_message`].
+    pub consent: [u8; 64],
+}
+
+impl Newcomer {
+    /// The newcomer `identity` (already certified for `group_id`) consenting to be admitted by `admitter`,
+    /// bound to `nonce`.
+    #[must_use]
+    pub fn consenting(
+        identity: &Identity,
+        group_id: &GroupId,
+        admitter: DeviceId,
+        nonce: [u8; 32],
+        platform: Platform,
+    ) -> Self {
+        let dx_public = identity.dx_public();
+        Self {
+            device: identity.device_id(),
+            dx_public,
+            dx_cert: identity.dx_cert(),
+            platform,
+            nonce,
+            consent: identity.sign(&consent_message(
+                group_id,
+                identity.device_id(),
+                &dx_public,
+                admitter,
+                &nonce,
+            )),
+        }
+    }
+
+    /// Whether the certificate binds the key to the device for `group_id`, and the consent names `admitter`.
+    #[must_use]
+    pub fn is_valid(&self, group_id: &GroupId, admitter: DeviceId) -> bool {
+        verify_dx_cert(self.device, group_id, &self.dx_public, &self.dx_cert)
+            && verify(
+                self.device,
+                &consent_message(
+                    group_id,
+                    self.device,
+                    &self.dx_public,
+                    admitter,
+                    &self.nonce,
+                ),
+                &self.consent,
+            )
+    }
+
+    /// The join `admitter` signs for this device.
+    #[must_use]
+    pub fn join(&self) -> MemberKind {
+        MemberKind::Join {
+            device: self.device,
+            dx_public: self.dx_public,
+            dx_cert: self.dx_cert,
+            platform: self.platform,
+            nonce: self.nonce,
+            consent: self.consent,
+        }
+    }
+}
+
+/// What a new device signs to consent to be admitted to `group_id` by `admitter`: its id and key, the
+/// admitting device and the nonce (the pairing channel's handshake hash).
+#[must_use]
+pub fn consent_message(
+    group_id: &GroupId,
+    device: DeviceId,
+    dx_public: &[u8; 32],
+    admitter: DeviceId,
+    nonce: &[u8; 32],
+) -> Vec<u8> {
+    [
+        CONSENT_CONTEXT,
+        group_id,
+        &device.0,
+        dx_public,
+        &admitter.0,
+        nonce,
+    ]
+    .concat()
+}
+
+/// Whether the event is signed by its author for this group, and a join's certificate is valid and its
+/// consent names its author as the admitting device.
 #[must_use]
 pub fn verify_event(group_id: &GroupId, event: &MemberEvent) -> bool {
     let message = event_message(group_id, event.author, &event.kind, event.stamp);
@@ -244,8 +369,18 @@ pub fn verify_event(group_id: &GroupId, event: &MemberEvent) -> bool {
             device,
             dx_public,
             dx_cert,
-            ..
-        } => verify_dx_cert(*device, group_id, dx_public, dx_cert),
+            platform,
+            nonce,
+            consent,
+        } => Newcomer {
+            device: *device,
+            dx_public: *dx_public,
+            dx_cert: *dx_cert,
+            platform: *platform,
+            nonce: *nonce,
+            consent: *consent,
+        }
+        .is_valid(group_id, event.author),
         _ => true,
     }
 }

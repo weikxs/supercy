@@ -144,31 +144,32 @@ impl Shared {
         self.rotate_if_due().await;
     }
 
-    /// Makes the next tag key epoch when a removal or the key's age calls for it.
+    /// Makes the next tag key epoch when a removal or the key's age calls for it. A failure is handed to the
+    /// host, which tells the person (an exhausted epoch counter means pairing again).
     pub(crate) async fn rotate_if_due(&self) {
         let now = self.now();
         let rotated = {
             let mut state = self.lock();
             let due =
                 !state.stopped && !state.removed && state.ring.rotation_due(&state.group, now);
-            if due {
-                match state.ring.rotated(&self.identity, &state.group, now) {
-                    Ok((ring, _)) => {
-                        state.ring.clone_from(&ring);
-                        Some(ring)
-                    }
-                    Err(error) => {
-                        tracing::error!(%error, "could not rotate the tag key");
-                        None
-                    }
-                }
-            } else {
-                None
+            if !due {
+                return;
             }
+            let rotated = state.ring.rotated(&self.identity, &state.group, now);
+            if let Ok((ring, _)) = &rotated {
+                state.ring.clone_from(ring);
+            }
+            rotated
         };
-        if let Some(ring) = rotated {
-            tracing::info!("rotated the tag key");
-            self.keys_changed(ring, None, true).await;
+        match rotated {
+            Ok((ring, _)) => {
+                tracing::info!("rotated the tag key");
+                self.keys_changed(ring, None, true).await;
+            }
+            Err(error) => {
+                tracing::error!(%error, "could not rotate the tag key");
+                self.deliver(Delivery::RotationFailed(error)).await;
+            }
         }
     }
 

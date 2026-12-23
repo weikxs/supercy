@@ -11,12 +11,10 @@ use ciborium::Value;
 use cy_model::{Hlc, HlcClock};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::identity::{
-    DeviceId, Identity, NewDevice, device_tag, short_fingerprint, verify_dx_cert,
-};
+use crate::identity::{DeviceId, Identity, NewDevice, device_tag, short_fingerprint};
 use crate::membership::codec::{event_from_value, event_to_value, field, fixed, int};
 use crate::membership::{
-    DecodeError, MemberEvent, MemberKind, Membership, Platform, TooManyEvents, appended,
+    DecodeError, MemberEvent, MemberKind, Membership, Newcomer, Platform, TooManyEvents, appended,
     membership, merge_events, sign_event,
 };
 
@@ -46,8 +44,9 @@ pub enum GroupError {
     /// The device was removed (`REMOVED`); it must pair again with a new identity.
     #[error("the device was removed from the group; it must pair again as a new device")]
     Removed,
-    /// The certificate does not bind the key the device presented.
-    #[error("the device's certificate does not match its key")]
+    /// The certificate does not bind the key the device presented, or its consent does not name this
+    /// device as the one admitting it.
+    #[error("the device's certificate or consent does not match")]
     BadCertificate,
     /// No random bytes.
     #[error("the system random number generator is unavailable")]
@@ -132,8 +131,10 @@ impl Group {
         }
         let mut group_id = [0u8; 16];
         let mut tag_key = Zeroizing::new([0u8; 32]);
+        let mut nonce = [0u8; 32];
         getrandom::fill(&mut group_id).map_err(|_| GroupError::Random)?;
         getrandom::fill(tag_key.as_mut()).map_err(|_| GroupError::Random)?;
+        getrandom::fill(&mut nonce).map_err(|_| GroupError::Random)?;
         let identity = NewDevice::generate()
             .map_err(|_| GroupError::Random)?
             .into_identity(&group_id);
@@ -144,12 +145,8 @@ impl Group {
             tag_key,
             events: Vec::new(),
         };
-        let join = MemberKind::Join {
-            device: me,
-            dx_public: identity.dx_public(),
-            dx_cert: identity.dx_cert(),
-            platform,
-        };
+        // The founder admits itself: its consent names itself.
+        let join = Newcomer::consenting(&identity, &group_id, me, nonce, platform).join();
         let founded = empty.signed(&identity, join, now_ms)?;
         let rename = MemberKind::Rename {
             device: me,
@@ -213,21 +210,20 @@ impl Group {
         })
     }
 
-    /// Signs the join of a new `device` that presented the exchange key `dx_public` with a certificate for
-    /// this group. `me` must be a current member.
+    /// Signs the join of `newcomer`, which presented its exchange key with a certificate for this group and
+    /// its consent to be admitted by `me`. `me` must be a current member.
     ///
     /// # Errors
     ///
-    /// Returns [`GroupError`].
+    /// Returns [`GroupError`]; [`GroupError::BadCertificate`] when the certificate or the consent does not
+    /// match.
     pub fn admit(
         &self,
         me: &Identity,
-        device: DeviceId,
-        dx_public: [u8; 32],
-        dx_cert: &[u8; 64],
-        platform: Platform,
+        newcomer: &Newcomer,
         now_ms: u64,
     ) -> Result<Self, GroupError> {
+        let device = newcomer.device;
         let members = self.members();
         if !members.is_member(me.device_id()) {
             return Err(GroupError::NotAMember);
@@ -241,16 +237,10 @@ impl Group {
         if members.is_full() {
             return Err(GroupError::Full);
         }
-        if !verify_dx_cert(device, &self.id, &dx_public, dx_cert) {
+        if !newcomer.is_valid(&self.id, me.device_id()) {
             return Err(GroupError::BadCertificate);
         }
-        let join = MemberKind::Join {
-            device,
-            dx_public,
-            dx_cert: *dx_cert,
-            platform,
-        };
-        self.signed(me, join, now_ms)
+        self.signed(me, newcomer.join(), now_ms)
     }
 
     /// Signs the permanent removal of `device`, which may be this device itself. `me` must be in the group

@@ -8,7 +8,7 @@ use super::handshake::{HandshakeParams, ReplayCache, initiate, respond};
 use super::slot::Slot;
 use crate::group::Group;
 use crate::identity::{DeviceId, Identity, NewDevice};
-use crate::membership::Platform;
+use crate::membership::{Newcomer, Platform};
 
 /// When the test groups' events are stamped.
 pub(crate) const FOUNDED_MS: u64 = 60_000;
@@ -22,19 +22,17 @@ pub(crate) fn founded() -> (Group, Identity) {
 
 /// `group` with a new device admitted by `by`, and that device.
 pub(crate) fn admitted(group: &Group, by: &Identity) -> (Group, Identity) {
-    let new = NewDevice::generate().unwrap();
-    let key = x25519_dalek::PublicKey::from(new.exchange_secret()).to_bytes();
-    let identity = new.into_identity(group.group_id());
-    let group = group
-        .admit(
-            by,
-            identity.device_id(),
-            key,
-            &identity.dx_cert(),
-            Platform::Windows,
-            FOUNDED_MS,
-        )
-        .unwrap();
+    let identity = NewDevice::generate()
+        .unwrap()
+        .into_identity(group.group_id());
+    let newcomer = Newcomer::consenting(
+        &identity,
+        group.group_id(),
+        by.device_id(),
+        [0; 32],
+        Platform::Windows,
+    );
+    let group = group.admit(by, &newcomer, FOUNDED_MS).unwrap();
     (group, identity)
 }
 

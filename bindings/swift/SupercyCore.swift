@@ -2074,6 +2074,13 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func syncDevices() throws  -> [SyncDevice]
     
     /**
+     * Why the group's tag key could not be rotated, while that lasts; `nil` when all is well.
+     * The shell reads it when told `sync_state_changed` and shows it beside the sync state:
+     * `Exhausted` asks the person to pair the devices again.
+     */
+    func syncKeyProblem()  -> SyncKeyProblem?
+    
+    /**
      * Sync's state now.
      *
      * # Errors
@@ -3055,6 +3062,18 @@ open func snippets(groupId: String)throws  -> [Snippet]  {
 open func syncDevices()throws  -> [SyncDevice]  {
     return try  FfiConverterSequenceTypeSyncDevice.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
     uniffi_cy_ffi_fn_method_supercyengine_sync_devices(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Why the group's tag key could not be rotated, while that lasts; `nil` when all is well.
+     * The shell reads it when told `sync_state_changed` and shows it beside the sync state:
+     * `Exhausted` asks the person to pair the devices again.
+     */
+open func syncKeyProblem() -> SyncKeyProblem?  {
+    return try!  FfiConverterOptionTypeSyncKeyProblem.lift(try! rustCall() {
+    uniffi_cy_ffi_fn_method_supercyengine_sync_key_problem(self.uniffiClonePointer(),$0
     )
 })
 }
@@ -10956,6 +10975,89 @@ extension SupercyError: Foundation.LocalizedError {
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * Why the group's tag key could not be rotated after a removal or when it aged; sync goes on with
+ * the current key. The shell shows it with the sync state (read it with `sync_key_problem` when
+ * told `sync_state_changed`).
+ */
+
+public enum SyncKeyProblem {
+    
+    /**
+     * The group has used up its key epochs: a removed device could keep recognising the others'
+     * announcements. Pair the devices again (leave sync on each, then pair them).
+     */
+    case exhausted
+    /**
+     * The rotation failed for another reason (no random numbers); it is tried again at the next
+     * change of the group.
+     */
+    case failed
+}
+
+
+#if compiler(>=6)
+extension SyncKeyProblem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncKeyProblem: FfiConverterRustBuffer {
+    typealias SwiftType = SyncKeyProblem
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncKeyProblem {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .exhausted
+        
+        case 2: return .failed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SyncKeyProblem, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .exhausted:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncKeyProblem_lift(_ buf: RustBuffer) throws -> SyncKeyProblem {
+    return try FfiConverterTypeSyncKeyProblem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncKeyProblem_lower(_ value: SyncKeyProblem) -> RustBuffer {
+    return FfiConverterTypeSyncKeyProblem.lower(value)
+}
+
+
+extension SyncKeyProblem: Equatable, Hashable {}
+
+
+
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * Where sync stands on this device.
  */
 
@@ -11331,6 +11433,30 @@ fileprivate struct FfiConverterOptionTypePeerPauseReason: FfiConverterRustBuffer
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypePeerPauseReason.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSyncKeyProblem: FfiConverterRustBuffer {
+    typealias SwiftType = SyncKeyProblem?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSyncKeyProblem.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSyncKeyProblem.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -12188,6 +12314,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_sync_devices() != 54111) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_cy_ffi_checksum_method_supercyengine_sync_key_problem() != 15307) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_sync_status() != 63299) {

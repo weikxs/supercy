@@ -14,7 +14,7 @@ const KEY_KIND: u64 = 0;
 const KEY_VALUE: u64 = 1;
 const KIND_INTRODUCE: u64 = 1;
 const KIND_GROUP: u64 = 2;
-const KIND_CERTIFICATE: u64 = 3;
+const KIND_CREDENTIALS: u64 = 3;
 const KIND_ADMITTED: u64 = 4;
 const KIND_NAME: u64 = 5;
 
@@ -25,8 +25,14 @@ pub(crate) enum PairData {
     Introduce(Introduction),
     /// Opener → joiner: the group, with its tag key.
     Group(Group),
-    /// Joiner → opener: the certificate of its new key for the group.
-    Certificate([u8; 64]),
+    /// Joiner → opener: the certificate of its new key for the group, and its consent to be admitted by the
+    /// opener, bound to this channel's handshake hash.
+    Credentials {
+        /// The certificate.
+        cert: [u8; 64],
+        /// The consent.
+        consent: [u8; 64],
+    },
     /// Opener → joiner: the group's events with the joiner's join.
     Admitted(Vec<MemberEvent>),
     /// Joiner → opener: its name, signed.
@@ -39,7 +45,13 @@ impl PairData {
         let (kind, value) = match self {
             Self::Introduce(intro) => (KIND_INTRODUCE, intro.to_value()),
             Self::Group(group) => (KIND_GROUP, Value::Bytes(group.to_bytes().to_vec())),
-            Self::Certificate(cert) => (KIND_CERTIFICATE, Value::Bytes(cert.to_vec())),
+            Self::Credentials { cert, consent } => (
+                KIND_CREDENTIALS,
+                Value::Array(vec![
+                    Value::Bytes(cert.to_vec()),
+                    Value::Bytes(consent.to_vec()),
+                ]),
+            ),
             Self::Admitted(events) => (
                 KIND_ADMITTED,
                 Value::Array(events.iter().map(event_to_value).collect()),
@@ -74,7 +86,16 @@ impl PairData {
                 Value::Bytes(bytes) => Self::Group(Group::from_bytes(bytes).ok()?),
                 _ => return None,
             },
-            KIND_CERTIFICATE => Self::Certificate(fixed(value).ok()?),
+            KIND_CREDENTIALS => match value {
+                Value::Array(parts) => match parts.as_slice() {
+                    [cert, consent] => Self::Credentials {
+                        cert: fixed(cert).ok()?,
+                        consent: fixed(consent).ok()?,
+                    },
+                    _ => return None,
+                },
+                _ => return None,
+            },
             KIND_ADMITTED => match value {
                 Value::Array(events) if events.len() <= MAX_EVENTS => Self::Admitted(
                     events
@@ -97,12 +118,21 @@ mod tests {
     use crate::group::Group;
     use crate::membership::Platform;
 
+    fn cbor(value: &ciborium::Value) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        ciborium::ser::into_writer(value, &mut bytes).unwrap();
+        bytes
+    }
+
     #[test]
     fn every_data_message_survives_encoding() {
         let (group, _) = Group::found(Platform::Linux, "Demo-PC", 60_000).unwrap();
         let messages = [
             PairData::Group(group.clone()),
-            PairData::Certificate([3; 64]),
+            PairData::Credentials {
+                cert: [3; 64],
+                consent: [4; 64],
+            },
             PairData::Admitted(group.events().to_vec()),
             PairData::Name(group.events()[1].clone()),
         ];
@@ -111,5 +141,16 @@ mod tests {
             assert_eq!(PairData::decode(&message.encode()), Some(message));
         }
         assert_eq!(PairData::decode(b"\x00"), None);
+        let short = PairData::decode(&cbor(&ciborium::Value::Map(vec![
+            (
+                ciborium::Value::Integer(0.into()),
+                ciborium::Value::Integer(3.into()),
+            ),
+            (
+                ciborium::Value::Integer(1.into()),
+                ciborium::Value::Array(vec![ciborium::Value::Bytes(vec![3; 64])]),
+            ),
+        ])));
+        assert_eq!(short, None, "credentials without the consent");
     }
 }

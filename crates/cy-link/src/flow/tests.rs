@@ -19,7 +19,9 @@ use crate::discovery::{Discovery, WindowDirectory};
 use crate::group::Group;
 use crate::identity::NewDevice;
 use crate::lan::announce::Announcement;
-use crate::membership::{MAX_GROUP_MEMBERS, Platform};
+use crate::membership::{
+    MAX_GROUP_MEMBERS, MemberKind, Newcomer, Platform, sign_event, verify_event,
+};
 use crate::transport::{Acceptor, Route};
 use crate::window::{CloseReason, Timers};
 
@@ -209,6 +211,26 @@ async fn scanning_the_qr_code_adds_the_device_on_both_sides() {
         identity.dx_public()
     );
     assert_eq!(on_phone.members(), members);
+    assert_eq!(members.members[&phone.device].added_by, mac.device);
+    let phone_join = on_mac
+        .events()
+        .iter()
+        .find(|e| matches!(&e.kind, MemberKind::Join { device, .. } if *device == phone.device))
+        .unwrap();
+    assert!(
+        verify_event(on_mac.group_id(), phone_join),
+        "the join carries the phone's consent naming the Mac"
+    );
+    let resigned = sign_event(
+        &identity,
+        on_mac.group_id(),
+        phone_join.kind.clone(),
+        phone_join.stamp,
+    );
+    assert!(
+        !verify_event(on_mac.group_id(), &resigned),
+        "nobody else can sign the phone's join"
+    );
     assert_eq!(on_phone.tag_key(), opened.group.tag_key());
     assert_eq!(phone_stored.lock().unwrap().as_slice(), &[*on_phone]);
     assert_eq!(opened.stored.lock().unwrap().as_slice(), &[*on_mac]);
@@ -326,20 +348,18 @@ async fn the_device_must_be_the_one_the_person_chose() {
 async fn a_full_group_adds_nobody() {
     let (mut group, founder) = Group::found(Platform::MacOs, "Demo-Mac", MINUTE_MS).unwrap();
     for n in 1..MAX_GROUP_MEMBERS {
-        let new = NewDevice::generate().unwrap();
-        let key = x25519_dalek::PublicKey::from(new.exchange_secret()).to_bytes();
-        let id = new.into_identity(group.group_id());
+        let id = NewDevice::generate()
+            .unwrap()
+            .into_identity(group.group_id());
         let at = MINUTE_MS + u64::try_from(n).unwrap();
-        group = group
-            .admit(
-                &founder,
-                id.device_id(),
-                key,
-                &id.dx_cert(),
-                Platform::Linux,
-                at,
-            )
-            .unwrap();
+        let newcomer = Newcomer::consenting(
+            &id,
+            group.group_id(),
+            founder.device_id(),
+            [0; 32],
+            Platform::Linux,
+        );
+        group = group.admit(&founder, &newcomer, at).unwrap();
     }
     let (opened, port) = open_group(group, founder, Some(true), 60_000).await;
 

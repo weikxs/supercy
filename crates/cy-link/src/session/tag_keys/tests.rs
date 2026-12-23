@@ -1,6 +1,8 @@
 use zeroize::Zeroizing;
 
-use super::{MAX_EPOCHS, ROTATE_AFTER_MS, TRANSITION_MS, TagKeyRing};
+use super::{
+    MAX_EPOCHS, MIN_EPOCH_INTERVAL_MS, ROTATE_AFTER_MS, TRANSITION_MS, TagKeyRing, removed_digest,
+};
 use crate::group::Group;
 use crate::membership::MAX_CLOCK_AHEAD_MS;
 use crate::session::SyncError;
@@ -86,7 +88,15 @@ fn received_envelopes_are_checked() {
     let (_, envelope) = ring.rotated(&founder, &group, NOW_MS).unwrap();
     let key = Zeroizing::new([4u8; 32]);
     let notice = |author: &crate::identity::Identity, created: u64| {
-        RekeyNotice::sign(author, group.group_id(), 1, created, 0, &key)
+        RekeyNotice::sign(
+            author,
+            group.group_id(),
+            1,
+            created,
+            0,
+            removed_digest(&group),
+            &key,
+        )
     };
 
     assert_eq!(
@@ -207,7 +217,15 @@ fn a_notice_that_skips_epochs_or_claims_unknown_removals_is_refused() {
     let without = group.remove(&founder, other.device_id(), NOW_MS).unwrap();
     let key = Zeroizing::new([4u8; 32]);
     let envelope = |epoch: u32, removed: u32, created: u64| RekeyEnvelope {
-        notice: RekeyNotice::sign(&member, group.group_id(), epoch, created, removed, &key),
+        notice: RekeyNotice::sign(
+            &member,
+            group.group_id(),
+            epoch,
+            created,
+            removed,
+            [0; 32],
+            &key,
+        ),
         key: key.clone(),
     };
     let check = |e: &RekeyEnvelope, group: &Group, now: u64| {
@@ -272,17 +290,19 @@ fn removing_the_device_that_made_the_current_key_rotates_and_drops_its_keys() {
 fn a_run_of_epochs_is_taken_in_order_whatever_order_it_arrives_in() {
     let (group, founder, member) = two_members();
     let ring = TagKeyRing::from_group(&group, NOW_MS);
+    // Two rotations a rotation period apart, which a device that was away receives at once.
+    let later = NOW_MS + ROTATE_AFTER_MS;
     let (first, one) = ring.rotated(&founder, &group, NOW_MS).unwrap();
-    let (second, two) = first.rotated(&founder, &group, NOW_MS).unwrap();
+    let (second, two) = first.rotated(&founder, &group, later).unwrap();
 
     let caught_up = ring
-        .accepting_all(&[two.clone(), one.clone()], &group, NOW_MS)
+        .accepting_all(&[two.clone(), one.clone()], &group, later)
         .unwrap();
 
     assert_eq!(caught_up.current_epoch(), 2);
     assert_eq!(caught_up.current_key(), second.current_key());
     assert_eq!(
-        caught_up.accepting_all(&[one.clone(), two.clone()], &group, NOW_MS),
+        caught_up.accepting_all(&[one.clone(), two.clone()], &group, later),
         None
     );
     // A device that just paired holds the current key without its epoch; a member's notice for that key
@@ -290,7 +310,15 @@ fn a_run_of_epochs_is_taken_in_order_whatever_order_it_arrives_in() {
     let newcomer = TagKeyRing::from_group(&group.with_tag_key(second.current_key()), NOW_MS);
     let current = Zeroizing::new(*second.current_key());
     let poisoned = RekeyEnvelope {
-        notice: RekeyNotice::sign(&member, group.group_id(), u32::MAX, NOW_MS, 0, &current),
+        notice: RekeyNotice::sign(
+            &member,
+            group.group_id(),
+            u32::MAX,
+            NOW_MS,
+            0,
+            removed_digest(&group),
+            &current,
+        ),
         key: current,
     };
     assert_eq!(
@@ -298,8 +326,140 @@ fn a_run_of_epochs_is_taken_in_order_whatever_order_it_arrives_in() {
         Err(RekeyError::TooFarAhead)
     );
     let joined = newcomer
-        .accepting_all(&[poisoned, one, two], &group, NOW_MS)
+        .accepting_all(&[poisoned, one, two], &group, later)
         .unwrap();
     assert_eq!(joined.current_epoch(), 2);
     assert_eq!(joined.accepted_keys(NOW_MS).len(), 2);
+}
+
+/// The envelope of epoch `epoch`, made by `author` at `created` knowing of the removals `digest` names.
+fn epoch_from(
+    author: &crate::identity::Identity,
+    group: &Group,
+    epoch: u32,
+    created: u64,
+    digest: [u8; 32],
+) -> RekeyEnvelope {
+    let key = Zeroizing::new([u8::try_from(epoch % 200).unwrap(); 32]);
+    let removed = u32::try_from(group.members().removed.len()).unwrap();
+    RekeyEnvelope {
+        notice: RekeyNotice::sign(
+            author,
+            group.group_id(),
+            epoch,
+            created,
+            removed,
+            digest,
+            &key,
+        ),
+        key,
+    }
+}
+
+#[test]
+fn a_member_cannot_creep_the_epoch_forward_by_flooding_new_ones() {
+    let (group, founder, member) = two_members();
+    let digest = removed_digest(&group);
+    let mut ring = TagKeyRing::from_group(&group, NOW_MS);
+    let mut taken = 0;
+    // The member sends a new epoch every second for a minute.
+    for second in 0..60u64 {
+        let now = NOW_MS + second * 1000;
+        let next = ring.current_epoch() + 1;
+        match ring.accepting(&epoch_from(&member, &group, next, now, digest), &group, now) {
+            Ok(Some(accepted)) => {
+                ring = accepted;
+                taken += 1;
+            }
+            Err(error) => assert_eq!(error, RekeyError::TooSoon),
+            Ok(None) => taken += 100,
+        }
+    }
+
+    assert_eq!(taken, 1, "one new epoch per author per interval");
+    assert_eq!(ring.current_epoch(), 1);
+    let soon = NOW_MS + 61_000;
+    assert_eq!(
+        ring.accepting(&epoch_from(&founder, &group, 2, soon, digest), &group, soon)
+            .map(|r| r.map(|r| r.current_epoch())),
+        Ok(Some(2)),
+        "another author is not held back by the member"
+    );
+    let after = NOW_MS + MIN_EPOCH_INTERVAL_MS;
+    assert_eq!(
+        ring.accepting(
+            &epoch_from(&member, &group, 2, after, digest),
+            &group,
+            after
+        )
+        .map(|r| r.map(|r| r.current_epoch())),
+        Ok(Some(2)),
+        "the member's next epoch is taken once the interval has passed"
+    );
+    let stored = TagKeyRing::from_bytes(&ring.to_bytes()).unwrap();
+    assert_eq!(
+        stored.accepting(&epoch_from(&member, &group, 2, soon, digest), &group, soon),
+        Err(RekeyError::TooSoon),
+        "the pace survives storage"
+    );
+}
+
+#[test]
+fn the_epoch_a_removal_calls_for_is_taken_at_once_but_only_once() {
+    let (group, founder, member) = two_members();
+    let (group, other) = admitted(&group, &founder);
+    let digest = removed_digest(&group);
+    let ring = TagKeyRing::from_group(&group, NOW_MS);
+    let ring = ring
+        .accepting(
+            &epoch_from(&member, &group, 1, NOW_MS, digest),
+            &group,
+            NOW_MS,
+        )
+        .unwrap()
+        .unwrap();
+    let without = group.remove(&founder, other.device_id(), NOW_MS).unwrap();
+    let known = removed_digest(&without);
+    assert_ne!(known, digest);
+    assert!(ring.rotation_due(&without, NOW_MS));
+    let now = NOW_MS + 1000;
+
+    assert_eq!(
+        ring.accepting(
+            &epoch_from(&member, &without, 2, now, digest),
+            &without,
+            now
+        ),
+        Err(RekeyError::TooSoon),
+        "a notice that does not name the removal this device knows of waits"
+    );
+    let after_removal = ring
+        .accepting(&epoch_from(&member, &without, 2, now, known), &without, now)
+        .unwrap()
+        .unwrap();
+    assert_eq!(after_removal.current_epoch(), 2);
+    assert!(!after_removal.rotation_due(&without, now));
+    assert_eq!(
+        after_removal.accepting(&epoch_from(&member, &without, 3, now, known), &without, now),
+        Err(RekeyError::TooSoon),
+        "the removal is used up"
+    );
+}
+
+#[test]
+fn a_rotation_is_due_when_the_removed_devices_change_even_if_their_number_does_not() {
+    let (group, founder, _) = two_members();
+    let (group, first) = admitted(&group, &founder);
+    let (group, second) = admitted(&group, &founder);
+    let one_removed = group.remove(&founder, first.device_id(), NOW_MS).unwrap();
+    let ring = TagKeyRing::from_group(&one_removed, NOW_MS);
+    assert!(!ring.rotation_due(&one_removed, NOW_MS));
+    // Another device knows of a different removal, as many as this one.
+    let other_removed = group.remove(&founder, second.device_id(), NOW_MS).unwrap();
+
+    assert_eq!(
+        one_removed.members().removed.len(),
+        other_removed.members().removed.len()
+    );
+    assert!(ring.rotation_due(&other_removed, NOW_MS));
 }
