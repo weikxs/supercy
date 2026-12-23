@@ -143,11 +143,13 @@ impl SyncCore {
     /// Stops the node: sessions close, the announcement goes, the sockets close.
     fn stop_node(&self) -> Result<(), SupercyError> {
         let node = lock(&self.hub.node).take();
-        *lock(&self.hub.key_problem) = None;
         let stopped = match node {
             Some(node) => self.hub.block_on(async move { node.shutdown().await }),
             None => Ok(()),
         };
+        // Cleared once the node is down: a rotation failure it reported while stopping would
+        // otherwise outlive it.
+        *lock(&self.hub.key_problem) = None;
         let peers: Vec<DeviceId> = std::mem::take(&mut *lock(&self.hub.writers))
             .into_keys()
             .collect();
