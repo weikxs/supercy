@@ -268,8 +268,8 @@ struct Reader<'a> {
     at: usize,
 }
 
-impl Reader<'_> {
-    fn take(&mut self, len: usize) -> Result<&[u8], WireError> {
+impl<'a> Reader<'a> {
+    fn take(&mut self, len: usize) -> Result<&'a [u8], WireError> {
         let end = self.at.checked_add(len).ok_or(WireError::Truncated)?;
         let bytes = self.packet.get(self.at..end).ok_or(WireError::Truncated)?;
         self.at = end;

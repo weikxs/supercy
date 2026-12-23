@@ -22,7 +22,7 @@ pub const FOUND_QUEUE: usize = 64;
 const SECOND_ANNOUNCEMENT: Duration = Duration::from_secs(1);
 /// The first wait between two questions; it doubles up to [`MAX_QUERY_INTERVAL`].
 const FIRST_QUERY_INTERVAL: Duration = Duration::from_secs(1);
-const MAX_QUERY_INTERVAL: Duration = Duration::from_secs(60);
+const MAX_QUERY_INTERVAL: Duration = Duration::from_mins(1);
 /// The shortest interval between two answers on one card and IP version (RFC 6762 section 6).
 const MIN_ANSWER_INTERVAL: Duration = Duration::from_secs(1);
 /// How long a failing receiver rests before trying again.

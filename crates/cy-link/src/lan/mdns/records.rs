@@ -27,7 +27,7 @@ const MS_PER_S: u64 = 1000;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Service {
     /// Such as `_supercy._tcp.local.`.
-    pub service_type: Name,
+    pub kind: Name,
     /// The instance: a random label under the service type.
     pub instance: Name,
     /// The random host name under `local.`.
@@ -54,7 +54,7 @@ impl Service {
         let service_type = Name::parse(service_type)?;
         Ok(Self {
             instance: service_type.child(label)?,
-            service_type,
+            kind: service_type,
             host: Name::parse("local")?.child(host)?,
             port,
             txt,
@@ -71,7 +71,7 @@ impl Service {
             .collect();
         let mut records = vec![
             Record {
-                name: self.service_type.clone(),
+                name: self.kind.clone(),
                 ttl,
                 data: RData::Ptr(self.instance.clone()),
             },
@@ -122,7 +122,7 @@ impl Service {
 
     fn is_asked(&self, question: &Question) -> bool {
         let wants = |kinds: &[u16]| question.qtype == rtype::ANY || kinds.contains(&question.qtype);
-        (question.name == self.service_type && wants(&[rtype::PTR]))
+        (question.name == self.kind && wants(&[rtype::PTR]))
             || (question.name == self.instance && wants(&[rtype::SRV, rtype::TXT]))
             || (question.name == self.host && wants(&[rtype::A, rtype::AAAA]))
     }
@@ -274,18 +274,18 @@ impl Cache {
         if !is_wanted {
             return;
         }
-        let position = match self.hosts.iter().position(|h| h.name == record.name) {
-            Some(position) => position,
-            None => {
-                if self.hosts.len() >= MAX_HOSTS {
-                    self.hosts.remove(0);
-                }
-                self.hosts.push(Host {
-                    name: record.name.clone(),
-                    addrs: Vec::new(),
-                });
-                self.hosts.len() - 1
+        let known = self.hosts.iter().position(|h| h.name == record.name);
+        let position = if let Some(position) = known {
+            position
+        } else {
+            if self.hosts.len() >= MAX_HOSTS {
+                self.hosts.remove(0);
             }
+            self.hosts.push(Host {
+                name: record.name.clone(),
+                addrs: Vec::new(),
+            });
+            self.hosts.len() - 1
         };
         let host = &mut self.hosts[position];
         host.addrs.retain(|(known, _, _)| *known != addr);

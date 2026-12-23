@@ -59,7 +59,7 @@ impl McastSocket {
             }
             seen.push(card.index);
             let result = match card.addr {
-                IpAddr::V4(addr) => inner.join_v4(&GROUP_V4, &addr),
+                IpAddr::V4(addr) => inner.join_v4(GROUP_V4, addr),
                 IpAddr::V6(_) => inner.join_v6(&GROUP_V6, card.index),
             };
             match result {
@@ -67,7 +67,7 @@ impl McastSocket {
                 // The card already holds the membership through another address.
                 Err(error) if error.kind() == io::ErrorKind::AddrInUse => joined += 1,
                 Err(error) => {
-                    tracing::debug!(%error, card = %card.interface, "could not join mDNS")
+                    tracing::debug!(%error, card = %card.interface, "could not join mDNS");
                 }
             }
         }
@@ -94,7 +94,7 @@ impl McastSocket {
     /// Fails when the card cannot be chosen or the packet cannot be sent.
     pub fn send(&self, card: &Eligible, packet: &[u8]) -> io::Result<()> {
         match card.addr {
-            IpAddr::V4(addr) if !self.v6 => self.inner.set_if_v4(&addr)?,
+            IpAddr::V4(addr) if !self.v6 => self.inner.set_if_v4(addr)?,
             IpAddr::V6(_) if self.v6 => self.inner.set_if_v6(card.index)?,
             _ => return Err(io::Error::from(io::ErrorKind::InvalidInput)),
         }
@@ -174,8 +174,8 @@ mod sys {
             self.0.bind(addr)
         }
 
-        pub fn join_v4(&self, group: &Ipv4Addr, card: &Ipv4Addr) -> io::Result<()> {
-            self.0.join_multicast_v4(group, card)
+        pub fn join_v4(&self, group: Ipv4Addr, card: Ipv4Addr) -> io::Result<()> {
+            self.0.join_multicast_v4(&group, &card)
         }
 
         pub fn join_v6(&self, group: &Ipv6Addr, index: u32) -> io::Result<()> {
@@ -190,8 +190,8 @@ mod sys {
             }
         }
 
-        pub fn set_if_v4(&self, card: &Ipv4Addr) -> io::Result<()> {
-            self.0.set_multicast_if_v4(card)
+        pub fn set_if_v4(&self, card: Ipv4Addr) -> io::Result<()> {
+            self.0.set_multicast_if_v4(&card)
         }
 
         pub fn set_if_v6(&self, index: u32) -> io::Result<()> {
@@ -329,8 +329,8 @@ mod sys {
             self.0.bind(addr)
         }
 
-        pub fn join_v4(&self, group: &Ipv4Addr, card: &Ipv4Addr) -> io::Result<()> {
-            self.0.join_multicast_v4(group, card)
+        pub fn join_v4(&self, group: Ipv4Addr, card: Ipv4Addr) -> io::Result<()> {
+            self.0.join_multicast_v4(&group, &card)
         }
 
         pub fn join_v6(&self, group: &Ipv6Addr, index: u32) -> io::Result<()> {
@@ -345,8 +345,8 @@ mod sys {
             }
         }
 
-        pub fn set_if_v4(&self, card: &Ipv4Addr) -> io::Result<()> {
-            self.0.set_multicast_if_v4(card)
+        pub fn set_if_v4(&self, card: Ipv4Addr) -> io::Result<()> {
+            self.0.set_multicast_if_v4(&card)
         }
 
         pub fn set_if_v6(&self, index: u32) -> io::Result<()> {
