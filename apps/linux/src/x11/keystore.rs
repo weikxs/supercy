@@ -8,7 +8,8 @@ use secret_service::EncryptionType;
 use secret_service::blocking::SecretService;
 use zeroize::Zeroizing;
 
-use crate::keystore::{attributes, label};
+use super::log;
+use crate::keystore::{attributes, entry_to_read, label};
 
 /// The Secret Service of the session bus.
 #[derive(Debug, Default)]
@@ -30,19 +31,37 @@ fn connect<'a>() -> Result<SecretService<'a>, KeystoreError> {
 }
 
 impl Keystore for SecretServiceKeystore {
+    /// Reads the entry in the default collection, where [`Self::write`] puts it; one in another
+    /// collection only when the default has none (several are logged, never merged).
     fn read(&self, account: String) -> Result<Option<Vec<u8>>, KeystoreError> {
         let service = connect()?;
         let found = service
             .search_items(attributes(&account))
             .map_err(|error| failed(&error))?;
-        if let Some(item) = found.unlocked.first() {
-            return item.get_secret().map(Some).map_err(|error| failed(&error));
+        let total = found.unlocked.len() + found.locked.len();
+        if total > 1 {
+            log(&format!(
+                "{total} keyring entries hold the {account} key; the default collection's is read"
+            ));
         }
-        let Some(item) = found.locked.first() else {
+        // Without a default collection (or when it cannot be searched) the others still count.
+        let in_default: Vec<_> = service
+            .get_default_collection()
+            .ok()
+            .and_then(|collection| {
+                let items = collection.search_items(attributes(&account)).ok()?;
+                Some(items.iter().map(|item| item.item_path.clone()).collect())
+            })
+            .unwrap_or_default();
+        let Some(item) = entry_to_read(found.unlocked, found.locked, |item| {
+            in_default.contains(&item.item_path)
+        }) else {
             return Ok(None);
         };
         // A locked keyring asks the user to unlock it, as any app using it does.
-        item.unlock().map_err(|error| failed(&error))?;
+        if item.is_locked().map_err(|error| failed(&error))? {
+            item.unlock().map_err(|error| failed(&error))?;
+        }
         item.get_secret().map(Some).map_err(|error| failed(&error))
     }
 

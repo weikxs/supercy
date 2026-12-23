@@ -22,6 +22,19 @@ pub fn label(account: &str) -> String {
     format!("Supercy ({account})")
 }
 
+/// The entry to read among those found: one in the default collection (the one writes replace)
+/// before any other, otherwise an unlocked one before a locked one.
+#[must_use]
+pub fn entry_to_read<T>(
+    unlocked: Vec<T>,
+    locked: Vec<T>,
+    is_in_default: impl Fn(&T) -> bool,
+) -> Option<T> {
+    let mut all: Vec<T> = unlocked.into_iter().chain(locked).collect();
+    let at = all.iter().position(is_in_default).unwrap_or(0);
+    (at < all.len()).then(|| all.swap_remove(at))
+}
+
 /// Secrets in memory only, gone when the process ends.
 #[derive(Debug, Default)]
 pub struct MemoryKeystore {
@@ -67,6 +80,16 @@ mod tests {
         store.delete("data".into()).unwrap();
         store.delete("data".into()).unwrap();
         assert_eq!(store.read("data".into()).unwrap(), None);
+    }
+
+    #[test]
+    fn the_entry_in_the_default_collection_is_read_first() {
+        let in_default = |entry: &u32| *entry >= 10;
+        assert_eq!(entry_to_read(vec![1, 2], vec![10], in_default), Some(10));
+        assert_eq!(entry_to_read(vec![1, 11], vec![10], in_default), Some(11));
+        assert_eq!(entry_to_read(vec![1, 2], vec![3], in_default), Some(1));
+        assert_eq!(entry_to_read(vec![], vec![3, 4], in_default), Some(3));
+        assert_eq!(entry_to_read(Vec::new(), Vec::new(), in_default), None);
     }
 
     #[test]

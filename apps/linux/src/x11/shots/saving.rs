@@ -1,5 +1,6 @@
 //! Saving a PNG: the file window (the desktop's own, through the portal when there is one) with
-//! the screenshot name of now, then the file is written; a failure is told in a message window.
+//! the screenshot name of now, then the file is written through GIO, so a place that is not a
+//! local path (a network share, say) works too; a failure is told in a message window.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -44,26 +45,55 @@ pub(crate) fn save_png(
         if response != gtk::ResponseType::Accept {
             return;
         }
-        let Some(path) = chooser.file().and_then(|file: gio::File| file.path()) else {
+        let Some(file) = chooser.file() else {
+            show_failure(&application, strings, None);
             return;
         };
-        match std::fs::write(&path, &png) {
+        let application = application.clone();
+        let saved = saved.borrow_mut().take();
+        write_png(&file, png.clone(), move |outcome| match outcome {
             Ok(()) => {
-                if let Some(saved) = saved.borrow_mut().take() {
+                if let Some(saved) = saved {
                     saved();
                 }
             }
-            Err(error) => dialogs::show(
-                &application,
-                strings.app_name,
-                &format!("{}\n\n{error}", shots.save_failed),
-                &[strings.ok],
-                |_| {},
-            ),
-        }
+            Err(error) => show_failure(&application, strings, Some(&error)),
+        });
     });
     *keep.borrow_mut() = Some(chooser.clone());
     chooser.show();
+}
+
+/// Writes `png` to `file`, replacing what is there, without blocking the main loop; `done` gets
+/// the outcome.
+fn write_png(file: &gio::File, png: Vec<u8>, done: impl FnOnce(Result<(), glib::Error>) + 'static) {
+    file.replace_contents_async(
+        png,
+        None,
+        false,
+        gio::FileCreateFlags::REPLACE_DESTINATION,
+        None::<&gio::Cancellable>,
+        move |outcome| done(outcome.map(drop).map_err(|(_, error)| error)),
+    );
+}
+
+/// Tells that saving failed, with the reason when there is one.
+fn show_failure(
+    application: &gtk::Application,
+    strings: &'static Strings,
+    error: Option<&glib::Error>,
+) {
+    let message = match error {
+        Some(error) => format!("{}\n\n{error}", strings.shots.save_failed),
+        None => strings.shots.save_failed.to_owned(),
+    };
+    dialogs::show(
+        application,
+        strings.app_name,
+        &message,
+        &[strings.ok],
+        |_| {},
+    );
 }
 
 /// The time now on this computer's clock.
@@ -77,5 +107,43 @@ fn local_time() -> LocalTime {
         hour: part(glib::DateTime::hour),
         minute: part(glib::DateTime::minute),
         second: part(glib::DateTime::second),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs `write_png` on a main loop of its own until it is done.
+    fn write_and_wait(file: &gio::File, png: Vec<u8>) -> Result<(), glib::Error> {
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                let outcome = Rc::new(RefCell::new(None));
+                let kept = Rc::clone(&outcome);
+                write_png(file, png, move |result| *kept.borrow_mut() = Some(result));
+                while outcome.borrow().is_none() {
+                    context.iteration(true);
+                }
+                outcome.take().expect("written")
+            })
+            .expect("own main context")
+    }
+
+    #[test]
+    fn a_png_is_written_through_gio_and_replaces_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shot.png");
+        std::fs::write(&path, b"older and longer").unwrap();
+        let file = gio::File::for_path(&path);
+        write_and_wait(&file, vec![0x89, b'P', b'N', b'G']).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), [0x89, b'P', b'N', b'G']);
+    }
+
+    #[test]
+    fn a_place_that_cannot_be_written_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = gio::File::for_path(dir.path().join("missing").join("shot.png"));
+        assert!(write_and_wait(&file, vec![1, 2, 3]).is_err());
     }
 }
