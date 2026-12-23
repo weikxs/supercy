@@ -7,9 +7,13 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use cy_engine::{Engine, IngestOutcome, Settings, SyncReport};
+use cy_link::identity::device_tag;
 use cy_link::{DeviceId, Group, Identity, Platform};
-use cy_model::{ClipEntry, ClipboardSnapshot, ItemId, SourceApp};
+use cy_model::{
+    ClipEntry, ClipboardSnapshot, Hlc, ItemId, Representation, SecretString, SourceApp,
+};
 use cy_platform::MemoryKeyStore;
+use cy_sync::{Message, OpBody, SignedOp};
 use tempfile::TempDir;
 
 /// Start of the tests' time.
@@ -199,4 +203,44 @@ pub fn assert_clean(reports: &[SyncReport]) {
             report.paused
         );
     }
+}
+
+// ---- Hand-made operations of a peer -----------------------------------------------------------
+
+/// The identity of demo device `n` (not the founder) of `device`'s group.
+pub fn identity(device: &Device, n: u8) -> Identity {
+    let group = device.engine.sync_group().unwrap();
+    Identity::from_seeds(&[n; 32], &[n + 100; 32], group.group_id())
+}
+
+pub fn text(value: &str) -> Vec<Representation> {
+    vec![Representation::PlainText(SecretString::from(value))]
+}
+
+pub fn item_id(n: u32) -> ItemId {
+    let mut bytes = [0x11; 16];
+    bytes[..4].copy_from_slice(&n.to_be_bytes());
+    ItemId::from_bytes(bytes)
+}
+
+pub fn stamp(author: &Identity, wall_ms: u64) -> Hlc {
+    Hlc::new(wall_ms, 0, device_tag(author.device_id()))
+}
+
+/// Signs `body` as operation `seq` of `author`, in `device`'s group, as a frame.
+pub fn op_frame(device: &Device, author: &Identity, seq: u64, body: OpBody) -> Vec<u8> {
+    let group = device.engine.sync_group().unwrap();
+    let op = SignedOp::sign(author, group.group_id(), seq, body);
+    Message::Op(op).encode().to_vec()
+}
+
+pub fn receive(device: &mut Device, peer: DeviceId, frame: &[u8], now: u64) -> SyncReport {
+    device.engine.receive_sync(peer, frame, now).unwrap()
+}
+
+/// Opens a session from device 1 to device 0 (the hellos are exchanged and answered).
+pub fn connected(count: u8) -> Vec<Device> {
+    let mut devices = devices(count, T0);
+    assert_clean(&session(&mut devices, 0, 1, T0));
+    devices
 }

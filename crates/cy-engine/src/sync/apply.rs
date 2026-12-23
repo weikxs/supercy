@@ -6,8 +6,12 @@
 //! - `Alias`: an alias record (another device's id for a local item); pending facts dropped.
 //! - `SetState`: the item's last use, pin and stamps (a remote pin gets no letter key), or the
 //!   tombstone's state.
-//! - `Fold`: aliases of `from` point at `into`, `from` becomes an alias, its row or tombstone goes.
-//! - `SetPending`: a pending-facts record, purged after the tombstone retention.
+//! - `Fold`: aliases of `from` point at `into`, `from` becomes an alias, its tombstone goes. A
+//!   stored item is never removed by a fold: it is soft-deleted instead (restorable), keeping its
+//!   id and aliases.
+//! - `SetPending`: a pending-facts record, purged after the tombstone retention, linked to the
+//!   peer whose operation stored it. A new one is refused past [`MAX_PENDING_PER_PEER`] for that
+//!   peer or [`MAX_PENDING`] in all.
 //! - `SetClearWatermark`: the sealed watermark record.
 //! - `Hide`: the row is hidden until the given time, remembering which device deleted it.
 //! - `Show`: the row is shown again. A tombstone has no content to show and stays gone.
@@ -20,10 +24,12 @@ use cy_link::DeviceId;
 use cy_link::identity::device_tag;
 use cy_model::{Item, ItemId, Sensitivity};
 use cy_store::{Enforce, Evicted, Space, SyncRow, SyncWrite};
-use cy_sync::limits::TOMBSTONE_RETENTION_MS;
+use cy_sync::limits::{MAX_PENDING, MAX_PENDING_PER_PEER, SOFT_DELETE_MS, TOMBSTONE_RETENTION_MS};
 use cy_sync::{Instruction, ItemState};
 
-use super::codec::{Tombstone, alias_named, alias_record, pending_record, tombstone_record};
+use super::codec::{
+    Tombstone, alias_named, alias_record, pending_link, pending_record, tombstone_record,
+};
 use super::view::{Local, resolve};
 use super::{Hidden, WATERMARK_KEY};
 use crate::{Engine, EngineError};
@@ -39,6 +45,8 @@ pub(crate) struct Applied {
     pub(crate) aliased: Vec<(ItemId, ItemId)>,
     /// Items the limits removed.
     pub(crate) evicted: Vec<Evicted>,
+    /// Pending facts not stored because the bound on pending facts was reached.
+    pub(crate) refused_pending: u32,
 }
 
 /// The writes planned so far, and the items and tombstones as they will be after them.
@@ -141,10 +149,20 @@ impl Engine {
                 }
                 None => {}
             },
-            Instruction::Fold { from, into } => self.fold(plan, from, into)?,
-            Instruction::SetPending { id, pending } => plan.writes.push(SyncWrite::Put(
-                pending_record(&self.store, id, pending, until)?,
-            )),
+            Instruction::Fold { from, into } => self.fold(plan, from, into, author, now_ms)?,
+            Instruction::SetPending { id, pending } => {
+                if self.pending_admitted(id, author)? {
+                    plan.writes.push(SyncWrite::Put(pending_record(
+                        &self.store,
+                        id,
+                        pending,
+                        author,
+                        until,
+                    )?));
+                } else {
+                    plan.applied.refused_pending += 1;
+                }
+            }
             Instruction::SetClearWatermark(watermark) => plan.writes.push(SyncWrite::Meta {
                 key: WATERMARK_KEY.to_owned(),
                 value: cy_model::SecretBytes::new(watermark.to_bytes().to_vec()),
@@ -194,22 +212,62 @@ impl Engine {
         });
     }
 
-    fn fold(&self, plan: &mut Plan, from: ItemId, into: ItemId) -> Result<(), EngineError> {
+    /// Whether pending facts for `id` from `author`'s operation may be stored: always when they
+    /// replace facts already kept for `id` or come from this device; otherwise only while the
+    /// author and all peers together stay within the bounds. Any member can name ids that do
+    /// not exist, so without the bound a stream of pins or deletes of made-up ids would fill the
+    /// database (each is kept for the tombstone retention).
+    fn pending_admitted(&self, id: ItemId, author: Option<DeviceId>) -> Result<bool, EngineError> {
+        let Some(author) = author else {
+            return Ok(true);
+        };
+        let key = self.store.blind(id.as_bytes());
+        if self.store.record(Space::Pending, &key)?.is_some() {
+            return Ok(true);
+        }
+        if self.store.count_records(Space::Pending, None)? >= MAX_PENDING {
+            return Ok(false);
+        }
+        let link = pending_link(&self.store, author);
+        Ok(self
+            .store
+            .count_records(Space::Pending, Some(link.as_slice()))?
+            < MAX_PENDING_PER_PEER)
+    }
+
+    fn fold(
+        &self,
+        plan: &mut Plan,
+        from: ItemId,
+        into: ItemId,
+        author: Option<DeviceId>,
+        now_ms: u64,
+    ) -> Result<(), EngineError> {
         let link = self.store.blind(from.as_bytes());
+        let source = self.target(plan, from)?;
+        if let Some(Target::Item(_)) = source {
+            // A fold never deletes content outright. Two stored items never share a fingerprint
+            // and the merge refuses to fold an item into a tombstone, so this is not expected;
+            // should it happen, the item is soft-deleted like any received delete: hidden,
+            // restorable for the soft-delete time, and still answering for its own id and
+            // aliases, so a restore brings everything back.
+            plan.writes.push(SyncWrite::Hide {
+                id: from,
+                until_ms: now_ms.saturating_add(SOFT_DELETE_MS),
+                by: author.map(|device| device.0),
+            });
+            plan.applied.touched.insert(from);
+            return Ok(());
+        }
         for (key, _) in self.store.records_linked(Space::Alias, &link)? {
             plan.writes
                 .push(SyncWrite::Put(alias_named(key, &self.store, into)));
         }
-        match self.target(plan, from)? {
-            Some(Target::Item(_)) => {
-                plan.writes.push(SyncWrite::Remove(from));
-                plan.applied.touched.insert(from);
-            }
-            Some(Target::Tomb(_)) => plan.writes.push(SyncWrite::Drop {
+        if let Some(Target::Tomb(_)) = source {
+            plan.writes.push(SyncWrite::Drop {
                 space: Space::Tombstone,
                 key: link.to_vec(),
-            }),
-            None => {}
+            });
         }
         plan.writes
             .push(SyncWrite::Put(alias_record(&self.store, from, into)));

@@ -197,7 +197,15 @@ fn deletes_and_clears_may_be_at_most_five_seconds_ahead() {
         Err(Rejection::WatermarkAhead)
     );
     assert_eq!(check(clear(60_000)), Err(Rejection::WatermarkAhead));
-    assert!(Rejection::WatermarkAhead.is_protocol_error());
+    // An honest device with a clock ahead stamps deletes ahead too: they wait, the session
+    // stays open. Only a stamp beyond what any operation may be is a protocol error.
+    assert!(!Rejection::WatermarkAhead.is_protocol_error());
+    assert!(Rejection::WatermarkAhead.is_deferred());
+    assert_eq!(
+        check(delete(MAX_ITEM_AHEAD_MS + 1)),
+        Err(Rejection::StampAhead)
+    );
+    assert!(!Rejection::StampAhead.is_deferred());
 }
 
 #[test]

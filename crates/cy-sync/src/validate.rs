@@ -62,8 +62,12 @@ pub enum Rejection {
     /// An item operation stamped more than [`MAX_ITEM_AHEAD_MS`] ahead of this device's clock.
     #[error("the operation is stamped too far in the future")]
     StampAhead,
-    /// A delete or clear stamped more than [`MAX_WATERMARK_AHEAD_MS`] ahead of this device's
-    /// clock.
+    /// A delete or clear stamped more than [`MAX_WATERMARK_AHEAD_MS`] (but at most
+    /// [`MAX_ITEM_AHEAD_MS`]) ahead of this device's clock. Not a protocol error: an honest
+    /// device stamps a delete that far ahead when its clock runs ahead of this one, or when the
+    /// delete must order after an item use another device stamped ahead. The receiver leaves it
+    /// for later (its sequence number is not advanced) and takes it once this device's clock has
+    /// caught up, so it is neither applied early nor lost.
     #[error("the delete or clear is stamped too far in the future")]
     WatermarkAhead,
     /// A clock counter of 2^16 or more.
@@ -88,21 +92,28 @@ pub enum Rejection {
 
 impl Rejection {
     /// Whether only a faulty or malicious member sends this: the session stops and the reason is
-    /// shown on the devices page. Other rejections drop the operation quietly.
+    /// shown on the devices page. Other rejections drop the operation quietly, except
+    /// [`Rejection::is_deferred`] ones, which are taken later.
     #[must_use]
     pub const fn is_protocol_error(self) -> bool {
         match self {
             Self::Content(content) => content.is_protocol_error(),
-            Self::OutsideHorizon | Self::PinnedLimit => false,
+            Self::OutsideHorizon | Self::PinnedLimit | Self::WatermarkAhead => false,
             Self::NotMember
             | Self::BadSignature
             | Self::ForeignStamp
             | Self::StampAhead
-            | Self::WatermarkAhead
             | Self::CounterOverflow
             | Self::ContentChanged
             | Self::RedirectMismatch => true,
         }
+    }
+
+    /// Whether the operation is left for later rather than dropped: it is not applied now and
+    /// its sequence number is not advanced, so catch-up brings it again.
+    #[must_use]
+    pub const fn is_deferred(self) -> bool {
+        matches!(self, Self::WatermarkAhead)
     }
 }
 
@@ -175,18 +186,18 @@ fn check_stamp(
     if stamp.counter() > MAX_HLC_COUNTER {
         return Err(Rejection::CounterOverflow);
     }
+    // No honest device stamps anything further ahead than item operations may be: its clock
+    // adopts at most a few seconds of a peer's time, and a delete that must follow an item's
+    // (accepted) last use is at most that far ahead.
+    if stamp.wall_ms() > context.now_ms.saturating_add(MAX_ITEM_AHEAD_MS) {
+        return Err(Rejection::StampAhead);
+    }
+    // A delete or clear stamped in the future would beat every use until then (and a clear
+    // would sweep away what is copied meanwhile), so it is not applied early. It is not refused
+    // either: it waits until this device's clock is within the bound (see `WatermarkAhead`).
     let is_watermark = matches!(body, OpBody::Delete { .. } | OpBody::Clear { .. });
-    let ahead = if is_watermark {
-        MAX_WATERMARK_AHEAD_MS
-    } else {
-        MAX_ITEM_AHEAD_MS
-    };
-    if stamp.wall_ms() > context.now_ms.saturating_add(ahead) {
-        return Err(if is_watermark {
-            Rejection::WatermarkAhead
-        } else {
-            Rejection::StampAhead
-        });
+    if is_watermark && stamp.wall_ms() > context.now_ms.saturating_add(MAX_WATERMARK_AHEAD_MS) {
+        return Err(Rejection::WatermarkAhead);
     }
     if context.delivery == Delivery::CatchUp {
         // Items reach back a day; tombstones, clears, pins and redirects as long as tombstones

@@ -9,12 +9,12 @@
 use std::collections::BTreeSet;
 
 use cy_model::{Hlc, Item, ItemId, Sensitivity};
-use cy_store::{SyncRow, SyncWrite};
+use cy_store::{Space, SyncRow, SyncWrite};
 use cy_sync::limits::{CATCH_UP_HORIZON_MS, SOFT_DELETE_MS, TOMBSTONE_RETENTION_MS};
 use cy_sync::{ItemFacts, LocalChange, OpBody, never_sync_at_creation, outbound};
 
 use super::OP_SEQ_KEY;
-use super::codec::{op_record, u64_value};
+use super::codec::{op_link, op_record, read_op, u64_value};
 use crate::{Engine, EngineError};
 
 /// How long an operation stays in the log: uses and pushes as long as catch-up reaches back for
@@ -76,7 +76,7 @@ impl Engine {
             for body in bodies {
                 let until = log_until(&body);
                 let (after, op) = next.issue(&sync.identity, sync.group.group_id(), body);
-                writes.push(SyncWrite::Put(op_record(&op, until)));
+                writes.push(SyncWrite::Put(op_record(&self.store, &op, until)));
                 next = after;
             }
             if next != sync.author {
@@ -141,6 +141,7 @@ impl Engine {
         }
         let body = if turned_sensitive && !row.never_sync {
             writes.push(SyncWrite::NeverSync(id));
+            writes.extend(self.forget_logged(id)?);
             outbound(LocalChange::BecameSensitive { id, at }, facts(&row))
         } else {
             outbound(LocalChange::Used { id, at }, facts(&row))
@@ -227,6 +228,28 @@ impl Engine {
         };
         let body = outbound(LocalChange::Folded { remote, local, at }, facts(&row));
         self.log_with(Vec::new(), self.sync_bodies(body))
+    }
+
+    /// Drops this device's logged operations about `id` except its deletes, for an item that
+    /// turned sensitive. While the item is stored its never-sync mark keeps them from being
+    /// sent, but the mark goes with the row (when the sensitive item expires, is evicted or is
+    /// purged), and its push, with the content, stays in the log for a day: a catch-up request
+    /// from the start of the log would send it again. Dropped from the log, it cannot be. The
+    /// delete stays: that is how the item leaves the other devices.
+    fn forget_logged(&self, id: ItemId) -> Result<Vec<SyncWrite>, EngineError> {
+        let mut writes = Vec::new();
+        for (key, value) in self
+            .store
+            .records_linked(Space::OwnOp, &op_link(&self.store, id))?
+        {
+            if !matches!(read_op(&value)?.body, OpBody::Delete { .. }) {
+                writes.push(SyncWrite::Drop {
+                    space: Space::OwnOp,
+                    key,
+                });
+            }
+        }
+        Ok(writes)
     }
 
     /// `body` as the operations to log: none without sync.

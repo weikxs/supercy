@@ -138,6 +138,9 @@ pub struct LocalEntry {
     pub fingerprint: Fingerprint,
     /// Its sync state.
     pub state: ItemState,
+    /// Whether its content is still here: `false` for a tombstone (a deleted item whose content
+    /// is gone), `true` for a stored item, shown or soft-deleted.
+    pub has_content: bool,
 }
 
 /// The history as the merge reads it. The engine implements it over its store; [`MemoryView`]
@@ -327,6 +330,7 @@ fn push(
             id,
             fingerprint,
             state,
+            has_content: true,
         };
         let pinned = ItemState {
             pin: facts.pin,
@@ -380,6 +384,12 @@ fn clear(view: &impl LocalView, watermark: Hlc, now_ms: u64) -> Vec<Instruction>
 
 /// Joins two local items with the same content, when both fingerprints agree (H6c). A redirect
 /// naming an item this device does not have cannot be checked and changes nothing.
+///
+/// A redirect never folds an item that still has its content into a tombstone: the fold would
+/// keep only the tombstone, so the content (even of a pinned item) would be gone for good, with
+/// nothing to restore. That happens when content deleted here is copied again under a new id and
+/// a peer redirects the new id onto the old one, by mistake or on purpose. Such a redirect
+/// changes nothing; the item stays, and the two ids simply stay apart here.
 fn redirect(
     view: &impl LocalView,
     from: ItemId,
@@ -394,6 +404,9 @@ fn redirect(
     }
     if source.fingerprint != target.fingerprint {
         return Err(Rejection::RedirectMismatch);
+    }
+    if source.has_content && !target.has_content {
+        return Ok(Vec::new());
     }
     let mut out = vec![Instruction::Fold {
         from: source.id,

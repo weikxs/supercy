@@ -7,9 +7,10 @@ use std::collections::BTreeSet;
 use cy_link::DeviceId;
 use cy_model::ItemId;
 use cy_store::{Record, Space};
+use cy_sync::limits::MAX_WATERMARK_AHEAD_MS;
 use cy_sync::{
-    CatchUpBatch, CatchUpRequest, DecodeError, Delivery, Hello, Message, OpBody, PauseReason,
-    ReceiveContext, ReceiveCursor, Rejection, SeqCheck, SignedOp, merge, validate,
+    CatchUpBatch, CatchUpRequest, DecodeError, Delivery, Hello, Instruction, Message, OpBody,
+    PauseReason, ReceiveContext, ReceiveCursor, Rejection, SeqCheck, SignedOp, merge, validate,
 };
 use zeroize::Zeroizing;
 
@@ -38,6 +39,10 @@ pub enum SyncFault {
     /// The peer sent another device's operation (devices only send their own).
     #[error("the device forwarded another device's operation")]
     Forwarded,
+    /// The peer asked for catch-up batches faster than allowed
+    /// ([`cy_sync::budget::CATCH_UP_REQUESTS`]).
+    #[error("the device asked for its missed changes too often")]
+    TooManyRequests,
     /// An operation only a faulty or malicious member sends.
     #[error("{0}")]
     Rejected(Rejection),
@@ -56,6 +61,9 @@ pub struct SyncReport {
     pub dropped: u32,
     /// Operations left for later because a budget ran out.
     pub throttled: u32,
+    /// Deletes and clears left for later because they are stamped ahead of this device's clock
+    /// (they are taken once it caught up; see [`Rejection::WatermarkAhead`]).
+    pub deferred: u32,
     /// The peer was paused just now, and why (the user is told; the session closes).
     pub paused: Option<PauseReason>,
     /// The session must close, and why.
@@ -154,10 +162,10 @@ impl Engine {
                     report.fault = Some(SyncFault::Version);
                     return Ok(());
                 }
-                self.reply_catch_up(peer, hello.received_seq, now_ms, report)
+                self.answer_catch_up(peer, hello.received_seq, now_ms, report)
             }
             Message::CatchUpRequest(CatchUpRequest { after_seq }) => {
-                self.reply_catch_up(peer, after_seq, now_ms, report)
+                self.answer_catch_up(peer, after_seq, now_ms, report)
             }
             Message::Op(op) => self.receive_live(peer, op, now_ms, report),
             Message::CatchUpBatch(batch) => self.receive_batch(peer, batch, now_ms, report),
@@ -166,6 +174,24 @@ impl Engine {
                 Ok(())
             }
         }
+    }
+
+    /// Answers a hello or catch-up request within the peer's request budget. Each answer reads
+    /// this device's operation log under the engine lock and sends up to a full batch, so a peer
+    /// that keeps asking (an honest one asks again only after a batch arrived) has its session
+    /// closed instead of being answered.
+    fn answer_catch_up(
+        &mut self,
+        peer: DeviceId,
+        after_seq: u64,
+        now_ms: u64,
+        report: &mut SyncReport,
+    ) -> Result<(), EngineError> {
+        if !self.sync_mut()?.requests.admit(peer, now_ms) {
+            report.fault = Some(SyncFault::TooManyRequests);
+            return Ok(());
+        }
+        self.reply_catch_up(peer, after_seq, now_ms, report)
     }
 
     fn receive_live(
@@ -272,6 +298,12 @@ impl Engine {
         };
         let verified = match verified {
             Ok(verified) => verified,
+            Err(rejection) if rejection.is_deferred() => {
+                // Not applied and not advanced past: the batch stops here and the operation
+                // comes again with the next catch-up, by when this clock has caught up.
+                report.deferred += 1;
+                return Ok(Outcome::Throttled);
+            }
             Err(rejection) => return Ok(rejected(rejection, report)),
         };
         if matches!(verified.body, OpBody::Clear { .. }) && !self.settings().sync_clear {
@@ -279,7 +311,8 @@ impl Engine {
             return Ok(Outcome::Done);
         }
         let stamp = verified.body.stamp();
-        let deletes = self.sync_mut()?.watch.note_op(peer, &verified.body, now_ms);
+        let destructive = verified.body.is_destructive();
+        let is_redirect = matches!(verified.body, OpBody::Redirect { .. });
         let view = StoreView::new(&self.store, &self.summaries);
         let merged = merge(&view, verified, now_ms);
         view.finish()?;
@@ -287,8 +320,28 @@ impl Engine {
             Ok(instructions) => instructions,
             Err(rejection) => return Ok(rejected(rejection, report)),
         };
+        // A redirect counts as destructive only when it folds an item away: honest devices send
+        // one for every duplicate they find, and most of them change nothing here.
+        let counts = destructive
+            && (!is_redirect
+                || instructions
+                    .iter()
+                    .any(|i| matches!(i, Instruction::Fold { .. })));
+        let deletes = if counts {
+            self.sync_mut()?.watch.note_destructive(peer, now_ms)
+        } else {
+            None
+        };
         let applied = self.apply_instructions(instructions, Some(peer), now_ms)?;
-        let (clock, _) = self.clock.observe(stamp, now_ms);
+        report.dropped += applied.refused_pending;
+        // The clock follows the peer's stamp only as far as a delete may be ahead: a peer that
+        // stamps a use minutes ahead must not drag this device's later deletes and clears that
+        // far ahead, where every other device would hold them back. Local changes that must
+        // order after a stamp further ahead (a delete after that item's last use) observe that
+        // stamp themselves (`Engine::stamp_after`).
+        let (clock, _) = self
+            .clock
+            .observe_bounded(stamp, now_ms, MAX_WATERMARK_AHEAD_MS);
         self.clock = clock;
         for (remote, local) in &applied.aliased {
             let at = self.stamp(now_ms);
@@ -318,6 +371,7 @@ impl Engine {
         if let Some(reason) = deletes.or(evictions) {
             sync.paused_peers.insert(peer, reason);
             report.paused = Some(reason);
+            self.save_paused_peers()?;
             return Ok(Outcome::Stop);
         }
         Ok(Outcome::Done)

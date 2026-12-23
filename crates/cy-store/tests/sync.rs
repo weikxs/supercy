@@ -272,6 +272,50 @@ fn records_are_sealed_bound_to_their_key_and_found_by_link_or_order() {
 }
 
 #[test]
+fn records_are_counted_per_space_and_per_link() {
+    let fixture = Fixture::new();
+    let mut store = fixture.open();
+    let peer = store.blind(&PEER);
+    let other = store.blind(&[1; 32]);
+    let pending = |n: u8, link: &[u8]| {
+        SyncWrite::Put(Record {
+            link: Some(link.to_vec()),
+            ..record(Space::Pending, &[n], b"facts")
+        })
+    };
+    let writes = vec![
+        pending(1, &peer),
+        pending(2, &peer),
+        pending(3, &other),
+        SyncWrite::Put(record(Space::Pending, &[4], b"facts")),
+        SyncWrite::Put(record(Space::Alias, &[5], b"alias")),
+    ];
+
+    store.apply_sync(writes, None).unwrap();
+
+    assert_eq!(store.count_records(Space::Pending, None).unwrap(), 4);
+    assert_eq!(
+        store
+            .count_records(Space::Pending, Some(peer.as_slice()))
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        store
+            .count_records(Space::Pending, Some(other.as_slice()))
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        store
+            .count_records(Space::Alias, Some(peer.as_slice()))
+            .unwrap(),
+        0
+    );
+    assert_eq!(store.count_records(Space::Tombstone, None).unwrap(), 0);
+}
+
+#[test]
 fn a_record_moved_to_another_key_does_not_open() {
     let fixture = Fixture::new();
     let mut store = fixture.open();

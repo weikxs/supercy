@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 
 use cy_link::session::{ApprovedNetworks, NetworkKey, TagKeyRing};
 use cy_link::{DeviceId, Group, Identity};
-use cy_sync::{InboundBudget, OpAuthor, PauseReason, PauseWatch, Reassembler};
+use cy_sync::{CatchUpRequests, InboundBudget, OpAuthor, PauseReason, PauseWatch, Reassembler};
 
 pub(crate) use hidden::Hidden;
 pub use hidden::{HiddenItem, RECENTLY_HIDDEN_LIMIT};
@@ -43,9 +43,11 @@ pub(crate) const NETWORK_KEY_KEY: &str = "sync-network-key";
 pub(crate) const NETWORKS_KEY: &str = "sync-networks";
 pub(crate) const OP_SEQ_KEY: &str = "sync-op-seq";
 pub(crate) const WATERMARK_KEY: &str = "sync-clear-watermark";
+pub(crate) const PAUSED_PEERS_KEY: &str = "sync-paused-peers";
 
 /// This device's sync state: its secrets, its operation author, and what it watches about each
-/// peer while running. Budgets, pauses and sessions are kept in memory only.
+/// peer while running. Budgets and sessions are kept in memory only; paused peers are also
+/// stored ([`PAUSED_PEERS_KEY`]), so a restart does not resume a peer the user has not looked at.
 pub(crate) struct SyncState {
     pub(crate) identity: Identity,
     pub(crate) group: Group,
@@ -55,6 +57,7 @@ pub(crate) struct SyncState {
     pub(crate) author: OpAuthor,
     pub(crate) inbound: InboundBudget,
     pub(crate) watch: PauseWatch,
+    pub(crate) requests: CatchUpRequests,
     pub(crate) paused_peers: BTreeMap<DeviceId, PauseReason>,
     pub(crate) sessions: BTreeMap<DeviceId, Session>,
 }
