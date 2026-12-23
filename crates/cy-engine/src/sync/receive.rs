@@ -15,6 +15,7 @@ use cy_sync::{
 };
 use zeroize::Zeroizing;
 
+use super::apply::Applied;
 use super::codec::{read_u64, u64_value};
 use super::view::StoreView;
 use crate::{Engine, EngineError};
@@ -398,6 +399,19 @@ impl Engine {
             }
         }
         report.added.retain(|id| self.summaries.contains_key(id));
+        self.settle_pause(peer, deletes, &applied, now_ms, report)
+    }
+
+    /// Pauses `peer` when the operation just applied deleted (`deletes`) or pushed out too much
+    /// of this device's own history.
+    fn settle_pause(
+        &mut self,
+        peer: DeviceId,
+        deletes: Option<PauseReason>,
+        applied: &Applied,
+        now_ms: u64,
+        report: &mut SyncReport,
+    ) -> Result<Outcome, EngineError> {
         let own_evicted = applied.evicted.iter().filter(|e| !e.remote).count();
         // Counting what is left scans the history: only when this operation pushed some out.
         let own_remaining = if own_evicted > 0 {
