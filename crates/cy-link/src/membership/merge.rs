@@ -85,10 +85,10 @@ pub fn merge_events(
 pub(crate) fn appended(
     founder: DeviceId,
     ours: &[MemberEvent],
-    event: MemberEvent,
+    event: &MemberEvent,
 ) -> Result<Vec<MemberEvent>, TooManyEvents> {
-    let key = sort_key(&event);
-    let mut all: Vec<&MemberEvent> = ours.iter().chain(std::iter::once(&event)).collect();
+    let key = sort_key(event);
+    let mut all: Vec<&MemberEvent> = ours.iter().chain(std::iter::once(event)).collect();
     all.sort_by_cached_key(|e| sort_key(e));
     let kept = bounded(founder, all);
     if !kept.iter().any(|e| sort_key(e) == key) {

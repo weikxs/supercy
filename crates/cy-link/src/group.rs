@@ -375,7 +375,7 @@ impl Group {
         let stamp = self.next_stamp(me.device_id(), now_ms);
         let event = sign_event(me, &self.id, kind, stamp);
         Ok(Self {
-            events: appended(self.founder, &self.events, event)?,
+            events: appended(self.founder, &self.events, &event)?,
             ..self.clone()
         })
     }
