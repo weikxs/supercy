@@ -29,9 +29,32 @@ pub(crate) struct Body {
 }
 
 pub(crate) fn encode(body: &BodyRef<'_>) -> Result<Zeroizing<Vec<u8>>, StoreError> {
-    let mut out = Zeroizing::new(Vec::new());
-    into_writer(body, &mut *out).map_err(|_| StoreError::Corrupt)?;
+    encode_zeroizing(body)
+}
+
+/// Encodes `value` as CBOR into a buffer sized exactly, so no partly filled copy is left in
+/// freed memory by a growing buffer: the size is measured first, then the bytes are written
+/// once into a buffer that is zeroed on drop.
+pub(crate) fn encode_zeroizing<T: Serialize>(value: &T) -> Result<Zeroizing<Vec<u8>>, StoreError> {
+    let mut counter = ByteCounter(0);
+    into_writer(value, &mut counter).map_err(|_| StoreError::Corrupt)?;
+    let mut out = Zeroizing::new(Vec::with_capacity(counter.0));
+    into_writer(value, &mut *out).map_err(|_| StoreError::Corrupt)?;
     Ok(out)
+}
+
+/// Counts the bytes written to it and keeps none.
+struct ByteCounter(usize);
+
+impl std::io::Write for ByteCounter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0 = self.0.saturating_add(buf.len());
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 pub(crate) fn decode(bytes: &[u8]) -> Result<Body, StoreError> {
@@ -98,6 +121,24 @@ mod tests {
         fn decoding_garbage_never_panics(bytes in any::<Vec<u8>>()) {
             let _ = decode(&bytes);
         }
+    }
+
+    #[test]
+    fn bodies_are_encoded_into_an_exactly_sized_buffer() {
+        let reps = [Representation::PlainText(SecretString::new(
+            "x".repeat(100_000),
+        ))];
+
+        let encoded = encode(&BodyRef {
+            reps: &reps,
+            source: None,
+            truncated: false,
+            sensitive: None,
+        })
+        .unwrap();
+
+        assert_eq!(encoded.capacity(), encoded.len());
+        assert_eq!(decode(&encoded).unwrap().reps, reps);
     }
 
     #[test]

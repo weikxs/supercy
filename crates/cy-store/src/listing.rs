@@ -3,7 +3,7 @@
 //! small record in the `summary` column, written with the body and stored before it, so reading
 //! it never touches the body's pages.
 
-use ciborium::{from_reader, into_writer};
+use ciborium::from_reader;
 use cy_model::{
     Hlc, ItemId, RepKind, Representation, SecretString, SensitiveReason, SourceApp, image_size,
     preview_text, primary_rep,
@@ -12,7 +12,7 @@ use rusqlite::{Connection, Row, params};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use crate::codec::{MAX_BODY_BYTES, decode};
+use crate::codec::{MAX_BODY_BYTES, decode, encode_zeroizing};
 use crate::crypto::{open, seal};
 use crate::keys::Keys;
 use crate::rows::{body_aad, read_pin_key, to_u64};
@@ -97,19 +97,14 @@ pub(crate) fn seal_summary(
             .unwrap_or_default(),
     );
     let preview = Zeroizing::new(preview_text(reps));
-    let mut encoded = Zeroizing::new(Vec::new());
-    into_writer(
-        &SummaryRef {
-            text: &text,
-            preview: &preview,
-            source,
-            image_size: image_size(reps),
-            truncated,
-            sensitive: sensitive.is_some(),
-        },
-        &mut *encoded,
-    )
-    .map_err(|_| StoreError::Corrupt)?;
+    let encoded = encode_zeroizing(&SummaryRef {
+        text: &text,
+        preview: &preview,
+        source,
+        image_size: image_size(reps),
+        truncated,
+        sensitive: sensitive.is_some(),
+    })?;
     seal(&keys.content, &aad(id), &encoded)
 }
 
@@ -178,7 +173,8 @@ fn decode_entry(row: &Row<'_>, keys: &Keys, id: ItemId) -> Result<ListEntry, Sto
 impl Store {
     /// Calls `visit` for every shown item in list order (the order of [`Store::for_each`]) with
     /// its list entry, reading only the small columns and the sealed summary, never the body.
-    /// Rows that cannot be read arrive as `Err(id)`.
+    /// Rows that cannot be read arrive as `Err(id)`; a row whose id itself is damaged has
+    /// nothing to name it by and is skipped, so one damaged row never stops the others.
     ///
     /// # Errors
     ///
@@ -194,7 +190,9 @@ impl Store {
         let mut statement = self.conn.prepare(&sql).map_err(StoreError::from_sql)?;
         let mut rows = statement.query([]).map_err(StoreError::from_sql)?;
         while let Some(row) = rows.next().map_err(StoreError::from_sql)? {
-            visit(read_entry(row, &self.keys)?);
+            if let Ok(read) = read_entry(row, &self.keys) {
+                visit(read);
+            }
         }
         Ok(())
     }

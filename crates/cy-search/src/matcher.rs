@@ -3,9 +3,12 @@
 //! A query is split into terms at whitespace; in the exact and fuzzy modes an item matches when
 //! every term matches its text (fuzzy also tries the pinyin forms). Fuzzy terms match as a
 //! subsequence; a contiguous match scores highest, then matches at word or syllable starts, then
-//! tight matches. The regular-expression mode matches the whole query as one pattern. The mixed
-//! mode (as in Maccy) returns exact matches when there are any, otherwise regular-expression
-//! matches, otherwise fuzzy matches.
+//! tight matches. The regular-expression mode matches the whole query as one pattern against
+//! the indexed text: the start of the item's text, lowercased, with every whitespace run
+//! collapsed to one space (so `\n` or two spaces in a pattern never match; a space does). The
+//! mixed mode returns exact matches when there are any, otherwise regular-expression matches,
+//! otherwise fuzzy matches; [`highlight`] marks each text the way the branch that found it
+//! matched.
 
 use regex::{Regex, RegexBuilder};
 
@@ -27,7 +30,7 @@ pub enum MatchMode {
     Fuzzy,
     /// Substring of the text.
     Exact,
-    /// A regular expression (case-insensitive) over the text.
+    /// A regular expression (case-insensitive) over the indexed text, whitespace collapsed.
     Regex,
     /// Exact matches if any, else regular-expression matches, else fuzzy matches.
     Mixed,
@@ -138,17 +141,44 @@ fn subsequence_positions(hay: &str, term: &[char]) -> Option<Vec<usize>> {
 
 /// Character ranges `[start, end)` of `text` that match `query`, for highlighting. Pinyin-only
 /// matches have no ranges in the original text.
+///
+/// In the mixed mode the ranges follow the branch that found `text`: the search returns exact
+/// matches when any item has one, so a text holding every term is marked as an exact match;
+/// otherwise a text the pattern matches is marked as a regular-expression match; otherwise as
+/// a fuzzy match.
 #[must_use]
 pub fn highlight(text: &str, query: &Query) -> Vec<(usize, usize)> {
-    if let Some(regex) = query.regex().filter(|_| query.mode() == MatchMode::Regex) {
-        return regex_ranges(text, regex);
-    }
-    let subsequence = matches!(query.mode(), MatchMode::Fuzzy | MatchMode::Mixed);
     let folded: Vec<char> = text.chars().map(lower).collect();
+    match (query.mode(), query.regex()) {
+        (MatchMode::Regex, Some(regex)) => regex_ranges(text, regex),
+        (MatchMode::Regex | MatchMode::Exact, _) => terms_ranges(&folded, query, false),
+        (MatchMode::Fuzzy, _) => terms_ranges(&folded, query, true),
+        (MatchMode::Mixed, regex) => {
+            if every_term_contiguous(&folded, query) {
+                return terms_ranges(&folded, query, false);
+            }
+            match regex.map(|regex| regex_ranges(text, regex)) {
+                Some(ranges) if !ranges.is_empty() => ranges,
+                _ => terms_ranges(&folded, query, true),
+            }
+        }
+    }
+}
+
+/// Which mixed-mode branch: whether every term occurs in `folded` as a substring.
+fn every_term_contiguous(folded: &[char], query: &Query) -> bool {
+    !query.terms().is_empty()
+        && query
+            .terms()
+            .iter()
+            .all(|term| !term_ranges(folded, term, false).is_empty())
+}
+
+fn terms_ranges(folded: &[char], query: &Query, subsequence: bool) -> Vec<(usize, usize)> {
     let mut ranges: Vec<(usize, usize)> = query
         .terms()
         .iter()
-        .flat_map(|term| term_ranges(&folded, term, subsequence))
+        .flat_map(|term| term_ranges(folded, term, subsequence))
         .collect();
     ranges.sort_unstable();
     merge(ranges)
@@ -282,5 +312,19 @@ mod tests {
         assert!(exact.is_empty());
         assert_eq!(regex, vec![(3, 7), (11, 13)]);
         assert_eq!(chinese, vec![(2, 4)]);
+    }
+
+    #[test]
+    fn mixed_highlighting_follows_the_branch_that_matched() {
+        let mixed =
+            |text: &str, input: &str| highlight(text, &Query::parse(input, MatchMode::Mixed));
+
+        assert_eq!(mixed("Hello from Supercy", "from"), vec![(6, 10)]);
+        assert_eq!(mixed("会议 2026 纪要 42", r"\d+"), vec![(3, 7), (11, 13)]);
+        assert_eq!(
+            mixed("Hello from Supercy", "hfs"),
+            vec![(0, 1), (6, 7), (11, 12)]
+        );
+        assert!(mixed("Hello from Supercy", "(").is_empty());
     }
 }

@@ -128,18 +128,22 @@ impl Store {
             .transpose()
     }
 
-    /// The sync columns of every item, soft-deleted ones included.
+    /// The sync columns of every item, soft-deleted ones included. Damaged rows are left out
+    /// (the history counts them as unreadable when it opens), so one of them never stops a
+    /// clear of the others.
     ///
     /// # Errors
     ///
-    /// Database failures, [`StoreError::Corrupt`] or [`StoreError::Unseal`] for a damaged row.
+    /// Database failures.
     pub fn sync_rows(&self) -> Result<Vec<SyncRow>, StoreError> {
         let sql = format!("SELECT {SYNC_COLUMNS} FROM items");
         let mut statement = self.conn.prepare(&sql).map_err(StoreError::from_sql)?;
         let mut rows = statement.query([]).map_err(StoreError::from_sql)?;
         let mut out = Vec::new();
         while let Some(row) = rows.next().map_err(StoreError::from_sql)? {
-            out.push(read_row(row, &self.keys)?);
+            if let Ok(read) = read_row(row, &self.keys) {
+                out.push(read);
+            }
         }
         Ok(out)
     }
@@ -214,11 +218,12 @@ impl Store {
         Ok(out)
     }
 
-    /// The items marked never-sync.
+    /// The items marked never-sync. A test helper.
     ///
     /// # Errors
     ///
     /// Database failures.
+    #[doc(hidden)]
     pub fn never_sync_ids(&self) -> Result<Vec<ItemId>, StoreError> {
         crate::store::select_ids(&self.conn, "SELECT id FROM items WHERE never_sync = 1", [])
     }

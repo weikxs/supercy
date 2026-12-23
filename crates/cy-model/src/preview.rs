@@ -5,19 +5,33 @@ use crate::{Representation, primary_rep};
 /// Characters of text kept for previews.
 pub const PREVIEW_CHARS: usize = 300;
 
-/// The preview of an item holding `reps`: the first [`PREVIEW_CHARS`] characters of its text, the
-/// file names (one per line) for copied files, empty for images.
+/// The preview of an item holding `reps`: the first [`PREVIEW_CHARS`] characters of its text, or
+/// of the file names (one per line) for copied files; empty for images.
 #[must_use]
 pub fn preview_text(reps: &[Representation]) -> String {
     match primary_rep(reps) {
-        Some(Representation::FileRef { names }) => names
-            .iter()
-            .map(|url| file_name(url))
-            .collect::<Vec<_>>()
-            .join("\n"),
+        Some(Representation::FileRef { names }) => file_lines(names),
         Some(rep) => rep.search_text().chars().take(PREVIEW_CHARS).collect(),
         None => String::new(),
     }
+}
+
+/// The decoded file names of `urls`, one per line, cut to [`PREVIEW_CHARS`] characters.
+/// Names past the cut are not decoded.
+fn file_lines(urls: &[String]) -> String {
+    let mut out = String::new();
+    let mut chars = 0;
+    for (i, url) in urls.iter().enumerate() {
+        let separator = (i > 0).then_some('\n');
+        for c in separator.into_iter().chain(file_name(url).chars()) {
+            if chars == PREVIEW_CHARS {
+                return out;
+            }
+            out.push(c);
+            chars += 1;
+        }
+    }
+    out
 }
 
 /// Width and height of the first image among `reps`, if any.
@@ -29,7 +43,8 @@ pub fn image_size(reps: &[Representation]) -> Option<(u32, u32)> {
     })
 }
 
-/// The last path segment of a `file://` URL, percent-decoded.
+/// The last path segment of a `file://` URL, percent-decoded. Control characters (a decoded
+/// `%0A`, say) are shown as U+FFFD so a name always stays on its line.
 fn file_name(url: &str) -> String {
     let path = url
         .strip_prefix("file://")
@@ -37,17 +52,26 @@ fn file_name(url: &str) -> String {
         .trim_end_matches('/');
     let last = path.rsplit('/').next().unwrap_or(path);
     percent_decode(last)
+        .chars()
+        .map(|c| if c.is_control() { '\u{FFFD}' } else { c })
+        .collect()
 }
 
+/// Decodes `%XX` escapes with exactly two hex digits; anything else stays as written.
 fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        let hex = bytes
-            .get(i + 1..i + 3)
-            .and_then(|h| std::str::from_utf8(h).ok())
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        let hex_digit = |at: usize| {
+            bytes
+                .get(at)
+                .and_then(|b| char::from(*b).to_digit(16))
+                .and_then(|d| u8::try_from(d).ok())
+        };
+        let hex = hex_digit(i + 1)
+            .zip(hex_digit(i + 2))
+            .map(|(hi, lo)| hi * 16 + lo);
         match (bytes[i], hex) {
             (b'%', Some(byte)) => {
                 out.push(byte);
@@ -76,6 +100,28 @@ mod tests {
         assert_eq!(file_name("file:///tmp/supercy-test/folder/"), "folder");
         assert_eq!(file_name("file:///tmp/%E7%A4%BA%E4%BE%8B.txt"), "示例.txt");
         assert_eq!(percent_decode("100%"), "100%");
+    }
+
+    #[test]
+    fn only_two_digit_escapes_decode_and_control_characters_are_replaced() {
+        assert_eq!(percent_decode("a%+fb%-1c%2"), "a%+fb%-1c%2");
+        assert_eq!(percent_decode("%41%4a%4A"), "AJJ");
+        assert_eq!(
+            file_name("file:///tmp/one%0Atwo%09three%00.txt"),
+            "one\u{FFFD}two\u{FFFD}three\u{FFFD}.txt"
+        );
+    }
+
+    #[test]
+    fn file_previews_are_cut_to_the_preview_length() {
+        let names: Vec<String> = (0..1_000)
+            .map(|i| format!("file:///tmp/supercy-test/demo-file-{i}.txt"))
+            .collect();
+
+        let preview = preview_text(&[Representation::FileRef { names }]);
+
+        assert_eq!(preview.chars().count(), PREVIEW_CHARS);
+        assert!(preview.starts_with("demo-file-0.txt\ndemo-file-1.txt\n"));
     }
 
     #[test]

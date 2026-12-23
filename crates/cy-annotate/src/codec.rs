@@ -13,7 +13,7 @@ use crate::limits::{MAX_ENCODED_BYTES, MAX_SHAPES, MAX_STEP_NUMBER};
 use crate::shape::Shape;
 
 /// The format version written by this Supercy.
-pub const DOCUMENT_FORMAT_VERSION: u16 = 1;
+pub(crate) const DOCUMENT_FORMAT_VERSION: u16 = 1;
 
 #[derive(Serialize)]
 struct EncodedRef<'a> {
@@ -115,7 +115,9 @@ impl Document {
 /// Shape count within the limit, ids unique and below the next id, step counter in range.
 fn counters_valid(encoded: &Encoded) -> bool {
     let mut seen = HashSet::new();
+    // `next_id` is the id of the next shape: at its largest, no shape could be added.
     encoded.shapes.len() <= MAX_SHAPES
+        && encoded.next_id < u64::MAX
         && (1..=MAX_STEP_NUMBER + 1).contains(&encoded.next_step_number)
         && encoded
             .shapes
@@ -287,6 +289,16 @@ mod tests {
             Document::decode(&doc.encode().unwrap(), base()),
             Err(AnnotateError::InvalidDocument)
         );
+
+        // No shape could be added after the largest id.
+        let mut doc = sample();
+        doc.next_id = u64::MAX;
+        assert_eq!(
+            Document::decode(&doc.encode().unwrap(), base()),
+            Err(AnnotateError::InvalidDocument)
+        );
+        doc.next_id = u64::MAX - 1;
+        assert!(Document::decode(&doc.encode().unwrap(), base()).is_ok());
     }
 
     #[test]

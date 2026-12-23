@@ -39,16 +39,6 @@ impl ClipEntry {
             size: 0,
         }
     }
-
-    /// A type too large for the shell to read.
-    #[must_use]
-    pub fn oversized(type_id: impl Into<String>, size: u64) -> Self {
-        Self {
-            type_id: type_id.into(),
-            data: None,
-            size,
-        }
-    }
 }
 
 /// The clipboard's content at one change.
@@ -70,7 +60,6 @@ mod tests {
     fn constructors_set_size_and_data() {
         let text = ClipEntry::with_data("public.utf8-plain-text", b"demo".to_vec());
         let marker = ClipEntry::marker("org.nspasteboard.ConcealedType");
-        let big = ClipEntry::oversized("public.png", 10_000_000);
 
         assert_eq!(text.size, 4);
         assert_eq!(
@@ -78,6 +67,5 @@ mod tests {
             Some(&b"demo"[..])
         );
         assert_eq!((marker.data, marker.size), (None, 0));
-        assert_eq!((big.data, big.size), (None, 10_000_000));
     }
 }

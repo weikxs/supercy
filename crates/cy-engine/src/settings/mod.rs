@@ -39,7 +39,7 @@ pub const DEFAULT_CAPTURE_SHORTCUT: &str = "shift+cmd+2";
 
 /// Password managers ignored out of the box (decision D-3), by bundle identifier. Most of them
 /// also mark their copies as concealed; this list covers versions that do not.
-pub const DEFAULT_IGNORED_APPS: &[&str] = &[
+pub(crate) const DEFAULT_IGNORED_APPS: &[&str] = &[
     "com.1password.1password",
     "com.agilebits.onepassword7",
     "com.bitwarden.desktop",
@@ -62,7 +62,7 @@ const VISIBLE_ITEMS_RANGE: std::ops::RangeInclusive<u32> = 5..=100;
 const IMAGE_PREVIEW_RANGE: std::ops::RangeInclusive<u32> = 16..=400;
 const TITLE_LENGTH_RANGE: std::ops::RangeInclusive<u32> = 20..=300;
 /// Default longest row title, in characters: the whole preview.
-pub const DEFAULT_TITLE_LENGTH: u32 = 300;
+pub(crate) const DEFAULT_TITLE_LENGTH: u32 = 300;
 const MAX_LIST_ENTRIES: usize = 256;
 const MAX_ENTRY_LEN: usize = 255;
 const MAX_SHORTCUT_LEN: usize = 64;

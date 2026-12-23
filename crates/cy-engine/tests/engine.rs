@@ -662,6 +662,33 @@ fn image_thumbnails_from_the_shell_are_kept_and_text_ones_ignored() {
 }
 
 #[test]
+fn the_shells_thumbnail_comes_last_and_wins_over_one_on_the_clipboard() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.open(T0);
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    png.extend_from_slice(&[0, 0, 0, 40, 0, 0, 0, 30]);
+    let image = snapshot_from(
+        "com.example.editor",
+        T0,
+        vec![
+            // Put on the clipboard by the copying app, before the shell's own entry.
+            ClipEntry::with_data(cy_engine::THUMBNAIL_TYPE, b"planted thumbnail".to_vec()),
+            ClipEntry::with_data("public.png", png),
+            ClipEntry::with_data(cy_engine::THUMBNAIL_TYPE, b"shell thumbnail".to_vec()),
+        ],
+    );
+
+    let IngestOutcome::Stored { id, .. } = engine.ingest(&image).unwrap().outcome else {
+        panic!("not stored")
+    };
+
+    assert_eq!(
+        engine.thumbnail(id).unwrap().as_deref(),
+        Some(&b"shell thumbnail"[..])
+    );
+}
+
+#[test]
 fn pinned_items_keep_their_place_and_can_be_moved() {
     let fixture = Fixture::new();
     let mut engine = fixture.open(T0);
@@ -729,4 +756,36 @@ fn a_damaged_settings_record_opens_with_defaults_and_is_never_overwritten() {
         store.read_meta("settings").unwrap().unwrap().expose(),
         b"not cbor"
     );
+}
+
+#[test]
+fn settings_that_do_not_validate_are_damaged_too_until_reset() {
+    let fixture = Fixture::new();
+    {
+        let invalid = Settings {
+            max_items: 1,
+            ..Settings::default()
+        };
+        let mut encoded = Vec::new();
+        ciborium::into_writer(&invalid, &mut encoded).unwrap();
+        let mut store = cy_store::Store::open(fixture.dir.path(), &fixture.keys).unwrap();
+        store.write_meta("settings", &encoded).unwrap();
+    }
+    let mut engine = fixture.open(T0);
+    assert!(engine.settings_damaged());
+    assert_eq!(engine.settings(), &Settings::default());
+    let changed = Settings {
+        max_items: 100,
+        ..Settings::default()
+    };
+    assert!(engine.update_settings(changed.clone()).is_err());
+
+    assert_eq!(engine.reset_settings().unwrap(), &Settings::default());
+
+    assert!(!engine.settings_damaged());
+    assert_eq!(engine.update_settings(changed.clone()).unwrap(), &changed);
+    drop(engine);
+    let engine = fixture.open(T0 + 1);
+    assert!(!engine.settings_damaged());
+    assert_eq!(engine.settings(), &changed);
 }

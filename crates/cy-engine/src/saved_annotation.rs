@@ -3,6 +3,7 @@
 //! document; it is the editor's own format and travels as opaque bytes.
 
 use ciborium::Value;
+use cy_annotate::limits::{MAX_SCALE, MIN_SCALE};
 use cy_model::{ItemId, PNG_SIGNATURE};
 use cy_store::MAX_ANNOTATION_BYTES;
 
@@ -10,9 +11,6 @@ use crate::{Engine, EngineError};
 
 /// Version of the stored record.
 const RECORD_VERSION: u64 = 1;
-/// Smallest and largest base image scale (pixels per point) kept.
-const MIN_SCALE: f32 = 0.5;
-const MAX_SCALE: f32 = 8.0;
 
 const KEY_VERSION: &str = "v";
 const KEY_BASE_PNG: &str = "base";
@@ -25,7 +23,8 @@ const KEY_DOCUMENT: &str = "doc";
 pub struct SavedAnnotation {
     /// The original base image (PNG), without the annotations.
     pub base_png: Vec<u8>,
-    /// Pixels per point of the base image, from 0.5 to 8.
+    /// Pixels per point of the base image, within the editor's limits (0.5 to 4): a source the
+    /// editor could not reopen is not kept.
     pub scale: f32,
     /// The saved annotation document (it excludes the base pixels).
     pub document: Vec<u8>,
@@ -156,10 +155,10 @@ mod tests {
 
     #[test]
     fn scale_and_base_image_are_checked() {
-        for scale in [0.0, 0.49, 8.01, f32::NAN, f32::INFINITY] {
+        for scale in [0.0, 0.49, MAX_SCALE + 0.01, 8.0, f32::NAN, f32::INFINITY] {
             assert!(!SavedAnnotation { scale, ..sample() }.is_valid());
         }
-        for scale in [0.5, 1.0, 8.0] {
+        for scale in [MIN_SCALE, 1.0, MAX_SCALE] {
             assert!(SavedAnnotation { scale, ..sample() }.is_valid());
         }
         assert!(

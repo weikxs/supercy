@@ -15,13 +15,13 @@ use crate::{Engine, EngineError};
 /// Meta record holding the snippets.
 pub(crate) const SNIPPETS_KEY: &str = "snippets";
 /// Most groups.
-pub const MAX_SNIPPET_GROUPS: usize = 50;
+pub(crate) const MAX_SNIPPET_GROUPS: usize = 50;
 /// Most snippets in all groups together.
-pub const MAX_SNIPPETS: usize = 1_000;
+pub(crate) const MAX_SNIPPETS: usize = 1_000;
 /// Longest group name or snippet title, in characters.
-pub const MAX_SNIPPET_NAME_CHARS: usize = 60;
+pub(crate) const MAX_SNIPPET_NAME_CHARS: usize = 60;
 /// Longest snippet text, in characters.
-pub const MAX_SNIPPET_CHARS: usize = 20_000;
+pub(crate) const MAX_SNIPPET_CHARS: usize = 20_000;
 /// Characters of a snippet's text that search looks at (its beginning).
 const SEARCH_CHARS: usize = 512;
 
@@ -63,13 +63,38 @@ pub(crate) struct SnippetBook {
 }
 
 impl SnippetBook {
-    /// The stored snippets (none when there are none yet), or `None` when the record cannot be
-    /// read. A damaged record never blocks the history; it is kept as it is and not overwritten.
+    /// The stored snippets (none when there are none yet), or `None` when the record is
+    /// damaged: it cannot be decoded, or it holds what no change could have written (too many
+    /// or too long entries). A damaged record never blocks the history; it is kept as it is
+    /// and not overwritten until [`Engine::reset_snippets`].
     pub(crate) fn load(store: &Store) -> Result<Option<Self>, EngineError> {
         let Some(stored) = store.read_meta(SNIPPETS_KEY)? else {
             return Ok(Some(Self::default()));
         };
-        Ok(ciborium::from_reader(stored.expose()).ok())
+        Ok(ciborium::from_reader::<Self, _>(stored.expose())
+            .ok()
+            .filter(Self::is_valid))
+    }
+
+    /// Whether every limit a change enforces holds.
+    fn is_valid(&self) -> bool {
+        let names_ok = |group: &StoredGroup| {
+            checked_name(&group.name, false).is_ok_and(|name| name == group.name)
+        };
+        let snippet_ok = |group: &StoredGroup, snippet: &Snippet| {
+            snippet.group == group.id
+                && checked_name(&snippet.title, true).is_ok_and(|title| title == snippet.title)
+                && checked_text(&snippet.text).is_ok()
+        };
+        self.groups.len() <= MAX_SNIPPET_GROUPS
+            && self.total() <= MAX_SNIPPETS
+            && self.groups.iter().all(|group| {
+                names_ok(group)
+                    && group
+                        .snippets
+                        .iter()
+                        .all(|snippet| snippet_ok(group, snippet))
+            })
     }
 
     fn save(&self, store: &mut Store) -> Result<(), EngineError> {
@@ -218,7 +243,7 @@ impl Engine {
     /// # Errors
     ///
     /// [`EngineError::InvalidSnippet`] for an empty or too long name, [`EngineError::SnippetLimit`]
-    /// when there are already [`MAX_SNIPPET_GROUPS`], and storage failures.
+    /// when there are already 50 groups, and storage failures.
     pub fn create_snippet_group(&mut self, name: &str) -> Result<ItemId, EngineError> {
         let name = checked_name(name, false)?;
         if self.snippets.groups.len() >= MAX_SNIPPET_GROUPS {
@@ -283,7 +308,7 @@ impl Engine {
     /// # Errors
     ///
     /// [`EngineError::InvalidSnippet`] for an empty or too long text or title,
-    /// [`EngineError::SnippetLimit`] at [`MAX_SNIPPETS`], [`EngineError::NotFound`] for an
+    /// [`EngineError::SnippetLimit`] at 1,000 snippets, [`EngineError::NotFound`] for an
     /// unknown group, and storage failures.
     pub fn add_snippet(
         &mut self,
@@ -365,6 +390,30 @@ impl Engine {
             list.insert(to.min(list.len()), snippet);
             Ok(())
         })
+    }
+
+    /// Whether the stored snippets record is damaged: it was left as it is, the snippets are
+    /// empty, and changes are refused until [`Engine::reset_snippets`].
+    #[must_use]
+    pub fn snippets_damaged(&self) -> bool {
+        self.snippets_damaged
+    }
+
+    /// Replaces a damaged snippets record with an empty one, on the user's request; changes
+    /// are accepted again. Does nothing when the record is not damaged.
+    ///
+    /// # Errors
+    ///
+    /// Storage failures; the record stays damaged then.
+    pub fn reset_snippets(&mut self) -> Result<(), EngineError> {
+        if !self.snippets_damaged {
+            return Ok(());
+        }
+        let empty = SnippetBook::default();
+        empty.save(&mut self.store)?;
+        self.snippets = empty;
+        self.snippets_damaged = false;
+        Ok(())
     }
 
     /// Applies `change` to a copy of the snippets and stores it; the snippets in memory change
@@ -556,5 +605,35 @@ mod tests {
             store.read_meta(SNIPPETS_KEY).unwrap().unwrap().expose(),
             b"not cbor"
         );
+    }
+
+    #[test]
+    fn a_record_over_the_limits_is_damaged_too_and_a_reset_clears_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let keys = MemoryKeyStore::default();
+        let id = ItemId::from_bytes([1; 16]);
+        let book = SnippetBook {
+            groups: vec![StoredGroup {
+                id,
+                name: "x".repeat(MAX_SNIPPET_NAME_CHARS + 1),
+                snippets: Vec::new(),
+            }],
+        };
+        {
+            let mut store = Store::open(dir.path(), &keys).unwrap();
+            book.save(&mut store).unwrap();
+        }
+        let mut engine = engine(dir.path(), &keys);
+        assert!(engine.snippets_damaged());
+        assert!(engine.snippet_groups().is_empty());
+
+        engine.reset_snippets().unwrap();
+
+        assert!(!engine.snippets_damaged());
+        let group = engine.create_snippet_group("New").unwrap();
+        drop(engine);
+        let reopened = Engine::open(dir.path(), &keys, 2_000).unwrap();
+        assert!(!reopened.snippets_damaged());
+        assert_eq!(reopened.snippet_groups()[0].id, group);
     }
 }

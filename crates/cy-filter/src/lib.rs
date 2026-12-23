@@ -185,10 +185,18 @@ pub(crate) fn rules_before_content<'a>(
     }
     let app = front_app.map(|app| app.bundle_id.as_str());
     if let Some(allowed) = &policy.allowed_apps {
-        return (!app.is_some_and(|id| allowed.contains(id))).then_some(DropReason::NotAllowedApp);
+        return (!app.is_some_and(|id| lists_app(allowed, id)))
+            .then_some(DropReason::NotAllowedApp);
     }
-    app.is_some_and(|id| policy.ignored_apps.contains(id))
+    app.is_some_and(|id| lists_app(&policy.ignored_apps, id))
         .then_some(DropReason::IgnoredApp)
+}
+
+/// Whether `apps` names `id`. App identifiers compare ignoring ASCII case: bundle identifiers
+/// are case-insensitive, and some platforms report executable names in a different case
+/// than the user typed them.
+fn lists_app(apps: &BTreeSet<String>, id: &str) -> bool {
+    apps.iter().any(|app| app.eq_ignore_ascii_case(id))
 }
 
 fn marker_drop(marker: Marker, policy: &FilterPolicy) -> Option<DropReason> {

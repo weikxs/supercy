@@ -1,6 +1,8 @@
 //! Pinned items: their letter keys (`a`–`z`, assigned when an item is pinned, changeable by
 //! hand) and their order (the order they were pinned in, rearranged by hand).
 
+use std::collections::BTreeSet;
+
 use cy_model::{Hlc, ItemId};
 
 use crate::{Engine, EngineError};
@@ -9,11 +11,19 @@ use crate::{Engine, EngineError};
 const PIN_KEYS: std::ops::RangeInclusive<char> = 'a'..='z';
 
 impl Engine {
-    /// The first letter no pinned item uses, if any is left.
+    /// The first letter no pinned item uses, if any is left. One pass over the items.
     pub(crate) fn free_pin_key(&self) -> Option<char> {
-        PIN_KEYS
-            .into_iter()
-            .find(|key| self.item_for_pin_key(*key).is_none())
+        let taken = self.taken_pin_keys();
+        PIN_KEYS.into_iter().find(|key| !taken.contains(key))
+    }
+
+    /// The letters the pinned items use.
+    pub(crate) fn taken_pin_keys(&self) -> BTreeSet<char> {
+        self.summaries
+            .values()
+            .filter(|s| s.pinned)
+            .filter_map(|s| s.pin_key)
+            .collect()
     }
 
     /// The pinned item with letter `key`, if any.

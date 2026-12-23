@@ -340,6 +340,58 @@ fn a_record_moved_to_another_key_does_not_open() {
 }
 
 #[test]
+fn a_damaged_record_is_left_out_of_listings_without_hiding_the_others() {
+    let fixture = Fixture::new();
+    let mut store = fixture.open();
+    store
+        .apply_sync(
+            vec![
+                SyncWrite::Put(record(Space::Cursor, b"peer-a", b"7")),
+                SyncWrite::Put(record(Space::Cursor, b"peer-b", b"8")),
+            ],
+            None,
+        )
+        .unwrap();
+    drop(store);
+    let raw = rusqlite::Connection::open(fixture.dir.path().join(DATABASE_FILE)).unwrap();
+    raw.execute(
+        "UPDATE sync_records SET value = ?1 WHERE key = ?2",
+        [b"damaged".as_slice(), b"peer-a".as_slice()],
+    )
+    .unwrap();
+    drop(raw);
+
+    let store = fixture.open();
+    let listed = store.records_after(Space::Cursor, b"").unwrap();
+
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].0, b"peer-b".to_vec());
+    assert_eq!(listed[0].1.expose(), b"8");
+}
+
+#[test]
+fn a_damaged_row_is_left_out_of_the_sync_rows_without_hiding_the_others() {
+    let fixture = Fixture::new();
+    let mut store = fixture.open();
+    let (good, bad) = (item(&store, 1, "demo one"), item(&store, 2, "demo two"));
+    save(&mut store, &good);
+    save(&mut store, &bad);
+    drop(store);
+    let raw = rusqlite::Connection::open(fixture.dir.path().join(DATABASE_FILE)).unwrap();
+    raw.execute(
+        "UPDATE items SET last_used = x'00' WHERE id = ?1",
+        [bad.id.as_bytes().as_slice()],
+    )
+    .unwrap();
+    drop(raw);
+
+    let store = fixture.open();
+    let rows: Vec<ItemId> = store.sync_rows().unwrap().iter().map(|r| r.id).collect();
+
+    assert_eq!(rows, vec![good.id]);
+}
+
+#[test]
 fn records_are_purged_when_their_time_runs_out_and_dropped_on_request() {
     let fixture = Fixture::new();
     let mut store = fixture.open();
