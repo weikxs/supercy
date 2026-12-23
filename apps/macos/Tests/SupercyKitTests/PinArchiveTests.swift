@@ -26,4 +26,15 @@ final class PinArchiveTests: XCTestCase {
         XCTAssertEqual(RowPresentation.cut("abc", to: 5), "abc")
         XCTAssertEqual(RowPresentation.cut("abc", to: 0), "abc")
     }
+
+    func testOnlyTheSaveStartedLastIsKept() {
+        var generation = SaveGeneration()
+        let older = generation.next()
+        let newer = generation.next()
+
+        XCTAssertTrue(generation.isLatest(newer))
+        XCTAssertFalse(generation.isLatest(older), "an older archive finishing last is dropped")
+        _ = generation.next() // a save at quit outdates both
+        XCTAssertFalse(generation.isLatest(newer))
+    }
 }

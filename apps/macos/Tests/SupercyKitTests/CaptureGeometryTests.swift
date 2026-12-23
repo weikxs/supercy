@@ -88,7 +88,7 @@ final class CaptureGeometryTests: XCTestCase {
                                                imageWidth: 100, imageHeight: 100))
     }
 
-    func testDisplaySpaceAndAppKitCoordinatesConvertBothWays() {
+    func testDisplaySpaceConvertsToAppKitAndViewCoordinates() {
         // A second screen to the right of a 1440 × 900 main screen, its bottom 100 points higher.
         let screen = CGRect(x: 1440, y: 100, width: 1920, height: 1080)
         let rect = CGRect(x: 10, y: 20, width: 300, height: 200)
@@ -96,8 +96,6 @@ final class CaptureGeometryTests: XCTestCase {
         let appKit = CaptureGeometry.appKitRect(rect, screenFrame: screen)
 
         XCTAssertEqual(appKit, CGRect(x: 1450, y: 960, width: 300, height: 200))
-        XCTAssertEqual(CaptureGeometry.displayPoint(CGPoint(x: appKit.minX, y: appKit.maxY), screenFrame: screen),
-                       CGPoint(x: 10, y: 20))
         XCTAssertEqual(CaptureGeometry.flipped(CaptureGeometry.flipped(rect, height: 900), height: 900), rect)
         XCTAssertEqual(CaptureGeometry.flipped(rect, height: 900), CGRect(x: 10, y: 680, width: 300, height: 200))
         XCTAssertEqual(CaptureGeometry.flipped(CGPoint(x: 5, y: 0), height: 900), CGPoint(x: 5, y: 900))

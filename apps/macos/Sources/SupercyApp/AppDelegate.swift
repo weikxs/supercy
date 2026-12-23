@@ -28,6 +28,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Pins are kept a moment after the last change, so closing several encodes them once.
     private var pinsSaveTimer: Timer?
     private static let pinsSaveDelay: TimeInterval = 2
+    /// Counts pins saves: an archive encoded off the main thread is kept only when no later
+    /// save started meanwhile, so an older archive finishing last never replaces a newer one.
+    private var pinsGeneration = SaveGeneration()
+    /// Whether the open pins are kept for the next start, as last saved in the settings.
+    private var restoresPins = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if CommandLine.arguments.contains("--settings-ui") {
@@ -59,19 +64,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func start(_ options: LaunchOptions) throws {
         let mode = options.mode
-        let keystore: Keystore
-        switch mode {
-        case .normal: keystore = KeychainKeystore()
-        // Isolated measurements quit and relaunch with the same history: the key sits in a file
-        // in the /tmp data directory.
-        case .isolated: keystore = FileKeystore(directory: options.dataDirectory)
-        case .trial: keystore = MemoryKeystore()
-        }
+        let keystore = Self.keystore(for: options)
         let pasteboard: PasteboardReading & PasteboardWriting =
             mode.readsSystemPasteboard ? SystemPasteboard() : InMemoryPasteboard()
         if !mode.allowsLoginItem { system = TrialSystemIntegration(base: system) }
         let engine = try SupercyEngine.open(dataDir: options.dataDirectory.path, keystore: keystore, nowMs: clock.nowMs())
         let settings = try engine.settings()
+        restoresPins = settings.restorePins
         L10n.language = UILanguage.resolve(settings.language)
         // The real pasteboard's data is read off the main thread; the in-memory one at once.
         let worker: Working = mode.readsSystemPasteboard
@@ -137,6 +136,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Where the history's key is kept: the login keychain only where the mode allows it.
+    private static func keystore(for options: LaunchOptions) -> Keystore {
+        if options.mode.usesLoginKeychain { return KeychainKeystore() }
+        // Isolated measurements quit and relaunch with the same history: the key sits in a file
+        // in the /tmp data directory. The trial keeps it in memory.
+        if options.mode == .isolated { return FileKeystore(directory: options.dataDirectory) }
+        return MemoryKeystore()
+    }
+
     /// Wires sync to the clipboard, the history panel and the menu, then starts it.
     private func startSync(_ sync: SyncCoordinator, settings: Settings) {
         sync.onItemsReceived = { [weak self] toWrite in
@@ -155,7 +163,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pinsSaveTimer = Timer.scheduledTimer(withTimeInterval: Self.pinsSaveDelay, repeats: false) { [weak self] _ in
             self?.pinsSaveTimer = nil
             guard let self, self.keepsPins, let pins = self.capture?.pins else { return }
-            pins.archive { [weak self] data in self?.storePins(data) }
+            let generation = self.pinsGeneration.next()
+            pins.archive { [weak self] data in
+                guard let self, self.pinsGeneration.isLatest(generation) else { return }
+                self.storePins(data)
+            }
         }
         pinsSaveTimer?.tolerance = 1
     }
@@ -169,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func savePins() {
         pinsSaveTimer?.invalidate()
         pinsSaveTimer = nil
+        _ = pinsGeneration.next() // an archive still being encoded is older than this one
         guard keepsPins else { return }
         storePins(capture?.pins.archive())
     }
@@ -225,6 +238,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func settingsChanged(_ settings: Settings) {
         // The menu and the history panel are built when opened, so they show the new language next time.
         L10n.language = UILanguage.resolve(settings.language)
+        // Pins open before "restore pins" was turned on are kept from now on, not only after
+        // the next change to them.
+        if settings.restorePins, !restoresPins { scheduleSavePins() }
+        restoresPins = settings.restorePins
         controller?.applyPollInterval(settings.pollIntervalMs)
         panel?.settingsChanged()
         statusItem?.apply(settings)

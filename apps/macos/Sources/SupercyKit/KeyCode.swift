@@ -27,6 +27,21 @@ public enum KeyCode {
     ]
 }
 
+/// Which key to press for a letter in shortcuts sent to other apps (⌘V to paste): on layouts
+/// such as Dvorak or AZERTY the letter is on another key than on a US keyboard.
+public enum LayoutKey {
+    /// Virtual key codes a keyboard layout maps (0–127).
+    static let keyCodes: Range<UInt16> = 0..<128
+
+    /// The key code that types `letter` by `translate` (what a key types on the current layout,
+    /// with ⌘ held): the US key for it first, then the lowest other; `fallback` when none does.
+    public static func code(typing letter: String, fallback: UInt16, translate: (UInt16) -> String?) -> UInt16 {
+        let wanted = letter.lowercased()
+        let candidates = [fallback] + keyCodes.filter { $0 != fallback }
+        return candidates.first { translate($0)?.lowercased() == wanted } ?? fallback
+    }
+}
+
 extension NSEvent.ModifierFlags {
     /// The modifiers shortcuts look at (⌘ ⌥ ⇧ ⌃): not Caps Lock, Fn or the numeric pad.
     public static let shortcutRelevant: NSEvent.ModifierFlags = [.command, .option, .shift, .control]

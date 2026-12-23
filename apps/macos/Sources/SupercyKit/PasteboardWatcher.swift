@@ -24,6 +24,10 @@ public final class PasteboardWatcher {
     public func start() {
         guard timer == nil else { return }
         resync()
+        schedule()
+    }
+
+    private func schedule() {
         timer = scheduler.every(interval) { [weak self] in self?.check() }
     }
 
@@ -32,14 +36,14 @@ public final class PasteboardWatcher {
         timer = nil
     }
 
-    /// Changes the interval (takes effect at once when running).
+    /// Changes the interval (takes effect at once when running). A change not reported yet is
+    /// still reported: only the timer is replaced, the last change count is kept.
     public func setInterval(_ newInterval: TimeInterval) {
         guard newInterval != interval else { return }
         interval = newInterval
-        if isRunning {
-            stop()
-            start()
-        }
+        guard let running = timer else { return }
+        running.cancel()
+        schedule()
     }
 
     /// Accepts the current content without reporting it (after Supercy wrote it itself).

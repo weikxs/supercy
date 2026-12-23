@@ -52,6 +52,7 @@ public struct SettingsChannelError: Error, Equatable {
 ///     main → settings   {"type":"synced","reply":{…}}           or   an error
 ///     main → settings   {"type":"syncChanged"}                  unasked, never an answer
 ///
+/// Each request may carry `"id":n` (a number); its answer then carries the same `"id":n`.
 /// The `open` message says whether the main process takes sync requests (`"sync":true`).
 /// The settings process shows the file dialogs; only the chosen path crosses the pipe, and the
 /// main process reads or writes the file.
@@ -81,10 +82,37 @@ public enum SettingsChannel {
     /// The main process's answer to a line from the settings process: saves settings or moves
     /// pinned items through `store` and replies (an `error` reply for anything unreadable).
     /// `saved` receives saved settings. Sync requests go to `sync` (refused without one).
+    /// A request's `id` (see `tagged`) comes back in its answer.
     public static func handle(_ text: String, store: SettingsStore, sync: SyncControl? = nil,
                               saved: (Settings) -> Void) -> String {
-        let unreadable = line(["type": "error", "message": "unreadable settings message"])
-        guard let object = object(text) else { return unreadable }
+        guard let object = object(text) else { return unreadableMessage }
+        let reply = answer(object, store: store, sync: sync, saved: saved)
+        guard let number = id(in: object) else { return reply }
+        return tagged(reply, id: number)
+    }
+
+    /// `text` (one JSON object) with `"id":id` added. The settings process numbers each request
+    /// this way, so it can tell the answer to it from a late answer to an earlier one.
+    public static func tagged(_ text: String, id: UInt64) -> String {
+        guard var fields = object(text) else { return text }
+        fields["id"] = NSNumber(value: id)
+        return line(fields)
+    }
+
+    /// The request id a line carries (see `tagged`), if any.
+    public static func requestId(_ text: String) -> UInt64? {
+        object(text).flatMap { id(in: $0) }
+    }
+
+    private static func id(in object: [String: Any]) -> UInt64? {
+        (object["id"] as? NSNumber).flatMap { UInt64(exactly: $0.doubleValue) }
+    }
+
+    private static let unreadableMessage = line(["type": "error", "message": "unreadable settings message"])
+
+    private static func answer(_ object: [String: Any], store: SettingsStore, sync: SyncControl?,
+                               saved: (Settings) -> Void) -> String {
+        let unreadable = unreadableMessage
         do {
             switch (object["type"] as? String, object["path"] as? String) {
             case ("save", _):

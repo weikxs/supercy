@@ -28,6 +28,13 @@ public struct SnapshotReader {
     public static let maxEntryBytes = 16 * 1024 * 1024
     /// Longer side of the thumbnail stored with an image item, in pixels (40 pt rows at 2×).
     public static let thumbnailPixels = 160
+    /// Largest image side, in pixels, the reader decodes (to turn TIFF into PNG or make the
+    /// thumbnail); the same bounds as the largest image the core's editor opens. A small
+    /// compressed image can claim far more pixels than it holds bytes, so its size is read from
+    /// its header first and a larger image is passed on undecoded.
+    public static let maxDecodedSide = 16_384
+    /// Largest image the reader decodes, in pixels (see `maxDecodedSide`).
+    public static let maxDecodedPixels = 48_000_000
     static let imageTypes: Set<String> = [PasteboardType.png, PasteboardType.tiff, PasteboardType.jpeg, PasteboardType.gif]
 
     private let pasteboard: PasteboardReading
@@ -128,13 +135,33 @@ public struct SnapshotReader {
     /// A small PNG of the first image, made once now so the history never decodes the full image.
     static func thumbnail(of entries: [ClipEntry]) -> Data? {
         guard let image = entries.first(where: { imageTypes.contains($0.typeId) })?.data,
+              isDecodable(image),
               let small = ThumbnailCache.decode(image, maxPixels: thumbnailPixels)
         else { return nil }
         return CaptureImage.png(small)
     }
 
     static func pngData(fromTIFF tiff: Data) -> Data? {
-        guard let image = NSBitmapImageRep(data: tiff) else { return nil }
+        guard isDecodable(tiff), let image = NSBitmapImageRep(data: tiff) else { return nil }
         return image.representation(using: .png, properties: [:])
+    }
+
+    /// Whether the image in `data` is small enough to decode, read from its header without
+    /// decoding it; `false` when its size cannot be read.
+    static func isDecodable(_ data: Data) -> Bool {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, options),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, options) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue
+        else { return false }
+        return isDecodable(width: width, height: height)
+    }
+
+    /// Whether an image of `width` × `height` pixels is within the decoding bounds.
+    static func isDecodable(width: Int, height: Int) -> Bool {
+        let sides = 1...maxDecodedSide
+        guard sides.contains(width), sides.contains(height) else { return false }
+        return width * height <= maxDecodedPixels
     }
 }

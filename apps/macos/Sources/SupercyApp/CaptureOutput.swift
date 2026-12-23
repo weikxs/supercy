@@ -93,7 +93,8 @@ final class CaptureOutput {
         savePanel = panel
         NSApp.activate(ignoringOtherApps: true)
         panel.begin { [weak self] response in
-            self?.savePanel = nil
+            // Cancelling an older panel for a new one ends it here too: keep the new one.
+            if self?.savePanel === panel { self?.savePanel = nil }
             guard response == .OK, let url = panel.url else { return }
             self?.saveDirectory = url.deletingLastPathComponent()
             self?.encode(image) { encoded in self?.write(encoded, of: image, to: url, record: record) }

@@ -101,11 +101,6 @@ public enum CaptureGeometry {
         CGRect(x: screenFrame.minX + rect.minX, y: screenFrame.maxY - rect.maxY, width: rect.width, height: rect.height)
     }
 
-    /// An AppKit global point in display space of the screen whose frame is `screenFrame`.
-    static func displayPoint(_ point: CGPoint, screenFrame: CGRect) -> CGPoint {
-        CGPoint(x: point.x - screenFrame.minX, y: screenFrame.maxY - point.y)
-    }
-
     /// Converts between display space and a view's own space (origin bottom-left) of the same
     /// `height`; the conversion is its own inverse.
     public static func flipped(_ rect: CGRect, height: CGFloat) -> CGRect {

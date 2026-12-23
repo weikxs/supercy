@@ -93,4 +93,48 @@ final class SettingsChannelTests: XCTestCase {
         model.importPins(from: file)
         XCTAssertNotNil(model.error)
     }
+
+    func testAnAnswerCarriesTheIdOfItsRequest() throws {
+        let host = EngineSettingsStore(engine: try makeEngine(self))
+        let request = SettingsChannel.saveMessage(try host.load())
+
+        let tagged = SettingsChannel.handle(SettingsChannel.tagged(request, id: 7), store: host, saved: { _ in })
+        let untagged = SettingsChannel.handle(request, store: host, saved: { _ in })
+
+        XCTAssertEqual(SettingsChannel.requestId(tagged), 7)
+        XCTAssertNil(SettingsChannel.requestId(untagged))
+        XCTAssertNotNil(try? SettingsChannel.parseReply(tagged).get(), "the id does not change the answer")
+    }
+
+    func testALateAnswerIsNotTakenForTheNextRequest() throws {
+        let host = EngineSettingsStore(engine: try makeEngine(self))
+        var sent: [String] = []
+        let replies = SettingsReplies(write: { sent.append($0) }, timeout: 0.05)
+        let first = try host.load()
+        var second = first
+        second.maxItems = 300
+
+        replies.send(SettingsChannel.saveMessage(first))
+        XCTAssertNil(replies.receive(), "the main process did not answer in time")
+        replies.send(SettingsChannel.saveMessage(second))
+        replies.deliver(SettingsChannel.handle(sent[0], store: host, saved: { _ in }))
+        replies.deliver("{\"type\":\"saved\"}")
+        replies.deliver(SettingsChannel.handle(sent[1], store: host, saved: { _ in }))
+
+        let answer = try XCTUnwrap(replies.receive())
+        XCTAssertEqual(try SettingsChannel.parseReply(answer).get().maxItems, 300)
+        XCTAssertNotEqual(SettingsChannel.requestId(sent[0]), SettingsChannel.requestId(sent[1]))
+    }
+
+    func testAnAnswerFromAnotherThreadWakesTheWaitingRequest() throws {
+        var sent: [String] = []
+        let replies = SettingsReplies(write: { sent.append($0) })
+        replies.send(SettingsChannel.exportPinsMessage(path: "/tmp/supercy-test/pins"))
+        let id = try XCTUnwrap(SettingsChannel.requestId(sent[0]))
+        let answer = SettingsChannel.tagged("{\"type\":\"exported\",\"count\":2}", id: id)
+
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) { replies.deliver(answer) }
+
+        XCTAssertEqual(replies.receive(), answer)
+    }
 }

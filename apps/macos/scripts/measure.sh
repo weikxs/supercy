@@ -16,7 +16,13 @@ check_kit_isolation
 
 rm -rf "$SANDBOX"
 mkdir -p "$SANDBOX/home" "$SANDBOX/tmp" "$SANDBOX/DerivedData" "$SANDBOX/data"
-trap 'rm -rf "$SANDBOX"' EXIT
+# The app being measured; stopped with the script (Ctrl-C, a failed step) so it never lingers.
+pid=""
+cleanup() {
+  if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi
+  rm -rf "$SANDBOX"
+}
+trap cleanup EXIT
 
 cd "$app_dir"
 env HOME="$SANDBOX/home" CFFIXED_USER_HOME="$SANDBOX/home" TMPDIR="$SANDBOX/tmp/" \
@@ -36,7 +42,9 @@ launch() {
 
 # 1. Fill the history with 500 items and quit.
 launch seed "$SANDBOX/seed.log"
-wait $!
+pid=$!
+wait "$pid"
+pid=""
 grep -q '^phase seeded' "$SANDBOX/seed.log" || { echo "measure: seeding failed" >&2; exit 1; }
 
 # 2. Relaunch with those items and follow the scenario.
