@@ -36,24 +36,10 @@ fn a_use_stamped_ahead_does_not_push_this_devices_deletes_ahead() {
         id: item_id(1),
         last_used: stamp(&author, T0 + 2_000 + 9 * MINUTE),
     };
-    assert!(
-        !receive(
-            &mut devices[0],
-            peer,
-            &op_frame(&devices[0], &author, 1, push),
-            T0 + 2_000
-        )
-        .closes_session()
-    );
-    assert!(
-        !receive(
-            &mut devices[0],
-            peer,
-            &op_frame(&devices[0], &author, 2, ahead),
-            T0 + 3_000
-        )
-        .closes_session()
-    );
+    let frame = op_frame(&devices[0], &author, 1, push);
+    assert!(!receive(&mut devices[0], peer, &frame, T0 + 2_000).closes_session());
+    let frame = op_frame(&devices[0], &author, 2, ahead);
+    assert!(!receive(&mut devices[0], peer, &frame, T0 + 3_000).closes_session());
 
     devices[0].engine.delete(mine, T0 + 4_000).unwrap();
     let reports = session(&mut devices, 0, 2, T0 + 5_000);
@@ -80,15 +66,8 @@ fn a_delete_stamped_ahead_waits_instead_of_closing_the_session() {
         at: stamp(&author, T0 + 61_000),
     };
     let delete = op_frame(&devices[0], &author, 2, delete);
-    assert!(
-        !receive(
-            &mut devices[0],
-            peer,
-            &op_frame(&devices[0], &author, 1, push),
-            T0 + 1_000
-        )
-        .closes_session()
-    );
+    let frame = op_frame(&devices[0], &author, 1, push);
+    assert!(!receive(&mut devices[0], peer, &frame, T0 + 1_000).closes_session());
 
     let early = receive(&mut devices[0], peer, &delete, T0 + 2_000);
     let kept = previews(&devices[0].engine);
@@ -121,12 +100,8 @@ fn a_redirect_onto_a_tombstone_keeps_the_live_item() {
         at: stamp(&author, later + 2),
     };
 
-    let report = receive(
-        &mut devices[0],
-        peer,
-        &op_frame(&devices[0], &author, 1, redirect),
-        later + 3,
-    );
+    let frame = op_frame(&devices[0], &author, 1, redirect);
+    let report = receive(&mut devices[0], peer, &frame, later + 3);
 
     assert!(!report.closes_session());
     assert_eq!(
@@ -210,7 +185,8 @@ fn a_paused_peer_stays_paused_after_a_restart_until_resumed() {
 
     devices[0].reopen(T0 + 2_000);
     let paused = devices[0].engine.paused_peers();
-    let hello = devices[1].engine.sync_hello(devices[0].id).unwrap();
+    let this = devices[0].id;
+    let hello = devices[1].engine.sync_hello(this).unwrap();
     let refused = receive(&mut devices[0], peer, &hello[0], T0 + 3_000);
     devices[0].engine.resume_peer(peer).unwrap();
     devices[0].reopen(T0 + 4_000);
