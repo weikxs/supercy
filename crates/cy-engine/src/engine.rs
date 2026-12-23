@@ -125,7 +125,14 @@ impl Engine {
     ///
     /// [`EngineError::NotFound`] for an unknown id; storage failures.
     pub fn set_pinned(&mut self, id: ItemId, pinned: bool, now_ms: u64) -> Result<(), EngineError> {
-        let at = self.stamp(now_ms);
+        // The pin register is last-writer-wins: this pin must be stamped after the item's
+        // current one, even when another device stamped that one ahead of this clock.
+        let floor = if self.sync.is_some() {
+            self.store.sync_row(id)?.and_then(|row| row.pin_at)
+        } else {
+            None
+        };
+        let at = self.stamp_after(now_ms, floor);
         let free_key = self.free_pin_key();
         self.update(id, |item| {
             let changed = item.with_pinned(pinned, at);
@@ -168,7 +175,9 @@ impl Engine {
         if self.sync.is_some()
             && let Some(row) = self.store.sync_row(id)?
         {
-            let at = self.stamp(now_ms);
+            // A tombstone only hides uses before it, so the delete is stamped after the item's
+            // last use (see `stamp_after`).
+            let at = self.stamp_after(now_ms, Some(row.last_used));
             self.sync_delete(&row, at)?;
             return Ok(true);
         }
@@ -190,7 +199,9 @@ impl Engine {
         if self.sync.is_some() {
             let mut rows = self.store.sync_rows()?;
             rows.retain(|row| row.hidden_until_ms.is_none() && (!keep_pinned || !row.pinned));
-            let at = self.stamp(now_ms);
+            // The watermark clears uses at or before it: at least every cleared item's last use.
+            let newest = rows.iter().map(|row| row.last_used).max();
+            let at = self.stamp_after(now_ms, newest);
             self.sync_clear(&rows, at)?;
             return Ok(rows.len());
         }
@@ -272,6 +283,28 @@ impl Engine {
 
     pub(crate) fn stamp(&mut self, now_ms: u64) -> Hlc {
         let (clock, stamp) = self.clock.tick(now_ms);
+        self.clock = clock;
+        stamp
+    }
+
+    /// The next stamp at `now_ms` that is also later than `floor`, for a local change that must
+    /// order after a stamp already stored here: a delete after the item's last use, a clear
+    /// after the last use of everything it clears, a pin after the item's pin register.
+    ///
+    /// The clock follows received stamps only up to `MAX_WATERMARK_AHEAD_MS` ahead of the wall
+    /// clock (`receive_op`), so deletes and clears are normally stamped no further ahead than
+    /// other devices accept them right away. When an item's own stamp is further ahead (its
+    /// last use came from a device whose clock runs ahead, or that stamped it ahead on purpose)
+    /// the delete must still follow it, or it would hide nothing anywhere; so the clock moves
+    /// past `floor` here, as an HLC does on receive, and later stamps keep increasing. Such a
+    /// delete is ahead of the other devices' clocks; they hold it back until they caught up
+    /// (`Rejection::WatermarkAhead` is deferred, not refused), so it is late but never lost,
+    /// and it never ends a session.
+    pub(crate) fn stamp_after(&mut self, now_ms: u64, floor: Option<Hlc>) -> Hlc {
+        let Some(floor) = floor else {
+            return self.stamp(now_ms);
+        };
+        let (clock, stamp) = self.clock.observe(floor, now_ms);
         self.clock = clock;
         stamp
     }

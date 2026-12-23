@@ -31,7 +31,9 @@ pub mod seq;
 pub mod validate;
 pub mod wire;
 
-pub use budget::{CatchUpAllowance, InboundBudget, OverBudget, PauseReason, PauseWatch};
+pub use budget::{
+    CatchUpAllowance, CatchUpRequests, InboundBudget, OverBudget, PauseReason, PauseWatch,
+};
 pub use catch_up::build_catch_up;
 pub use content::ContentRejection;
 pub use memory::{MemoryItem, MemoryView};

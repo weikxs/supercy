@@ -8,18 +8,20 @@
 //! change as the group changes and must change together with the history, so they are sealed
 //! meta records in the database, under the content key that the keystore's data key protects.
 
+use std::collections::BTreeMap;
+
 use cy_link::identity::device_tag;
 use cy_link::session::{ApprovedNetworks, NetworkId, NetworkKey, TagKeyRing};
 use cy_link::{DeviceId, Group, Identity};
 use cy_model::{Hlc, HlcClock};
 use cy_platform::KeyStore;
 use cy_store::Store;
-use cy_sync::{InboundBudget, OpAuthor, PauseWatch};
+use cy_sync::{CatchUpRequests, InboundBudget, OpAuthor, PauseWatch};
 
-use super::codec::read_u64;
+use super::codec::{paused_value, read_paused, read_u64};
 use super::{
-    GROUP_KEY, NETWORK_KEY_KEY, NETWORKS_KEY, OP_SEQ_KEY, SYNC_IDENTITY_ACCOUNT, SyncState,
-    TAG_KEYS_KEY, WATERMARK_KEY,
+    GROUP_KEY, NETWORK_KEY_KEY, NETWORKS_KEY, OP_SEQ_KEY, PAUSED_PEERS_KEY, SYNC_IDENTITY_ACCOUNT,
+    SyncState, TAG_KEYS_KEY, WATERMARK_KEY,
 };
 use crate::persist::DEVICE_KEY;
 use crate::{Engine, EngineError};
@@ -70,15 +72,22 @@ pub(crate) fn load_sync(
         Some(bytes) => read_u64(&bytes)?,
         None => 0,
     };
-    Ok(Some(SyncState::new(
-        identity,
-        group,
-        tag_keys,
-        network_key,
-        networks,
-        OpAuthor::resume(last_seq),
-        now_ms,
-    )))
+    let paused_peers = match store.read_meta(PAUSED_PEERS_KEY)? {
+        Some(bytes) => read_paused(&bytes)?,
+        None => BTreeMap::new(),
+    };
+    Ok(Some(SyncState {
+        paused_peers,
+        ..SyncState::new(
+            identity,
+            group,
+            tag_keys,
+            network_key,
+            networks,
+            OpAuthor::resume(last_seq),
+            now_ms,
+        )
+    }))
 }
 
 fn read_networks(bytes: &[u8]) -> ApprovedNetworks {
@@ -113,8 +122,9 @@ impl SyncState {
             author,
             inbound: InboundBudget::new(now_ms),
             watch: PauseWatch::default(),
-            paused_peers: std::collections::BTreeMap::new(),
-            sessions: std::collections::BTreeMap::new(),
+            requests: CatchUpRequests::default(),
+            paused_peers: BTreeMap::new(),
+            sessions: BTreeMap::new(),
         }
     }
 }
@@ -189,6 +199,7 @@ impl Engine {
             NETWORKS_KEY,
             OP_SEQ_KEY,
             WATERMARK_KEY,
+            PAUSED_PEERS_KEY,
         ] {
             self.store.delete_meta(key)?;
         }
@@ -277,6 +288,13 @@ impl Engine {
         self.store
             .write_meta(NETWORKS_KEY, &networks_bytes(&networks))?;
         self.sync_mut()?.networks = networks;
+        Ok(())
+    }
+
+    /// Stores the peers this device paused, so they stay paused after a restart.
+    pub(crate) fn save_paused_peers(&mut self) -> Result<(), EngineError> {
+        let value = paused_value(&self.sync_mut()?.paused_peers)?;
+        self.store.write_meta(PAUSED_PEERS_KEY, value.expose())?;
         Ok(())
     }
 

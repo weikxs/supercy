@@ -161,6 +161,29 @@ impl Store {
         )
     }
 
+    /// How many records `space` holds, or only those linked to `link` when it is given. Counted
+    /// without opening any.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn count_records(&self, space: Space, link: Option<&[u8]>) -> Result<u64, StoreError> {
+        let count: i64 = match link {
+            Some(link) => self.conn.query_row(
+                "SELECT COUNT(*) FROM sync_records WHERE space = ?1 AND link = ?2",
+                params![space.code(), link],
+                |row| row.get(0),
+            ),
+            None => self.conn.query_row(
+                "SELECT COUNT(*) FROM sync_records WHERE space = ?1",
+                params![space.code()],
+                |row| row.get(0),
+            ),
+        }
+        .map_err(StoreError::from_sql)?;
+        u64::try_from(count).map_err(|_| StoreError::Corrupt)
+    }
+
     /// The records in `space` whose key sorts after `after`, in key order, as `(key, value)`.
     ///
     /// # Errors

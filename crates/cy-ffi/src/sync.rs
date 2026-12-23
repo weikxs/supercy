@@ -336,7 +336,7 @@ impl SupercyEngine {
     pub fn resume_device(&self, device_id: String) -> Result<(), SupercyError> {
         let device = parse_device(&device_id)?;
         let core = self.core();
-        core.engine()?.resume_peer(device);
+        core.engine()?.resume_peer(device)?;
         if let Some(observer) = core.hub.observer() {
             observer.devices_changed();
         }

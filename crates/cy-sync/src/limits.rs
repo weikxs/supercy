@@ -44,3 +44,9 @@ pub const MAX_PINNED: usize = 500;
 
 /// One day in milliseconds.
 pub const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// Pending facts (about ids not known here yet) kept for one peer's operations. A peer can name
+/// any id, so what it may make this device store is bounded; facts past the bound are dropped.
+pub const MAX_PENDING_PER_PEER: u64 = 2_000;
+/// Pending facts kept for all peers together.
+pub const MAX_PENDING: u64 = 10_000;

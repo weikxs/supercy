@@ -1,8 +1,11 @@
 //! The values of the engine's sync records, before the store seals them.
 
+use std::collections::BTreeMap;
+
+use cy_link::DeviceId;
 use cy_model::{Fingerprint, Hlc, ItemId, SecretBytes};
 use cy_store::{Record, Space, Store, StoreError};
-use cy_sync::{ItemState, Message, Pending, PinState, SignedOp};
+use cy_sync::{ItemState, Message, OpBody, PauseReason, Pending, PinState, SignedOp};
 use serde::{Deserialize, Serialize};
 
 use crate::EngineError;
@@ -35,17 +38,20 @@ struct PendingValue {
     pin: Pin,
 }
 
-/// The record of the facts kept for `id`, purged at `until_ms`.
+/// The record of the facts kept for `id`, purged at `until_ms`; linked to the device whose
+/// operation stored them last (`None` for this device), so pending facts can be counted per
+/// peer.
 pub(crate) fn pending_record(
     store: &Store,
     id: ItemId,
     pending: Pending,
+    by: Option<DeviceId>,
     until_ms: u64,
 ) -> Result<Record, EngineError> {
     Ok(Record {
         space: Space::Pending,
         key: store.blind(id.as_bytes()).to_vec(),
-        link: None,
+        link: by.map(|device| pending_link(store, device)),
         until_ms: Some(until_ms),
         value: encode(&PendingValue {
             last_used: pending.last_used,
@@ -53,6 +59,13 @@ pub(crate) fn pending_record(
             pin: pin_out(pending.pin),
         })?,
     })
+}
+
+/// What pending facts stored by `device`'s operations are linked to.
+pub(crate) fn pending_link(store: &Store, device: DeviceId) -> Vec<u8> {
+    store
+        .blind(&[b"pending-by\0".as_slice(), &device.0].concat())
+        .to_vec()
 }
 
 pub(crate) fn read_pending(value: &SecretBytes) -> Result<Pending, EngineError> {
@@ -141,12 +154,32 @@ pub(crate) fn op_key(seq: u64) -> Vec<u8> {
     seq.to_be_bytes().to_vec()
 }
 
-/// The log record of this device's operation `op`, purged at `until_ms`.
-pub(crate) fn op_record(op: &SignedOp, until_ms: u64) -> Record {
+/// The local item a logged operation is about, which its record is linked to: the item of a
+/// push, use, delete or pin, and the local item a redirect keeps. `None` for a clear.
+const fn logged_item(body: &OpBody) -> Option<ItemId> {
+    match body {
+        OpBody::Push { id, .. }
+        | OpBody::Touch { id, .. }
+        | OpBody::Delete { id, .. }
+        | OpBody::Pin { id, .. } => Some(*id),
+        OpBody::Redirect { to, .. } => Some(*to),
+        OpBody::Clear { .. } => None,
+    }
+}
+
+/// What the log records about item `id` are linked to.
+pub(crate) fn op_link(store: &Store, id: ItemId) -> Vec<u8> {
+    store.blind(id.as_bytes()).to_vec()
+}
+
+/// The log record of this device's operation `op`, purged at `until_ms`; linked to the item it
+/// is about, so the operations about an item can be found (and dropped when it turns
+/// sensitive).
+pub(crate) fn op_record(store: &Store, op: &SignedOp, until_ms: u64) -> Record {
     Record {
         space: Space::OwnOp,
         key: op_key(op.seq),
-        link: None,
+        link: logged_item(&op.body).map(|id| op_link(store, id)),
         until_ms: Some(until_ms),
         value: SecretBytes::new(Message::Op(op.clone()).encode().to_vec()),
     }
@@ -169,6 +202,53 @@ pub(crate) fn read_u64(value: &SecretBytes) -> Result<u64, EngineError> {
     <[u8; 8]>::try_from(value.expose())
         .map(u64::from_be_bytes)
         .map_err(|_| EngineError::Store(StoreError::Corrupt))
+}
+
+/// A paused peer as stored.
+#[derive(Serialize, Deserialize)]
+struct PausedValue {
+    device: [u8; 32],
+    reason: u8,
+}
+
+const fn reason_code(reason: PauseReason) -> u8 {
+    match reason {
+        PauseReason::ManyDeletes => 1,
+        PauseReason::EvictsLocalHistory => 2,
+    }
+}
+
+/// The reason stored as `code`. A code this build does not know still pauses the peer: reading
+/// a pause back never lifts it.
+const fn reason_of(code: u8) -> PauseReason {
+    match code {
+        2 => PauseReason::EvictsLocalHistory,
+        _ => PauseReason::ManyDeletes,
+    }
+}
+
+/// The record of the peers this device paused, and why.
+pub(crate) fn paused_value(
+    peers: &BTreeMap<DeviceId, PauseReason>,
+) -> Result<SecretBytes, EngineError> {
+    let stored: Vec<PausedValue> = peers
+        .iter()
+        .map(|(device, reason)| PausedValue {
+            device: device.0,
+            reason: reason_code(*reason),
+        })
+        .collect();
+    encode(&stored)
+}
+
+pub(crate) fn read_paused(
+    value: &SecretBytes,
+) -> Result<BTreeMap<DeviceId, PauseReason>, EngineError> {
+    let stored: Vec<PausedValue> = decode(value)?;
+    Ok(stored
+        .into_iter()
+        .map(|peer| (DeviceId(peer.device), reason_of(peer.reason)))
+        .collect())
 }
 
 /// What catch-up sent a peer: `(when, items)` pairs.

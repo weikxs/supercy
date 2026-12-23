@@ -12,6 +12,7 @@ mod sync_support;
 
 use cy_engine::{EngineError, ImageOrigin, IngestOutcome, MatchMode, OwnImage};
 use cy_model::{ImageFormat, PNG_SIGNATURE};
+use cy_sync::{CatchUpRequest, Message};
 use sync_support::{
     MINUTE, T0, assert_clean, bare_device, copied, copy, devices, group, open_session, previews,
     pump, session, shown,
@@ -230,6 +231,33 @@ fn an_item_that_turns_sensitive_is_deleted_on_the_other_devices() {
 
     assert_eq!(devices[0].engine.len(), 1);
     assert!(devices[1].engine.is_empty());
+}
+
+#[test]
+fn an_item_that_turned_sensitive_and_expired_is_not_sent_again_in_catch_up() {
+    let mut devices = devices(2, T0);
+    let peer = devices[1].id;
+    devices[0].set(|s| s.detect_sensitive = false);
+    copied(&mut devices[0].engine, "4111111111111111", T0 + 1_000);
+    devices[0].set(|s| s.detect_sensitive = true);
+    copied(&mut devices[0].engine, "4111111111111111", T0 + 2_000);
+    // The sensitive item expires; its row, with its never-sync mark, goes.
+    devices[0].engine.tick(T0 + 10 * MINUTE).unwrap();
+    assert!(devices[0].engine.is_empty());
+    let request = Message::CatchUpRequest(CatchUpRequest { after_seq: 0 })
+        .encode()
+        .to_vec();
+
+    let report = devices[0]
+        .engine
+        .receive_sync(peer, &request, T0 + 11 * MINUTE)
+        .unwrap();
+
+    assert!(!report.closes_session());
+    assert!(!report.replies.is_empty());
+    for frame in &report.replies {
+        assert!(!contains(frame, b"4111111111111111"));
+    }
 }
 
 #[test]

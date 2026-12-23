@@ -12,49 +12,11 @@
 mod sync_support;
 
 use cy_engine::{SyncFault, SyncReport};
-use cy_link::identity::device_tag;
-use cy_link::{DeviceId, Identity};
-use cy_model::{Hlc, ItemId, Representation, SecretString};
-use cy_sync::{Hello, Message, OpBody, PauseReason, Rejection, SignedOp};
-use sync_support::{Device, T0, copied, devices, previews, session};
-
-/// The identity of demo device `n` (not the founder) of `device`'s group.
-fn identity(device: &Device, n: u8) -> Identity {
-    let group = device.engine.sync_group().unwrap();
-    Identity::from_seeds(&[n; 32], &[n + 100; 32], group.group_id())
-}
-
-fn text(value: &str) -> Vec<Representation> {
-    vec![Representation::PlainText(SecretString::from(value))]
-}
-
-fn item_id(n: u32) -> ItemId {
-    let mut bytes = [0x11; 16];
-    bytes[..4].copy_from_slice(&n.to_be_bytes());
-    ItemId::from_bytes(bytes)
-}
-
-fn stamp(author: &Identity, wall_ms: u64) -> Hlc {
-    Hlc::new(wall_ms, 0, device_tag(author.device_id()))
-}
-
-/// Signs `body` as operation `seq` of `author`, in `device`'s group, as a frame.
-fn op_frame(device: &Device, author: &Identity, seq: u64, body: OpBody) -> Vec<u8> {
-    let group = device.engine.sync_group().unwrap();
-    let op = SignedOp::sign(author, group.group_id(), seq, body);
-    Message::Op(op).encode().to_vec()
-}
-
-fn receive(device: &mut Device, peer: DeviceId, frame: &[u8], now: u64) -> SyncReport {
-    device.engine.receive_sync(peer, frame, now).unwrap()
-}
-
-/// Opens a session from device 1 to device 0 (the hellos are exchanged and answered).
-fn connected(count: u8) -> Vec<Device> {
-    let mut devices = devices(count, T0);
-    sync_support::assert_clean(&session(&mut devices, 0, 1, T0));
-    devices
-}
+use cy_link::DeviceId;
+use cy_sync::{Hello, Message, OpBody, PauseReason, Rejection};
+use sync_support::{
+    T0, connected, copied, identity, item_id, op_frame, previews, receive, session, stamp, text,
+};
 
 #[test]
 fn malformed_frames_and_strangers_close_the_session() {
@@ -148,7 +110,7 @@ fn many_deletes_in_a_minute_pause_the_peer_until_resumed() {
         refused.fault,
         Some(SyncFault::Paused(PauseReason::ManyDeletes))
     );
-    devices[0].engine.resume_peer(peer);
+    devices[0].engine.resume_peer(peer).unwrap();
     assert!(devices[0].engine.paused_peers().is_empty());
     assert!(!receive(&mut devices[0], peer, &hello[0], T0 + 3_000).closes_session());
 }

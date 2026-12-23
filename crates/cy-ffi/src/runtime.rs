@@ -131,7 +131,7 @@ pub(crate) struct SyncHub {
     pub(crate) answer: Mutex<Option<oneshot::Sender<bool>>>,
     observer: Mutex<Option<Arc<dyn SyncObserver>>>,
     /// Frames for each peer with a session, in order.
-    pub(crate) writers: Mutex<BTreeMap<DeviceId, mpsc::UnboundedSender<Frames>>>,
+    pub(crate) writers: Mutex<BTreeMap<DeviceId, mpsc::Sender<Frames>>>,
     pub(crate) last_seen: Mutex<BTreeMap<DeviceId, u64>>,
     pub(crate) networks: Mutex<Vec<LinkObservation>>,
     pub(crate) transport: Mutex<Transport>,

@@ -139,7 +139,9 @@ impl Engine {
             return Err(EngineError::NotFound);
         }
         let item = self.store.get(id)?.ok_or(EngineError::NotFound)?;
-        let at = self.stamp(now_ms);
+        // The use that restores it must come after its tombstone, or it stays deleted elsewhere.
+        let deleted_at = self.store.sync_row(id)?.and_then(|row| row.deleted_at);
+        let at = self.stamp_after(now_ms, deleted_at);
         self.store.apply_sync(
             vec![
                 SyncWrite::Save(Box::new(item.touched(at))),

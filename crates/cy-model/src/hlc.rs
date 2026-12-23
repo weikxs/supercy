@@ -129,6 +129,28 @@ impl HlcClock {
         let stamp = after(latest, now_ms);
         (Self { last: stamp }, stamp)
     }
+
+    /// Like [`HlcClock::observe`], but the clock adopts at most `max_ahead_ms` beyond `now_ms`
+    /// of the remote wall time: a remote stamp further ahead moves this clock only to
+    /// `now_ms + max_ahead_ms`.
+    ///
+    /// A peer may stamp an operation ahead of this device's wall clock (sync accepts item
+    /// operations up to ten minutes ahead). Adopting that time as is would stamp every later
+    /// local event, deletes and clears included, that far ahead too, and other devices refuse
+    /// deletes and clears stamped more than a few seconds ahead. With the bound, a remote stamp
+    /// pushes this clock no further than what a receiver accepts for a delete. Stamps this clock
+    /// issues still always increase; an event that must order after a particular remote stamp
+    /// (a delete after that item's last use) observes that stamp itself first.
+    #[must_use]
+    pub fn observe_bounded(self, remote: Hlc, now_ms: u64, max_ahead_ms: u64) -> (Self, Hlc) {
+        let bound = now_ms.saturating_add(max_ahead_ms);
+        let remote = if remote.wall_ms > bound {
+            Hlc::new(bound, 0, remote.device)
+        } else {
+            remote
+        };
+        self.observe(remote, now_ms)
+    }
 }
 
 /// The first stamp of `last`'s device after `last`, at physical time `now_ms`.
@@ -228,6 +250,34 @@ mod tests {
             HlcClock::new(DEMO_DEVICE).observe(Hlc::new(5_000, MAX_HLC_COUNTER, other), 10);
 
         assert_eq!(seen, Hlc::new(5_001, 0, DEMO_DEVICE));
+    }
+
+    #[test]
+    fn observe_bounded_adopts_no_more_than_the_bound_ahead() {
+        let other = DeviceTag([9; 8]);
+        let now = 100_000;
+        let pushed = Hlc::new(now + 9 * 60 * 1000, 0, other);
+        let near = Hlc::new(now + 3_000, 7, other);
+
+        let (clock, seen) = HlcClock::new(DEMO_DEVICE).observe_bounded(pushed, now, 5_000);
+        let (_, next) = clock.tick(now + 1);
+        let (_, near_seen) = HlcClock::new(DEMO_DEVICE).observe_bounded(near, now, 5_000);
+
+        assert_eq!(seen, Hlc::new(now + 5_000, 1, DEMO_DEVICE));
+        assert!(next > seen && next.wall_ms() <= now + 5_000);
+        // A stamp within the bound is observed as `observe` would.
+        assert_eq!(near_seen, Hlc::new(now + 3_000, 8, DEMO_DEVICE));
+    }
+
+    #[test]
+    fn observe_bounded_never_goes_backwards() {
+        let other = DeviceTag([9; 8]);
+        let ahead = Hlc::new(50_000, 4, DEMO_DEVICE);
+
+        let (_, seen) =
+            HlcClock::resume(ahead).observe_bounded(Hlc::new(90_000, 0, other), 1_000, 5_000);
+
+        assert!(seen > ahead);
     }
 
     #[test]

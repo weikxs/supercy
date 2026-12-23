@@ -32,11 +32,13 @@ impl Local {
                 id: row.id,
                 fingerprint: row.fingerprint,
                 state: row_state(row),
+                has_content: true,
             },
             Self::Tomb(tomb) => LocalEntry {
                 id: tomb.id,
                 fingerprint: tomb.fingerprint,
                 state: tomb.state,
+                has_content: false,
             },
         }
     }

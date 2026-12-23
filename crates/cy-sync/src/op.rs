@@ -132,12 +132,16 @@ impl OpBody {
             .sum()
     }
 
-    /// Whether the operation removes something (a delete, a clear or an unpin).
+    /// Whether the operation removes something: a delete, a clear, an unpin, or a redirect
+    /// (which folds one local item away into another).
     #[must_use]
     pub const fn is_destructive(&self) -> bool {
         matches!(
             self,
-            Self::Delete { .. } | Self::Clear { .. } | Self::Pin { pinned: false, .. }
+            Self::Delete { .. }
+                | Self::Clear { .. }
+                | Self::Pin { pinned: false, .. }
+                | Self::Redirect { .. }
         )
     }
 }

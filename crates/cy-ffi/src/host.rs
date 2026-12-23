@@ -1,9 +1,12 @@
 //! The engine as cy-link's [`SessionHost`]: frames in, replies and outboxes out, and what the
 //! shell hears about it.
 //!
-//! Each peer with a session has a writer task fed through an unbounded queue; frames are queued
+//! Each peer with a session has a writer task fed through a bounded queue; frames are queued
 //! while the engine is locked, so they leave in the order the engine made them. The queue only
-//! holds what the engine already decided to send (its own operations, within its budgets).
+//! holds what the engine already decided to send (its own operations and catch-up batches,
+//! within its budgets). A peer that does not read what it is sent while asking for more would
+//! otherwise make it grow without bound: when the queue is full the session is closed instead
+//! (the peer catches up from where it is when it connects again).
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, Weak};
@@ -18,6 +21,10 @@ use zeroize::Zeroizing;
 
 use crate::devices::{device_info, name_of};
 use crate::runtime::{SyncHub, lock};
+
+/// Messages (each one or more frames, a catch-up batch at most 8 MiB) queued for one peer before
+/// its session is closed.
+const WRITER_QUEUE: usize = 16;
 
 /// How often a writer looks for its session's sender before giving up.
 const SENDER_TRIES: u32 = 100;
@@ -87,13 +94,14 @@ impl SessionHost for Host {
 
 impl SyncHub {
     fn connect_peer(self: &Arc<Self>, engine: &Mutex<Engine>, peer: DeviceId) {
-        let (queue, frames) = mpsc::unbounded_channel();
+        let (queue, frames) = mpsc::channel(WRITER_QUEUE);
         tokio::spawn(write_loop(Arc::downgrade(self), peer, frames));
         let hello = {
             let mut engine = lock(engine);
             let hello = engine.sync_hello(peer);
             if let Ok(hello) = &hello {
-                let _ = queue.send(hello.clone());
+                // The queue is new and empty: the hello always fits.
+                let _ = queue.try_send(hello.clone());
                 lock(&self.writers).insert(peer, queue);
             }
             hello
@@ -120,26 +128,31 @@ impl SyncHub {
     fn receive(&self, engine: &Mutex<Engine>, peer: DeviceId, frame: &[u8]) {
         let now = SystemClock.now_ms();
         self.seen(peer, now);
-        let (report, to_clipboard) = {
+        let (report, to_clipboard, overflowed) = {
             let mut engine = lock(engine);
             let Ok(mut report) = engine.receive_sync(peer, frame, now) else {
                 drop(engine);
                 self.refuse(peer);
                 return;
             };
+            let mut overflowed = false;
             let writer = lock(&self.writers).get(&peer).cloned();
             if let Some(writer) = writer {
                 let replies = std::mem::take(&mut report.replies);
                 if !replies.is_empty() {
-                    let _ = writer.send(replies);
+                    overflowed = !enqueue(&writer, replies);
                 }
-                if !report.closes_session() {
-                    queue_outbox(&mut engine, peer, &writer);
+                if !overflowed && !report.closes_session() {
+                    overflowed = !queue_outbox(&mut engine, peer, &writer);
                 }
             }
-            (report, engine.settings().sync_write_to_clipboard)
+            (
+                report,
+                engine.settings().sync_write_to_clipboard,
+                overflowed,
+            )
         };
-        if report.closes_session() {
+        if report.closes_session() || overflowed {
             self.refuse(peer);
         }
         let Some(observer) = self.observer() else {
@@ -212,7 +225,9 @@ impl SyncHub {
             .map(|(peer, writer)| (*peer, writer.clone()))
             .collect();
         for (peer, writer) in writers {
-            queue_outbox(engine, peer, &writer);
+            if !queue_outbox(engine, peer, &writer) {
+                self.refuse(peer);
+            }
         }
     }
 
@@ -247,20 +262,26 @@ impl SyncHub {
     }
 }
 
-fn queue_outbox(engine: &mut Engine, peer: DeviceId, writer: &mpsc::UnboundedSender<Frames>) {
-    if let Ok(frames) = engine.sync_outbox(peer)
-        && !frames.is_empty()
-    {
-        let _ = writer.send(frames);
+/// Queues `frames` for the writer; `false` when its queue is full (the peer does not keep up and
+/// its session is to be closed). A writer that is gone already counts as done: its session is
+/// closing anyway.
+fn enqueue(writer: &mpsc::Sender<Frames>, frames: Frames) -> bool {
+    !matches!(
+        writer.try_send(frames),
+        Err(mpsc::error::TrySendError::Full(_))
+    )
+}
+
+/// Queues the operations `peer` has not been sent yet; `false` when the writer's queue is full.
+fn queue_outbox(engine: &mut Engine, peer: DeviceId, writer: &mpsc::Sender<Frames>) -> bool {
+    match engine.sync_outbox(peer) {
+        Ok(frames) if !frames.is_empty() => enqueue(writer, frames),
+        _ => true,
     }
 }
 
 /// Sends the frames queued for `peer`, in order, until the session ends.
-async fn write_loop(
-    hub: Weak<SyncHub>,
-    peer: DeviceId,
-    mut queue: mpsc::UnboundedReceiver<Frames>,
-) {
+async fn write_loop(hub: Weak<SyncHub>, peer: DeviceId, mut queue: mpsc::Receiver<Frames>) {
     let mut sender = None;
     while let Some(frames) = queue.recv().await {
         for frame in frames {
@@ -296,4 +317,34 @@ async fn send_one(
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frames() -> Frames {
+        vec![Zeroizing::new(vec![1, 2, 3])]
+    }
+
+    #[test]
+    fn a_full_writer_queue_asks_to_close_the_session() {
+        let (writer, mut queue) = mpsc::channel(WRITER_QUEUE);
+
+        for n in 0..WRITER_QUEUE {
+            assert!(enqueue(&writer, frames()), "message {n}");
+        }
+
+        assert!(!enqueue(&writer, frames()));
+        assert!(queue.try_recv().is_ok());
+        assert!(enqueue(&writer, frames()));
+    }
+
+    #[test]
+    fn a_writer_that_is_gone_is_not_an_overflow() {
+        let (writer, queue) = mpsc::channel(1);
+        drop(queue);
+
+        assert!(enqueue(&writer, frames()));
+    }
 }

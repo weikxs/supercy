@@ -67,10 +67,24 @@ impl Engine {
     }
 
     /// Resumes sync with a peer this device paused (after the user looked at why).
-    pub fn resume_peer(&mut self, peer: DeviceId) {
-        if let Some(sync) = self.sync.as_deref_mut() {
-            sync.paused_peers.remove(&peer);
+    ///
+    /// # Errors
+    ///
+    /// Storage failures; the peer stays paused then.
+    pub fn resume_peer(&mut self, peer: DeviceId) -> Result<(), EngineError> {
+        let Some(sync) = self.sync.as_deref_mut() else {
+            return Ok(());
+        };
+        let Some(reason) = sync.paused_peers.remove(&peer) else {
+            return Ok(());
+        };
+        if let Err(error) = self.save_paused_peers() {
+            if let Some(sync) = self.sync.as_deref_mut() {
+                sync.paused_peers.insert(peer, reason);
+            }
+            return Err(error);
         }
+        Ok(())
     }
 
     /// Peers this device paused, and why.

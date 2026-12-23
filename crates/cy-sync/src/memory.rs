@@ -173,6 +173,8 @@ impl MemoryView {
             id,
             fingerprint: item.fingerprint,
             state: item.state,
+            // This view keeps no tombstones: every item has its content.
+            has_content: true,
         }
     }
 }
