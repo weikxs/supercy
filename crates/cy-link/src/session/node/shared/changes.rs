@@ -161,8 +161,15 @@ impl Shared {
         let rotated = {
             let mut state = self.lock();
             // Only a current member makes epochs: the others refuse a notice from a quarantined device.
+            // A device other than the founder that holds only the key it received when pairing (or
+            // that it had when it was quarantined) waits for the current epoch from a member: one it
+            // made from there would be announced under a key no other member knows, and both would
+            // stop recognising each other.
+            let only_pairing_key =
+                state.ring.is_only_unsigned() && state.group.founder() != self.me;
             let due = !state.stopped
                 && !state.removed
+                && !only_pairing_key
                 && state.group.members().is_member(self.me)
                 && state.ring.rotation_due(&state.group, now);
             if !due {

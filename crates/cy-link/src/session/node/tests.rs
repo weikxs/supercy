@@ -704,6 +704,11 @@ async fn a_quarantined_device_keeps_hearing_the_members_and_learns_it_was_confir
         .await;
     assert!(q.node.group().members().is_member(q_id));
     assert!(q.node.sender(a.id).is_some());
+    // The confirmed device takes the members' epoch instead of making one nobody knows.
+    wait_until("the members' epoch", || {
+        q.node.tag_keys().current_key() == a.node.tag_keys().current_key()
+    })
+    .await;
     a.node.stop().await;
     q.node.stop().await;
 }
@@ -717,10 +722,6 @@ async fn a_quarantined_device_starts_and_gets_no_tag_key() {
     let without_x = group.remove(&signer, x.device_id(), NOW_MS).unwrap();
     let (directory, clock) = (SyncDirectory::default(), clock());
     let mut a = start(founder, &without_x, &directory, &clock).await;
-    a.host
-        .wait_for("a new key", |s| s.contains(&Seen::Keys(1)))
-        .await;
-
     let mut q = start(quarantined, &without_x, &directory, &clock).await;
 
     wait_until("a session for membership only", || {

@@ -352,7 +352,7 @@ impl TagKeyRing {
     }
 
     /// Whether the ring holds only keys without a notice: the key received when pairing or founding.
-    fn is_only_unsigned(&self) -> bool {
+    pub(crate) fn is_only_unsigned(&self) -> bool {
         self.keys.iter().all(|k| k.notice.is_none())
     }
 
