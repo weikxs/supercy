@@ -34,6 +34,7 @@ pub const WM_TEXT_FOUND: u32 = WM_APP + 5;
 /// `WM_APP + 20`: the editor's text box finished; `wparam` keeps or drops the text.
 pub const WM_TEXT_DONE: u32 = WM_APP + 20;
 /// Every message above, for the test that they differ.
+#[cfg(test)]
 pub const APP_MESSAGES: [u32; 6] = [
     WM_TRAY_CALLBACK,
     WM_OPEN_HISTORY,
