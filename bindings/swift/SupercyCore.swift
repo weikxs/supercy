@@ -422,22 +422,6 @@ fileprivate struct FfiConverterUInt8: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
-    typealias FfiType = UInt16
-    typealias SwiftType = UInt16
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt16 {
-        return try lift(readInt(&buf))
-    }
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(value))
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
     typealias FfiType = UInt32
     typealias SwiftType = UInt32
@@ -11959,7 +11943,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_preview_text() != 50173) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_recently_hidden() != 14406) {
+    if (uniffi_cy_ffi_checksum_method_supercyengine_recently_hidden() != 62806) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_remove_device() != 17105) {
@@ -11980,7 +11964,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_resume_device() != 42471) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_save_pins() != 48418) {
+    if (uniffi_cy_ffi_checksum_method_supercyengine_save_pins() != 60435) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_saved_pins() != 23150) {
