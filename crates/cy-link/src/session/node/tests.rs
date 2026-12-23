@@ -648,6 +648,18 @@ async fn a_rotation_that_cannot_be_made_is_reported_to_the_host() {
     node.stop().await;
 }
 
+/// Moves `clock` on as time passes, so that the role fallback runs: the member waiting for the other side
+/// to connect (which cannot find it, not holding the current key) connects itself after a while.
+fn ticking(clock: &Arc<AtomicU64>) -> tokio::task::JoinHandle<()> {
+    let clock = Arc::clone(clock);
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            clock.fetch_add(10, Ordering::SeqCst);
+        }
+    })
+}
+
 #[tokio::test]
 async fn a_quarantined_device_keeps_hearing_the_members_and_learns_it_was_confirmed() {
     let (with_x, founder, x) = two_members();
@@ -657,6 +669,7 @@ async fn a_quarantined_device_keeps_hearing_the_members_and_learns_it_was_confir
     let (directory, clock) = (SyncDirectory::default(), clock());
     let mut a = start(founder, &group, &directory, &clock).await;
     let mut q = start(quarantined, &group, &directory, &clock).await;
+    let ticker = ticking(&clock);
     a.host.wait_for("a session", is_up(q_id)).await;
     q.host.wait_for("a session", is_up(a.id)).await;
 
@@ -717,6 +730,7 @@ async fn a_quarantined_device_keeps_hearing_the_members_and_learns_it_was_confir
         q.node.tag_keys().current_key() == a.node.tag_keys().current_key()
     })
     .await;
+    ticker.abort();
     a.node.stop().await;
     q.node.stop().await;
 }
@@ -730,6 +744,7 @@ async fn a_quarantined_device_starts_and_gets_no_tag_key() {
     let without_x = group.remove(&signer, x.device_id(), NOW_MS).unwrap();
     let (directory, clock) = (SyncDirectory::default(), clock());
     let mut a = start(founder, &without_x, &directory, &clock).await;
+    let ticker = ticking(&clock);
     let mut q = start(quarantined, &without_x, &directory, &clock).await;
 
     wait_until("a session for membership only", || {
@@ -745,6 +760,7 @@ async fn a_quarantined_device_starts_and_gets_no_tag_key() {
             .iter()
             .all(|s| !matches!(s, Seen::Up(_) | Seen::Keys(_)))
     );
+    ticker.abort();
     a.node.stop().await;
     q.node.stop().await;
 }
