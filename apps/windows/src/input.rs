@@ -234,8 +234,8 @@ pub struct Held {
 
 /// The command for `key`, or `None` for typing (it goes to the search field).
 ///
-/// Ctrl and Alt held together is AltGr on many keyboards (German AltGr+7 types `{`, AltGr+E
-/// types `€`), so then only the keys that never type a character are commands.
+/// Ctrl and Alt held together is `AltGr` on many keyboards (German `AltGr+7` types `{`,
+/// `AltGr+E` types `€`), so then only the keys that never type a character are commands.
 #[must_use]
 pub fn command(key: u32, held: Held) -> Option<Command> {
     let Held { ctrl, shift, alt } = held;

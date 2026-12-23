@@ -11,7 +11,6 @@ const FIRST_PATH_UNITS: usize = 260;
 
 /// The buffer sizes to try for a path whose length is not known in advance, each twice the
 /// last, ending at [`MAX_PATH_UNITS`] (a path in a deep folder can pass 1024 units).
-#[must_use]
 pub fn path_buffer_sizes() -> impl Iterator<Item = usize> {
     std::iter::successors(Some(FIRST_PATH_UNITS), |&size| {
         (size < MAX_PATH_UNITS).then(|| (size * 2).min(MAX_PATH_UNITS))
