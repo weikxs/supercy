@@ -48,7 +48,4 @@ pub enum AnnotateError {
     /// Encoding the exported image failed.
     #[error("the image could not be encoded")]
     Encode,
-    /// A file name template or target folder is not usable.
-    #[error("the file name or folder is not valid")]
-    InvalidFileName,
 }

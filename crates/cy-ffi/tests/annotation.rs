@@ -14,10 +14,9 @@ use std::sync::{Arc, Mutex};
 use cy_ffi::{
     AnnotationColor, AnnotationCommand, AnnotationDocument, AnnotationError, AnnotationPoint,
     AnnotationRect, AnnotationShapeKind, AnnotationStyle, CapturedImage, DropReason,
-    ExportImageFormat, FileNameParts, ImageFormat, ImageOrigin, IngestOutcome, Keystore,
-    KeystoreError, PasteRepresentation, ResizeHandle, SavedAnnotation, SupercyEngine, SupercyError,
-    annotation_file_name, annotation_source_id, annotation_style_constants, annotation_target_path,
-    max_screenshot_bytes, screenshot_source_id,
+    ExportImageFormat, ImageFormat, ImageOrigin, IngestOutcome, Keystore, KeystoreError,
+    PasteRepresentation, ResizeHandle, SavedAnnotation, SupercyEngine, SupercyError,
+    annotation_source_id, annotation_style_constants, screenshot_source_id,
 };
 
 const T0: u64 = 1_700_000_000_000;
@@ -311,39 +310,11 @@ fn every_shape_kind_crosses_the_boundary() {
 }
 
 #[test]
-fn constants_and_file_names() {
+fn style_constants() {
     let constants = annotation_style_constants();
     assert!(
         constants.round_caps && constants.highlighter_alpha > 0.0 && constants.hit_tolerance > 0.0
     );
-    let parts = FileNameParts {
-        year: 2026,
-        month: 1,
-        day: 2,
-        hour: 3,
-        minute: 4,
-        second: 5,
-        n: 6,
-    };
-    assert_eq!(
-        annotation_file_name(
-            "Shot {date} {time} {n}".into(),
-            parts,
-            ExportImageFormat::Png
-        )
-        .unwrap(),
-        "Shot 2026-01-02 03-04-05 6.png"
-    );
-    let bad = FileNameParts { month: 0, ..parts };
-    assert!(matches!(
-        annotation_file_name("x".into(), bad, ExportImageFormat::Png),
-        Err(AnnotationError::Export { .. })
-    ));
-    assert_eq!(
-        annotation_target_path("/tmp/supercy-test".into(), "a.png".into()).unwrap(),
-        "/tmp/supercy-test/a.png"
-    );
-    assert!(annotation_target_path("tmp".into(), "a.png".into()).is_err());
 }
 
 #[derive(Default)]
@@ -423,7 +394,6 @@ fn screenshots_and_edited_exports_enter_the_history() {
             reason: DropReason::Unsupported
         }
     );
-    assert_eq!(max_screenshot_bytes(), 20 * 1024 * 1024);
     assert_ne!(screenshot_source_id(), annotation_source_id());
 }
 

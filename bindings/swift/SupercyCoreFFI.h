@@ -612,11 +612,6 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_forget_all_networks(void*_Nonnu
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_forget_current_networks(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_HIDDEN_COUNT
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_HIDDEN_COUNT
-uint64_t uniffi_cy_ffi_fn_method_supercyengine_hidden_count(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_IMPORT_PINS
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_IMPORT_PINS
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_import_pins(void*_Nonnull ptr, RustBuffer path, uint64_t now_ms, RustCallStatus *_Nonnull out_status
@@ -665,16 +660,6 @@ void uniffi_cy_ffi_fn_method_supercyengine_mark_used(void*_Nonnull ptr, RustBuff
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_MOVE_PIN
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_MOVE_PIN
 void uniffi_cy_ffi_fn_method_supercyengine_move_pin(void*_Nonnull ptr, RustBuffer id, uint32_t to_index, uint64_t now_ms, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_MOVE_SNIPPET
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_MOVE_SNIPPET
-void uniffi_cy_ffi_fn_method_supercyengine_move_snippet(void*_Nonnull ptr, RustBuffer id, RustBuffer group_id, uint32_t to_index, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_MOVE_SNIPPET_GROUP
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_MOVE_SNIPPET_GROUP
-void uniffi_cy_ffi_fn_method_supercyengine_move_snippet_group(void*_Nonnull ptr, RustBuffer id, uint32_t to_index, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_NETWORKS
@@ -765,11 +750,6 @@ RustBuffer uniffi_cy_ffi_fn_method_supercyengine_search_snippets(void*_Nonnull p
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_NETWORKS
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_NETWORKS
 RustBuffer uniffi_cy_ffi_fn_method_supercyengine_set_networks(void*_Nonnull ptr, RustBuffer observations, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_PIN_KEY
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_PIN_KEY
-void uniffi_cy_ffi_fn_method_supercyengine_set_pin_key(void*_Nonnull ptr, RustBuffer id, RustBuffer key, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_METHOD_SUPERCYENGINE_SET_PINNED
@@ -892,11 +872,6 @@ void uniffi_cy_ffi_fn_method_syncobserver_devices_changed(void*_Nonnull ptr, Rus
 void uniffi_cy_ffi_fn_method_syncobserver_sync_state_changed(void*_Nonnull ptr, RustBuffer status, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_ANNOTATION_FILE_NAME
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_ANNOTATION_FILE_NAME
-RustBuffer uniffi_cy_ffi_fn_func_annotation_file_name(RustBuffer template, RustBuffer parts, RustBuffer format, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_ANNOTATION_SOURCE_ID
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_ANNOTATION_SOURCE_ID
 RustBuffer uniffi_cy_ffi_fn_func_annotation_source_id(RustCallStatus *_Nonnull out_status
@@ -909,11 +884,6 @@ RustBuffer uniffi_cy_ffi_fn_func_annotation_style_constants(RustCallStatus *_Non
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_ANNOTATION_TARGET_PATH
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_ANNOTATION_TARGET_PATH
-RustBuffer uniffi_cy_ffi_fn_func_annotation_target_path(RustBuffer folder, RustBuffer file_name, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_CHECK_IGNORE_PATTERN
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_CHECK_IGNORE_PATTERN
 RustBuffer uniffi_cy_ffi_fn_func_check_ignore_pattern(RustBuffer pattern, RustCallStatus *_Nonnull out_status
@@ -922,18 +892,6 @@ RustBuffer uniffi_cy_ffi_fn_func_check_ignore_pattern(RustBuffer pattern, RustCa
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_CORE_VERSION
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_CORE_VERSION
 RustBuffer uniffi_cy_ffi_fn_func_core_version(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_MAX_SAVED_PINS_BYTES
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_MAX_SAVED_PINS_BYTES
-uint64_t uniffi_cy_ffi_fn_func_max_saved_pins_bytes(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_MAX_SCREENSHOT_BYTES
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_FN_FUNC_MAX_SCREENSHOT_BYTES
-uint64_t uniffi_cy_ffi_fn_func_max_screenshot_bytes(RustCallStatus *_Nonnull out_status
     
 );
 #endif
@@ -1234,12 +1192,6 @@ void ffi_cy_ffi_rust_future_free_void(uint64_t handle
 void ffi_cy_ffi_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_ANNOTATION_FILE_NAME
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_ANNOTATION_FILE_NAME
-uint16_t uniffi_cy_ffi_checksum_func_annotation_file_name(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_ANNOTATION_SOURCE_ID
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_ANNOTATION_SOURCE_ID
 uint16_t uniffi_cy_ffi_checksum_func_annotation_source_id(void
@@ -1252,12 +1204,6 @@ uint16_t uniffi_cy_ffi_checksum_func_annotation_style_constants(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_ANNOTATION_TARGET_PATH
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_ANNOTATION_TARGET_PATH
-uint16_t uniffi_cy_ffi_checksum_func_annotation_target_path(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_CHECK_IGNORE_PATTERN
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_CHECK_IGNORE_PATTERN
 uint16_t uniffi_cy_ffi_checksum_func_check_ignore_pattern(void
@@ -1267,18 +1213,6 @@ uint16_t uniffi_cy_ffi_checksum_func_check_ignore_pattern(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_CORE_VERSION
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_CORE_VERSION
 uint16_t uniffi_cy_ffi_checksum_func_core_version(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_MAX_SAVED_PINS_BYTES
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_MAX_SAVED_PINS_BYTES
-uint16_t uniffi_cy_ffi_checksum_func_max_saved_pins_bytes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_MAX_SCREENSHOT_BYTES
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_FUNC_MAX_SCREENSHOT_BYTES
-uint16_t uniffi_cy_ffi_checksum_func_max_screenshot_bytes(void
     
 );
 #endif
@@ -1534,12 +1468,6 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_forget_current_networks(voi
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_HIDDEN_COUNT
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_HIDDEN_COUNT
-uint16_t uniffi_cy_ffi_checksum_method_supercyengine_hidden_count(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_IMPORT_PINS
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_IMPORT_PINS
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_import_pins(void
@@ -1597,18 +1525,6 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_mark_used(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_MOVE_PIN
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_MOVE_PIN
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_move_pin(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_MOVE_SNIPPET
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_MOVE_SNIPPET
-uint16_t uniffi_cy_ffi_checksum_method_supercyengine_move_snippet(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_MOVE_SNIPPET_GROUP
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_MOVE_SNIPPET_GROUP
-uint16_t uniffi_cy_ffi_checksum_method_supercyengine_move_snippet_group(void
     
 );
 #endif
@@ -1717,12 +1633,6 @@ uint16_t uniffi_cy_ffi_checksum_method_supercyengine_search_snippets(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_NETWORKS
 #define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_NETWORKS
 uint16_t uniffi_cy_ffi_checksum_method_supercyengine_set_networks(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_PIN_KEY
-#define UNIFFI_FFIDEF_UNIFFI_CY_FFI_CHECKSUM_METHOD_SUPERCYENGINE_SET_PIN_KEY
-uint16_t uniffi_cy_ffi_checksum_method_supercyengine_set_pin_key(void
     
 );
 #endif

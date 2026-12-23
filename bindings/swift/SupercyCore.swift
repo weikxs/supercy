@@ -1683,15 +1683,6 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func forgetCurrentNetworks() throws  -> [NetworkStatus]
     
     /**
-     * How many items are soft-deleted in all, listed by [`Self::recently_hidden`] or not.
-     *
-     * # Errors
-     *
-     * `Internal` when the engine cannot be reached.
-     */
-    func hiddenCount() throws  -> UInt64
-    
-    /**
      * Pins the items of the pins file at `path`, after the pinned items already here.
      *
      * # Errors
@@ -1790,24 +1781,6 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     func movePin(id: String, toIndex: UInt32, nowMs: UInt64) throws 
     
     /**
-     * Moves a snippet to place `to_index` of a group (its own or another).
-     *
-     * # Errors
-     *
-     * `InvalidId`, `NotFound` or `Internal`.
-     */
-    func moveSnippet(id: String, groupId: String, toIndex: UInt32) throws 
-    
-    /**
-     * Moves a group to place `to_index` (past the end means last).
-     *
-     * # Errors
-     *
-     * `InvalidId`, `NotFound` or `Internal`.
-     */
-    func moveSnippetGroup(id: String, toIndex: UInt32) throws 
-    
-    /**
      * The networks the shell reported last, and whether sync may use them.
      *
      * # Errors
@@ -1870,8 +1843,7 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     
     /**
      * Items deleted or cleared here or by other devices, restorable for 7 days (H4): the 100
-     * most recently hidden, the soonest purged first ([`Self::hidden_count`] says how many
-     * there are in all).
+     * most recently hidden, the soonest purged first.
      *
      * # Errors
      *
@@ -1943,7 +1915,7 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
      *
      * # Errors
      *
-     * `Internal`, also when they are larger than `max_saved_pins_bytes()`.
+     * `Internal`, also when they are larger than the engine keeps.
      */
     func savePins(pins: Data?) throws 
     
@@ -1985,15 +1957,6 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
      * address that is not 6 bytes (nothing changes); `Sync` from a callback; `Internal`.
      */
     func setNetworks(observations: [NetworkObservation]) throws  -> [NetworkStatus]
-    
-    /**
-     * Gives pinned item `id` the letter `key` (`a`–`z`), or removes it with `nil`.
-     *
-     * # Errors
-     *
-     * `InvalidId`, `NotFound`, `InvalidPinKey` (not pinned, not a letter, or taken) or `Internal`.
-     */
-    func setPinKey(id: String, key: String?) throws 
     
     /**
      * Pins or unpins an item.
@@ -2433,20 +2396,6 @@ open func forgetCurrentNetworks()throws  -> [NetworkStatus]  {
 }
     
     /**
-     * How many items are soft-deleted in all, listed by [`Self::recently_hidden`] or not.
-     *
-     * # Errors
-     *
-     * `Internal` when the engine cannot be reached.
-     */
-open func hiddenCount()throws  -> UInt64  {
-    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeSupercyError_lift) {
-    uniffi_cy_ffi_fn_method_supercyengine_hidden_count(self.uniffiClonePointer(),$0
-    )
-})
-}
-    
-    /**
      * Pins the items of the pins file at `path`, after the pinned items already here.
      *
      * # Errors
@@ -2609,37 +2558,6 @@ open func movePin(id: String, toIndex: UInt32, nowMs: UInt64)throws   {try rustC
 }
     
     /**
-     * Moves a snippet to place `to_index` of a group (its own or another).
-     *
-     * # Errors
-     *
-     * `InvalidId`, `NotFound` or `Internal`.
-     */
-open func moveSnippet(id: String, groupId: String, toIndex: UInt32)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
-    uniffi_cy_ffi_fn_method_supercyengine_move_snippet(self.uniffiClonePointer(),
-        FfiConverterString.lower(id),
-        FfiConverterString.lower(groupId),
-        FfiConverterUInt32.lower(toIndex),$0
-    )
-}
-}
-    
-    /**
-     * Moves a group to place `to_index` (past the end means last).
-     *
-     * # Errors
-     *
-     * `InvalidId`, `NotFound` or `Internal`.
-     */
-open func moveSnippetGroup(id: String, toIndex: UInt32)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
-    uniffi_cy_ffi_fn_method_supercyengine_move_snippet_group(self.uniffiClonePointer(),
-        FfiConverterString.lower(id),
-        FfiConverterUInt32.lower(toIndex),$0
-    )
-}
-}
-    
-    /**
      * The networks the shell reported last, and whether sync may use them.
      *
      * # Errors
@@ -2739,8 +2657,7 @@ open func previewText(id: String, maxChars: UInt32)throws  -> String?  {
     
     /**
      * Items deleted or cleared here or by other devices, restorable for 7 days (H4): the 100
-     * most recently hidden, the soonest purged first ([`Self::hidden_count`] says how many
-     * there are in all).
+     * most recently hidden, the soonest purged first.
      *
      * # Errors
      *
@@ -2848,7 +2765,7 @@ open func resumeDevice(deviceId: String)throws   {try rustCallWithError(FfiConve
      *
      * # Errors
      *
-     * `Internal`, also when they are larger than `max_saved_pins_bytes()`.
+     * `Internal`, also when they are larger than the engine keeps.
      */
 open func savePins(pins: Data?)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
     uniffi_cy_ffi_fn_method_supercyengine_save_pins(self.uniffiClonePointer(),
@@ -2923,21 +2840,6 @@ open func setNetworks(observations: [NetworkObservation])throws  -> [NetworkStat
         FfiConverterSequenceTypeNetworkObservation.lower(observations),$0
     )
 })
-}
-    
-    /**
-     * Gives pinned item `id` the letter `key` (`a`–`z`), or removes it with `nil`.
-     *
-     * # Errors
-     *
-     * `InvalidId`, `NotFound`, `InvalidPinKey` (not pinned, not a letter, or taken) or `Internal`.
-     */
-open func setPinKey(id: String, key: String?)throws   {try rustCallWithError(FfiConverterTypeSupercyError_lift) {
-    uniffi_cy_ffi_fn_method_supercyengine_set_pin_key(self.uniffiClonePointer(),
-        FfiConverterString.lower(id),
-        FfiConverterOptionString.lower(key),$0
-    )
-}
 }
     
     /**
@@ -4444,7 +4346,7 @@ public struct CapturedImage {
      */
     public var format: ImageFormat
     /**
-     * The encoded image, at most `max_screenshot_bytes()`.
+     * The encoded image, at most 20 MiB.
      */
     public var bytes: Data
     /**
@@ -4477,7 +4379,7 @@ public struct CapturedImage {
          * PNG or JPEG (others are refused as unsupported).
          */format: ImageFormat, 
         /**
-         * The encoded image, at most `max_screenshot_bytes()`.
+         * The encoded image, at most 20 MiB.
          */bytes: Data, 
         /**
          * Width in pixels.
@@ -4790,161 +4692,6 @@ public func FfiConverterTypeClipboardSnapshot_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeClipboardSnapshot_lower(_ value: ClipboardSnapshot) -> RustBuffer {
     return FfiConverterTypeClipboardSnapshot.lower(value)
-}
-
-
-/**
- * Local date, time and counter for file name templates.
- */
-public struct FileNameParts {
-    /**
-     * Year.
-     */
-    public var year: UInt16
-    /**
-     * Month, 1–12.
-     */
-    public var month: UInt8
-    /**
-     * Day, 1–31.
-     */
-    public var day: UInt8
-    /**
-     * Hour, 0–23.
-     */
-    public var hour: UInt8
-    /**
-     * Minute, 0–59.
-     */
-    public var minute: UInt8
-    /**
-     * Second, 0–60.
-     */
-    public var second: UInt8
-    /**
-     * Running number for `{n}`.
-     */
-    public var n: UInt32
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * Year.
-         */year: UInt16, 
-        /**
-         * Month, 1–12.
-         */month: UInt8, 
-        /**
-         * Day, 1–31.
-         */day: UInt8, 
-        /**
-         * Hour, 0–23.
-         */hour: UInt8, 
-        /**
-         * Minute, 0–59.
-         */minute: UInt8, 
-        /**
-         * Second, 0–60.
-         */second: UInt8, 
-        /**
-         * Running number for `{n}`.
-         */n: UInt32) {
-        self.year = year
-        self.month = month
-        self.day = day
-        self.hour = hour
-        self.minute = minute
-        self.second = second
-        self.n = n
-    }
-}
-
-#if compiler(>=6)
-extension FileNameParts: Sendable {}
-#endif
-
-
-extension FileNameParts: Equatable, Hashable {
-    public static func ==(lhs: FileNameParts, rhs: FileNameParts) -> Bool {
-        if lhs.year != rhs.year {
-            return false
-        }
-        if lhs.month != rhs.month {
-            return false
-        }
-        if lhs.day != rhs.day {
-            return false
-        }
-        if lhs.hour != rhs.hour {
-            return false
-        }
-        if lhs.minute != rhs.minute {
-            return false
-        }
-        if lhs.second != rhs.second {
-            return false
-        }
-        if lhs.n != rhs.n {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(year)
-        hasher.combine(month)
-        hasher.combine(day)
-        hasher.combine(hour)
-        hasher.combine(minute)
-        hasher.combine(second)
-        hasher.combine(n)
-    }
-}
-
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFileNameParts: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileNameParts {
-        return
-            try FileNameParts(
-                year: FfiConverterUInt16.read(from: &buf), 
-                month: FfiConverterUInt8.read(from: &buf), 
-                day: FfiConverterUInt8.read(from: &buf), 
-                hour: FfiConverterUInt8.read(from: &buf), 
-                minute: FfiConverterUInt8.read(from: &buf), 
-                second: FfiConverterUInt8.read(from: &buf), 
-                n: FfiConverterUInt32.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FileNameParts, into buf: inout [UInt8]) {
-        FfiConverterUInt16.write(value.year, into: &buf)
-        FfiConverterUInt8.write(value.month, into: &buf)
-        FfiConverterUInt8.write(value.day, into: &buf)
-        FfiConverterUInt8.write(value.hour, into: &buf)
-        FfiConverterUInt8.write(value.minute, into: &buf)
-        FfiConverterUInt8.write(value.second, into: &buf)
-        FfiConverterUInt32.write(value.n, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFileNameParts_lift(_ buf: RustBuffer) throws -> FileNameParts {
-    return try FfiConverterTypeFileNameParts.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFileNameParts_lower(_ value: FileNameParts) -> RustBuffer {
-    return FfiConverterTypeFileNameParts.lower(value)
 }
 
 
@@ -7927,7 +7674,7 @@ public enum AnnotationError: Swift.Error {
          */message: String
     )
     /**
-     * The image could not be exported, or the file name is not valid.
+     * The image could not be exported.
      */
     case Export(
         /**
@@ -11945,23 +11692,6 @@ fileprivate struct FfiConverterSequenceSequenceString: FfiConverterRustBuffer {
     }
 }
 /**
- * Expands a file name template (`{date}`, `{time}`, `{n}`) into a safe file name with the
- * format's extension.
- *
- * # Errors
- *
- * `Export` for an impossible date or time.
- */
-public func annotationFileName(template: String, parts: FileNameParts, format: ExportImageFormat)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAnnotationError_lift) {
-    uniffi_cy_ffi_fn_func_annotation_file_name(
-        FfiConverterString.lower(template),
-        FfiConverterTypeFileNameParts_lower(parts),
-        FfiConverterTypeExportImageFormat_lower(format),$0
-    )
-})
-}
-/**
  * The source bundle id recorded on edited exports.
  */
 public func annotationSourceId() -> String  {
@@ -11976,21 +11706,6 @@ public func annotationSourceId() -> String  {
 public func annotationStyleConstants() -> AnnotationStyleConstants  {
     return try!  FfiConverterTypeAnnotationStyleConstants_lift(try! rustCall() {
     uniffi_cy_ffi_fn_func_annotation_style_constants($0
-    )
-})
-}
-/**
- * Joins an absolute folder and a plain file name, after checking both.
- *
- * # Errors
- *
- * `Export` for a relative folder or a name with separators.
- */
-public func annotationTargetPath(folder: String, fileName: String)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAnnotationError_lift) {
-    uniffi_cy_ffi_fn_func_annotation_target_path(
-        FfiConverterString.lower(folder),
-        FfiConverterString.lower(fileName),$0
     )
 })
 }
@@ -12010,24 +11725,6 @@ public func checkIgnorePattern(pattern: String) -> String?  {
 public func coreVersion() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_cy_ffi_fn_func_core_version($0
-    )
-})
-}
-/**
- * Largest saved pins record, in bytes.
- */
-public func maxSavedPinsBytes() -> UInt64  {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-    uniffi_cy_ffi_fn_func_max_saved_pins_bytes($0
-    )
-})
-}
-/**
- * Largest screenshot or edited export the history keeps, in bytes.
- */
-public func maxScreenshotBytes() -> UInt64  {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-    uniffi_cy_ffi_fn_func_max_screenshot_bytes($0
     )
 })
 }
@@ -12076,28 +11773,16 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_cy_ffi_checksum_func_annotation_file_name() != 55602) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_cy_ffi_checksum_func_annotation_source_id() != 54324) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_func_annotation_style_constants() != 46299) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_cy_ffi_checksum_func_annotation_target_path() != 51922) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_cy_ffi_checksum_func_check_ignore_pattern() != 3421) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_func_core_version() != 24397) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_cy_ffi_checksum_func_max_saved_pins_bytes() != 24240) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_cy_ffi_checksum_func_max_screenshot_bytes() != 19459) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_func_query_error() != 8522) {
@@ -12226,9 +11911,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_forget_current_networks() != 5463) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_hidden_count() != 7238) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_cy_ffi_checksum_method_supercyengine_import_pins() != 60436) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12257,12 +11939,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_move_pin() != 29261) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_move_snippet() != 7548) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_move_snippet_group() != 28496) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_networks() != 54599) {
@@ -12317,9 +11993,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_set_networks() != 23819) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_set_pin_key() != 55816) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_set_pinned() != 8333) {

@@ -360,19 +360,11 @@ fn pin_keys_through_the_interface() {
 
     engine.set_pinned(id.clone(), true, T0 + 1).unwrap();
     let assigned = engine.list(None, 0, 1).unwrap()[0].pin_key.clone();
-    engine.set_pin_key(id.clone(), Some("k".into())).unwrap();
 
     assert_eq!(assigned.as_deref(), Some("a"));
-    assert_eq!(
-        engine.item_for_pin_key("k".into()).unwrap(),
-        Some(id.clone())
-    );
+    assert_eq!(engine.item_for_pin_key("a".into()).unwrap(), Some(id));
     assert!(matches!(
-        engine.set_pin_key(id.clone(), Some("kk".into())),
-        Err(SupercyError::InvalidPinKey { .. })
-    ));
-    assert!(matches!(
-        engine.set_pin_key(id, Some("K".into())),
+        engine.item_for_pin_key("kk".into()),
         Err(SupercyError::InvalidPinKey { .. })
     ));
 }

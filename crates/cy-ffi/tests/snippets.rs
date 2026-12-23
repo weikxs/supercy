@@ -48,7 +48,6 @@ fn groups_and_snippets_round_trip_through_the_ffi() {
     engine
         .add_snippet(home.clone(), String::new(), "示例路 1 号".into())
         .unwrap();
-    engine.move_snippet_group(home.clone(), 0).unwrap();
     engine
         .rename_snippet_group(work.clone(), "Office".into())
         .unwrap();
@@ -59,7 +58,7 @@ fn groups_and_snippets_round_trip_through_the_ffi() {
             .iter()
             .map(|g| (g.name.as_str(), g.count))
             .collect::<Vec<_>>(),
-        [("Home", 1), ("Office", 1)]
+        [("Office", 1), ("Home", 1)]
     );
     let found = engine
         .search_snippets("sig".into(), SearchMode::Fuzzy, None, 10)
@@ -70,10 +69,7 @@ fn groups_and_snippets_round_trip_through_the_ffi() {
     engine
         .update_snippet(signature.clone(), "Sign-off".into(), "Thanks".into())
         .unwrap();
-    engine
-        .move_snippet(signature.clone(), home.clone(), 0)
-        .unwrap();
-    assert_eq!(engine.snippets(home.clone()).unwrap()[0].text, "Thanks");
+    assert_eq!(engine.snippets(work.clone()).unwrap()[0].text, "Thanks");
     engine.delete_snippet(signature).unwrap();
     engine.delete_snippet_group(home).unwrap();
     assert_eq!(engine.snippet_groups().unwrap().len(), 1);

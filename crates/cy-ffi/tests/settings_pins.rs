@@ -5,9 +5,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use cy_ffi::{
-    CaptureDefault, Keystore, KeystoreError, SupercyEngine, SupercyError, max_saved_pins_bytes,
-};
+use cy_ffi::{CaptureDefault, Keystore, KeystoreError, SupercyEngine, SupercyError};
 
 #[derive(Default)]
 struct DemoKeychain {
@@ -68,5 +66,4 @@ fn saved_pins_need_the_setting() {
     engine.update_settings(settings).unwrap();
     engine.save_pins(Some(b"pins".to_vec())).unwrap();
     assert_eq!(engine.saved_pins().unwrap(), Some(b"pins".to_vec()));
-    assert!(max_saved_pins_bytes() >= 1024 * 1024);
 }

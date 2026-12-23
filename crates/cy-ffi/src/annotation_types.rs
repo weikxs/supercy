@@ -259,25 +259,6 @@ pub struct RenderedRegion {
     pub rgba: Vec<u8>,
 }
 
-/// Local date, time and counter for file name templates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct FileNameParts {
-    /// Year.
-    pub year: u16,
-    /// Month, 1–12.
-    pub month: u8,
-    /// Day, 1–31.
-    pub day: u8,
-    /// Hour, 0–23.
-    pub hour: u8,
-    /// Minute, 0–59.
-    pub minute: u8,
-    /// Second, 0–60.
-    pub second: u8,
-    /// Running number for `{n}`.
-    pub n: u32,
-}
-
 impl From<AnnotationPoint> for core::Point {
     fn from(p: AnnotationPoint) -> Self {
         Self::new(p.x, p.y)
@@ -536,20 +517,6 @@ impl From<ExportImageFormat> for core::ExportFormat {
         match format {
             ExportImageFormat::Png => Self::Png,
             ExportImageFormat::Jpeg { quality } => Self::Jpeg { quality },
-        }
-    }
-}
-
-impl From<FileNameParts> for core::FileNameContext {
-    fn from(p: FileNameParts) -> Self {
-        Self {
-            year: p.year,
-            month: p.month,
-            day: p.day,
-            hour: p.hour,
-            minute: p.minute,
-            second: p.second,
-            n: p.n,
         }
     }
 }
