@@ -32,6 +32,10 @@ pub struct SyncStrings {
     pub state_no_network: &'static str,
     /// Sync state: running; `{}` is how many devices are connected.
     pub state_running: &'static str,
+    /// Below the sync state: the group's key epochs are used up; pair the devices again.
+    pub key_exhausted: &'static str,
+    /// Below the sync state: the group's key could not be renewed; it is tried again later.
+    pub key_failed: &'static str,
     /// The devices window's title.
     pub devices_title: &'static str,
     /// A device row: the computer the app runs on.
@@ -224,6 +228,8 @@ pub(super) const SYNC_ENGLISH: SyncStrings = SyncStrings {
     state_removed: "Sync: this computer was removed",
     state_no_network: "Sync: this network is not approved",
     state_running: "Sync: on · {} connected",
+    key_exhausted: "Sync key used up: pair your devices again (leave sync on each, then pair)",
+    key_failed: "Sync key could not be renewed; it is tried again at the next device change",
     devices_title: "Supercy Devices",
     this_device: "this computer",
     added_by: "added by {}",
@@ -328,6 +334,8 @@ pub(super) const SYNC_CHINESE: SyncStrings = SyncStrings {
     state_removed: "同步：本机已被移出",
     state_no_network: "同步：当前网络未批准",
     state_running: "同步：已开启 · {} 台已连接",
+    key_exhausted: "同步密钥已用尽：请重新配对设备（先在每台设备上退出同步，再配对）",
+    key_failed: "同步密钥未能更新，将在下次设备变动时重试",
     devices_title: "Supercy 设备",
     this_device: "本机",
     added_by: "由 {} 添加",

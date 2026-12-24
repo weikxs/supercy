@@ -219,6 +219,7 @@ mod tests {
                 enabled: true,
                 paused: false,
                 networks: Vec::new(),
+                key_problem: None,
             }),
         }
     }

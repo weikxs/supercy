@@ -1,7 +1,7 @@
 //! The tray's Sync submenu: a status line, switching sync on or off, pausing it, the network
 //! choice (H7), pairing and the devices window, each offered only when it can be done.
 
-use cy_ffi::{NetworkStatus, SyncState, SyncStatus};
+use cy_ffi::{NetworkStatus, SyncKeyProblem, SyncState, SyncStatus};
 
 use super::fill;
 use crate::strings::SyncStrings;
@@ -47,6 +47,8 @@ pub struct SyncMenuState {
     pub paused: bool,
     /// The networks of this computer's cards, as the core sees them.
     pub networks: Vec<NetworkStatus>,
+    /// Why the group's key could not be renewed, while that lasts.
+    pub key_problem: Option<SyncKeyProblem>,
 }
 
 /// One entry as shown.
@@ -127,6 +129,16 @@ pub fn status_line(status: SyncStatus, strings: &SyncStrings) -> String {
     }
 }
 
+/// The line under the sync state for a key that could not be renewed: `Exhausted` asks to pair
+/// the devices again.
+#[must_use]
+pub fn key_problem_line(problem: SyncKeyProblem, strings: &SyncStrings) -> &'static str {
+    match problem {
+        SyncKeyProblem::Exhausted => strings.key_exhausted,
+        SyncKeyProblem::Failed => strings.key_failed,
+    }
+}
+
 /// The tray tooltip: the app's name, and sync's state once it is set up.
 #[must_use]
 pub fn tooltip(app_name: &str, status: SyncStatus, strings: &SyncStrings) -> String {
@@ -164,7 +176,20 @@ mod tests {
             enabled,
             paused: false,
             networks,
+            key_problem: None,
         }
+    }
+
+    #[test]
+    fn key_problems_have_their_own_line_in_both_languages() {
+        let english = english();
+        assert!(key_problem_line(SyncKeyProblem::Exhausted, english).contains("pair"));
+        assert_ne!(
+            key_problem_line(SyncKeyProblem::Failed, english),
+            key_problem_line(SyncKeyProblem::Exhausted, english)
+        );
+        let chinese = &Strings::for_language(Language::SimplifiedChinese, false).sync;
+        assert!(key_problem_line(SyncKeyProblem::Exhausted, chinese).contains("配对"));
     }
 
     fn find(entries: &[Entry], item: SyncItem) -> Entry {
