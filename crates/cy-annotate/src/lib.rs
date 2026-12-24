@@ -34,7 +34,10 @@ pub use command::{Applied, Arrange, Command};
 pub use document::{BaseImage, Document};
 pub use editor::Editor;
 pub use error::AnnotateError;
-pub use export::{ExportFormat, encode_jpeg, encode_png, export};
+/// JPEG encoding with a chosen quality, for the tests; shells encode through [`export`].
+#[doc(hidden)]
+pub use export::encode_jpeg;
+pub use export::{ExportFormat, export};
 pub use geometry::{Handle, Point, Rect};
 pub use render::{Rendered, render, render_region};
 pub use shape::{Shape, ShapeId, ShapeKind};
