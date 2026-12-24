@@ -9,7 +9,7 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::xtest::{self, ConnectionExt as _};
 use x11rb::rust_connection::RustConnection;
 
-use crate::input::keycode_of;
+use crate::input::{Stroke, keycode_of, type_keys};
 
 /// `_NET_ACTIVE_WINDOW` source: a pager or taskbar, which window managers obey without
 /// focus-stealing checks.
@@ -100,7 +100,8 @@ impl Keys {
     }
 
     /// Holds `modifiers`, presses and releases `key`, then lets the modifiers go (all key
-    /// symbols); false when a key is not on the keyboard map or the server refused.
+    /// symbols); false when a key is not on the keyboard map or the server refused. Every key
+    /// is released even after a refusal, so no modifier stays held.
     pub(crate) fn press(&self, modifiers: &[u32], key: u32) -> bool {
         let codes: Option<Vec<u8>> = modifiers
             .iter()
@@ -110,9 +111,11 @@ impl Keys {
         let Some(codes) = codes else {
             return false;
         };
-        let presses = codes.iter().map(|code| (KEY_PRESS_EVENT, *code));
-        let releases = codes.iter().rev().map(|code| (KEY_RELEASE_EVENT, *code));
-        presses.chain(releases).all(|(kind, code)| {
+        type_keys(&codes, |stroke| {
+            let (kind, code) = match stroke {
+                Stroke::Down(code) => (KEY_PRESS_EVENT, code),
+                Stroke::Up(code) => (KEY_RELEASE_EVENT, code),
+            };
             self.conn
                 .xtest_fake_input(kind, code, x11rb::CURRENT_TIME, self.root, 0, 0, 0)
                 .is_ok_and(|cookie| cookie.check().is_ok())

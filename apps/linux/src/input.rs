@@ -79,16 +79,8 @@ pub mod keysym {
     pub const F1: u32 = 0xffbe;
     /// The left Shift key.
     pub const SHIFT_L: u32 = 0xffe1;
-    /// The right Shift key.
-    pub const SHIFT_R: u32 = 0xffe2;
     /// The left Ctrl key.
     pub const CONTROL_L: u32 = 0xffe3;
-    /// The left Alt key.
-    pub const ALT_L: u32 = 0xffe9;
-    /// The right Alt key.
-    pub const ALT_R: u32 = 0xffea;
-    /// The left Super key.
-    pub const SUPER_L: u32 = 0xffeb;
     /// Delete.
     pub const DELETE: u32 = 0xffff;
 }
@@ -231,6 +223,33 @@ pub fn keycode_of(wanted: u32, min_keycode: u8, per_keycode: u8, keysyms: &[u32]
             .and_then(|index| u8::try_from(index).ok())
             .and_then(|index| min_keycode.checked_add(index))
     })
+}
+
+/// A key going down or up, for typing a shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stroke {
+    /// The key with this code goes down.
+    Down(u8),
+    /// The key with this code comes up.
+    Up(u8),
+}
+
+/// Types the shortcut `codes` (modifiers first) with `send`: presses them in order, stopping at
+/// the first one the server refuses, then releases every key in reverse order even after a
+/// failure, so no modifier stays held. True when every stroke was sent.
+#[must_use]
+pub fn type_keys(codes: &[u8], mut send: impl FnMut(Stroke) -> bool) -> bool {
+    let pressed = codes
+        .iter()
+        .take_while(|code| send(Stroke::Down(**code)))
+        .count();
+    // Counted, not `all()`: that would stop at the first refusal and leave keys held.
+    let refused_releases = codes
+        .iter()
+        .rev()
+        .filter(|code| !send(Stroke::Up(**code)))
+        .count();
+    pressed == codes.len() && refused_releases == 0
 }
 
 /// What a key does in the history window.
@@ -418,6 +437,59 @@ mod tests {
             keycode_of(keysym::V, 255, 2, &map),
             None,
             "past the last code"
+        );
+    }
+
+    #[test]
+    fn typing_keys_releases_every_key_after_a_failure() {
+        let mut sent = Vec::new();
+        assert!(type_keys(&[37, 50, 55], |stroke| {
+            sent.push(stroke);
+            true
+        }));
+        assert_eq!(
+            sent,
+            [
+                Stroke::Down(37),
+                Stroke::Down(50),
+                Stroke::Down(55),
+                Stroke::Up(55),
+                Stroke::Up(50),
+                Stroke::Up(37),
+            ]
+        );
+
+        // The second press is refused: the key is not pressed, yet all keys come up.
+        let mut sent = Vec::new();
+        assert!(!type_keys(&[37, 50, 55], |stroke| {
+            sent.push(stroke);
+            stroke != Stroke::Down(50)
+        }));
+        assert_eq!(
+            sent,
+            [
+                Stroke::Down(37),
+                Stroke::Down(50),
+                Stroke::Up(55),
+                Stroke::Up(50),
+                Stroke::Up(37),
+            ]
+        );
+
+        // A refused release does not stop the others.
+        let mut sent = Vec::new();
+        assert!(!type_keys(&[37, 55], |stroke| {
+            sent.push(stroke);
+            stroke != Stroke::Up(55)
+        }));
+        assert_eq!(
+            sent,
+            [
+                Stroke::Down(37),
+                Stroke::Down(55),
+                Stroke::Up(55),
+                Stroke::Up(37),
+            ]
         );
     }
 

@@ -93,14 +93,14 @@ impl<V> Cache<V> {
     }
 
     /// How many values are kept.
-    #[must_use]
-    pub fn len(&self) -> usize {
+    #[cfg(test)]
+    fn len(&self) -> usize {
         self.values.len()
     }
 
     /// Whether no value is kept.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
+    #[cfg(test)]
+    fn is_empty(&self) -> bool {
         self.values.is_empty()
     }
 

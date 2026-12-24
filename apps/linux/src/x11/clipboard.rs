@@ -38,6 +38,8 @@ const POLL: Duration = Duration::from_millis(2);
 const MAX_TARGETS_BYTES: usize = 64 * 1024;
 /// Copies made while one was read are read again, at most this often in a row.
 const MAX_ROUNDS: usize = 3;
+/// Properties the data is received in, used in turn (see [`Properties`]).
+const PROPERTY_COUNT: usize = 8;
 
 type Fallible<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -75,8 +77,38 @@ struct Atoms {
     clipboard: Atom,
     targets: Atom,
     incr: Atom,
-    property: Atom,
     net_active_window: Atom,
+}
+
+/// The properties on the watcher's window that receive the data. A transfer given up on (too
+/// large, or the owner too slow) leaves its owner writing to its property; the next transfers
+/// use another one, so late parts of the abandoned one are never read as theirs.
+struct Properties {
+    atoms: Vec<Atom>,
+    current: Cell<usize>,
+}
+
+impl Properties {
+    fn new(atoms: Vec<Atom>) -> Self {
+        Self {
+            atoms,
+            current: Cell::new(0),
+        }
+    }
+
+    /// The property for the next transfer.
+    fn current(&self) -> Atom {
+        self.atoms
+            .get(self.current.get())
+            .copied()
+            .unwrap_or(x11rb::NONE)
+    }
+
+    /// Leaves the current property to an abandoned transfer and moves on to the next one.
+    fn abandon(&self) {
+        let count = self.atoms.len().max(1);
+        self.current.set((self.current.get() + 1) % count);
+    }
 }
 
 struct Watcher {
@@ -84,6 +116,7 @@ struct Watcher {
     root: Window,
     window: Window,
     atoms: Atoms,
+    properties: Properties,
     names: RefCell<HashMap<Atom, String>>,
     /// Another copy arrived while one was read.
     again: Cell<bool>,
@@ -104,9 +137,13 @@ impl Watcher {
             clipboard: intern(&conn, "CLIPBOARD")?,
             targets: intern(&conn, "TARGETS")?,
             incr: intern(&conn, "INCR")?,
-            property: intern(&conn, "SUPERCY_CLIPBOARD")?,
             net_active_window: intern(&conn, "_NET_ACTIVE_WINDOW")?,
         };
+        let properties = Properties::new(
+            (0..PROPERTY_COUNT)
+                .map(|index| intern(&conn, &format!("SUPERCY_CLIPBOARD_{index}")))
+                .collect::<Fallible<_>>()?,
+        );
         // An unmapped window that receives the converted data and the property changes.
         let window = conn.generate_id()?;
         conn.create_window(
@@ -135,6 +172,7 @@ impl Watcher {
             root,
             window,
             atoms,
+            properties,
             names: RefCell::new(HashMap::new()),
             again: Cell::new(false),
             engine,
@@ -215,7 +253,7 @@ impl Watcher {
 
     /// The owner's data for `target`: `None` when it refused or did not answer in time.
     fn convert(&self, target: Atom, limit: usize) -> Fallible<Option<Content>> {
-        let property = self.atoms.property;
+        let property = self.properties.current();
         self.conn.delete_property(self.window, property)?;
         self.conn.convert_selection(
             self.window,
@@ -227,9 +265,13 @@ impl Watcher {
         self.conn.flush()?;
         let answered = self.wait_for(|event| {
             matches!(event, XEvent::SelectionNotify(notify)
-                if notify.requestor == self.window && notify.selection == self.atoms.clipboard)
+                if notify.requestor == self.window
+                    && notify.selection == self.atoms.clipboard
+                    && notify.target == target)
         })?;
         let Some(XEvent::SelectionNotify(notify)) = answered else {
+            // The owner may still answer into this property later.
+            self.properties.abandon();
             return Ok(None);
         };
         if notify.property == x11rb::NONE {
@@ -241,7 +283,7 @@ impl Watcher {
             .get_property(true, self.window, property, AtomEnum::ANY, 0, units)?
             .reply()?;
         if reply.type_ == self.atoms.incr {
-            return self.read_incrementally(limit).map(Some);
+            return self.read_incrementally(property, limit).map(Some);
         }
         if reply.bytes_after > 0 {
             self.conn.delete_property(self.window, property)?;
@@ -253,9 +295,9 @@ impl Watcher {
     }
 
     /// Large data in increments (ICCCM `INCR`): each deleted property brings the next part, an
-    /// empty part ends it.
-    fn read_incrementally(&self, limit: usize) -> Fallible<Content> {
-        let property = self.atoms.property;
+    /// empty part ends it. A transfer given up on keeps its property, which is not used again
+    /// until the others have been, so its owner's next parts are never read as another's.
+    fn read_incrementally(&self, property: Atom, limit: usize) -> Fallible<Content> {
         let mut data = Vec::new();
         loop {
             let changed = self.wait_for(|event| {
@@ -265,6 +307,7 @@ impl Watcher {
                         && change.state == Property::NEW_VALUE)
             })?;
             if changed.is_none() {
+                self.properties.abandon();
                 return Ok(Content::Unread);
             }
             let part = self
@@ -276,7 +319,8 @@ impl Watcher {
             }
             data.extend_from_slice(&part.value);
             if data.len() > limit {
-                self.conn.delete_property(self.window, property)?;
+                // Not deleted: that would ask the owner for the next part.
+                self.properties.abandon();
                 return Ok(Content::TooLarge(
                     u64::try_from(data.len()).unwrap_or(u64::MAX),
                 ));
@@ -334,5 +378,29 @@ fn outcome_name(outcome: &IngestOutcome) -> &'static str {
         IngestOutcome::Dropped { .. } => "dropped",
         IngestOutcome::Paused => "paused",
         IngestOutcome::Skipped => "skipped",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_abandoned_transfer_moves_reads_to_another_property() {
+        let properties = Properties::new(vec![10, 11, 12]);
+        assert_eq!(properties.current(), 10);
+        assert_eq!(properties.current(), 10, "kept while transfers finish");
+        properties.abandon();
+        assert_eq!(properties.current(), 11);
+        properties.abandon();
+        properties.abandon();
+        assert_eq!(properties.current(), 10, "used in turn");
+    }
+
+    #[test]
+    fn no_properties_means_none() {
+        let properties = Properties::new(Vec::new());
+        properties.abandon();
+        assert_eq!(properties.current(), x11rb::NONE);
     }
 }
