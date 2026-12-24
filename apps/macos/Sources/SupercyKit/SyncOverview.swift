@@ -44,6 +44,21 @@ public enum PauseReasonName: String, Codable, Equatable {
     }
 }
 
+/// Why the group's key could not be renewed, by name.
+public enum KeyProblemName: String, Codable, Equatable {
+    /// The group used up its keys: pair the devices again.
+    case exhausted
+    /// Renewing failed; it is tried again at the next change of the group.
+    case failed
+
+    public init(_ problem: SyncKeyProblem) {
+        switch problem {
+        case .exhausted: self = .exhausted
+        case .failed: self = .failed
+        }
+    }
+}
+
 /// One device of the sync group, as the devices page shows it.
 public struct DeviceInfo: Codable, Equatable, Identifiable {
     public var id: String
@@ -116,8 +131,11 @@ public struct SyncOverview: Codable, Equatable {
     public var devices: [DeviceInfo]
     public var networks: [NetworkInfo]
     public var hidden: [HiddenInfo]
+    /// Why the group's key could not be renewed, while that lasts; `nil` when all is well.
+    public var keyProblem: KeyProblemName?
 
-    public static let empty = SyncOverview(state: .notSetUp, connected: 0, devices: [], networks: [], hidden: [])
+    public static let empty = SyncOverview(state: .notSetUp, connected: 0, devices: [], networks: [], hidden: [],
+                                           keyProblem: nil)
 
     /// The device the app runs on, once paired.
     public var thisDevice: DeviceInfo? { devices.first { $0.isThisDevice } }

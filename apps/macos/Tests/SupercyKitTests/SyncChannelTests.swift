@@ -100,4 +100,35 @@ final class SyncChannelTests: XCTestCase {
         XCTAssertEqual(statuses.map(\.interface), ["en0"])
         XCTAssertEqual(overview.networks, [NetworkInfo(interface: "en0", name: nil, canApprove: true, approved: false)])
     }
+
+    func testAFreshEngineHasNoKeyProblem() throws {
+        let overview = try EngineSyncControl(engine: try makeEngine(self), clock: ManualClock(demoNow)).overview()
+
+        XCTAssertNil(overview.keyProblem)
+    }
+
+    func testTheKeyProblemCrossesThePipe() throws {
+        let fake = FakeSyncControl()
+        var overview = SyncDemo.overview(now: demoNow)
+        overview.keyProblem = .exhausted
+        fake.overview = overview
+        let channel = RemoteSyncControl(send: { _ in }, receive: { nil })
+        let reply = SettingsChannel.handle(try SettingsChannel.syncMessage(.overview),
+                                           store: EngineSettingsStore(engine: try makeEngine(self)), sync: fake,
+                                           saved: { _ in })
+        let piped = RemoteSyncControl(send: { _ in }, receive: { reply })
+
+        XCTAssertEqual(try piped.perform(.overview).overview?.keyProblem, .exhausted)
+        XCTAssertThrowsError(try channel.perform(.overview), "no answer is an error, not an empty page")
+    }
+
+    func testAnOverviewWithoutAKeyProblemFieldStillReads() throws {
+        let data = Data(#"{"state":"running","connected":0,"devices":[],"networks":[],"hidden":[]}"#.utf8)
+
+        let overview = try JSONDecoder().decode(SyncOverview.self, from: data)
+
+        XCTAssertNil(overview.keyProblem)
+        XCTAssertEqual(KeyProblemName(SyncKeyProblem.failed), .failed)
+        XCTAssertEqual(KeyProblemName(SyncKeyProblem.exhausted), .exhausted)
+    }
 }

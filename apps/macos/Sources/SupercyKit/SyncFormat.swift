@@ -93,6 +93,14 @@ public enum SyncFormat {
         }
     }
 
+    /// What to do about the group's key problem (shown under the state line).
+    public static func keyProblem(_ problem: KeyProblemName) -> String {
+        switch problem {
+        case .exhausted: return L10n.text(.syncKeyExhausted)
+        case .failed: return L10n.text(.syncKeyFailed)
+        }
+    }
+
     /// The menu bar menu's item ("Sync: On", "Sync: Paused", "Sync: Off"); `nil` before pairing.
     public static func menuTitle(_ state: SyncStateName) -> String? {
         switch state {

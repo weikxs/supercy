@@ -63,6 +63,14 @@ final class SyncFormatTests: XCTestCase {
         XCTAssertEqual(SyncFormat.state(.running, connected: 2), "Sync is on · 2 connected")
     }
 
+    func testAKeyProblemAsksToPairAgainInBothLanguages() {
+        XCTAssertTrue(SyncFormat.keyProblem(.exhausted).contains("Pair the devices again"))
+        XCTAssertTrue(SyncFormat.keyProblem(.failed).contains("pair the devices again"))
+        L10n.language = .chinese
+        XCTAssertTrue(SyncFormat.keyProblem(.exhausted).contains("重新配对"))
+        XCTAssertTrue(SyncFormat.keyProblem(.failed).contains("重新配对"))
+    }
+
     func testANetworkWithoutAGatewayAddressCannotBeIdentified() {
         let unknown = NetworkInfo(interface: "en0", name: nil, canApprove: false, approved: false)
         XCTAssertEqual(SyncFormat.network(unknown), "This network can't be identified (en0), so sync can't be used on it")
