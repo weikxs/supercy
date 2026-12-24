@@ -3,11 +3,13 @@
 //! `org.kde.StatusNotifierItem` title and tooltip. `x11::tray` only puts these on the bus; what
 //! the tray shows is decided here and tested without GTK.
 
+use std::collections::BTreeMap;
+
 use cy_ffi::{Settings, SyncState};
 
 use crate::preferences::{self, LANGUAGES, Preference, SEARCH_MODES, SHORTCUTS};
 use crate::strings::Strings;
-use crate::sync::menu::{self as sync_menu, SyncItem, SyncMenuState};
+use crate::sync::menu::{self as sync_menu, SYNC_ITEMS, SyncItem, SyncMenuState};
 
 /// The item's `Id` property.
 pub const ITEM_ID: &str = "supercy";
@@ -27,8 +29,9 @@ pub enum TrayAction {
     ToggleStartAtLogin,
     /// Clear the history (after asking).
     ClearHistory,
-    /// Record the copies of the ignored app at this index of the settings' list again.
-    RecordAgain(usize),
+    /// Record the copies of the ignored app with this [`app_key`] again (by name, so a list
+    /// that changed meanwhile never un-ignores another app).
+    RecordAgain(u32),
     /// An entry of the Sync submenu.
     Sync(SyncItem),
     /// Quit.
@@ -144,6 +147,10 @@ fn sync_items(state: &MenuState) -> Vec<MenuItem> {
     };
     let status = sync_menu::status_line(sync.status, strings);
     let mut items = vec![MenuItem::new(&status, Kind::Standard, None).enabled(false)];
+    if let Some(problem) = sync.key_problem {
+        let line = sync_menu::key_problem_line(problem, strings);
+        items.push(MenuItem::new(line, Kind::Standard, None).enabled(false));
+    }
     for entry in sync_menu::entries(sync) {
         if entry.separated {
             items.push(MenuItem::separator());
@@ -213,9 +220,17 @@ fn preferences_items(state: &MenuState) -> Vec<MenuItem> {
 /// The ignored apps, each ticked; choosing one records its copies again.
 fn ignored_items(apps: &[String]) -> Vec<MenuItem> {
     apps.iter()
-        .enumerate()
-        .map(|(index, app)| MenuItem::check(app, true, TrayAction::RecordAgain(index)))
+        .map(|app| MenuItem::check(app, true, TrayAction::RecordAgain(app_key(app))))
         .collect()
+}
+
+/// A stable number for the ignored app `name` (32-bit FNV-1a of its bytes): the same in every
+/// menu and every run, so a click names the app, not its place in the list.
+#[must_use]
+pub fn app_key(name: &str) -> u32 {
+    name.bytes().fold(0x811c_9dc5, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
 }
 
 /// A group of choices, exactly one of them chosen (the first when the settings match none).
@@ -284,12 +299,54 @@ pub struct Node {
     pub children: Vec<i32>,
 }
 
-/// The menu numbered for `DBusMenu`: the root is id 0, the entries follow in order, depth first.
-/// The menu's shape hardly ever changes (only when the settings or sync's state cannot be read),
-/// so an entry keeps its id across updates.
+/// The menu numbered for `DBusMenu`: the root is id 0. An entry that does something has the id
+/// of its action ([`action_id`]), whatever else the menu holds, so a click a tray host sends for
+/// a menu it showed earlier starts that action or, when the entry is gone, nothing. Separators,
+/// submenus and status lines are numbered in order from [`STRUCTURE_IDS`]; clicking them does
+/// nothing either way.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Menu {
+    /// The items, depth first.
     nodes: Vec<Node>,
+    /// Each item's id, in the same order.
+    ids: Vec<i32>,
+    /// Where each id's item is in `nodes`.
+    index: BTreeMap<i32, usize>,
+}
+
+/// Ids of the ignored apps' entries start here.
+const RECORD_AGAIN_IDS: i32 = 0x1_0000;
+/// Ids of entries without an action start here, above every action's.
+pub const STRUCTURE_IDS: i32 = 0x4000_0000;
+
+/// The fixed id of the entry that does `action`.
+#[must_use]
+pub fn action_id(action: TrayAction) -> i32 {
+    let position = |found: Option<usize>| i32::try_from(found.unwrap_or(0xff)).unwrap_or(0xff);
+    match action {
+        TrayAction::OpenHistory => 1,
+        TrayAction::Capture => 2,
+        TrayAction::TogglePause => 3,
+        TrayAction::ToggleStartAtLogin => 4,
+        TrayAction::ClearHistory => 5,
+        TrayAction::Quit => 6,
+        TrayAction::Sync(item) => 0x100 + position(SYNC_ITEMS.iter().position(|i| *i == item)),
+        TrayAction::Preference(Preference::Language(language)) => {
+            0x200 + position(LANGUAGES.iter().position(|l| *l == language))
+        }
+        TrayAction::Preference(Preference::Search(mode)) => {
+            0x300 + position(SEARCH_MODES.iter().position(|m| *m == mode))
+        }
+        TrayAction::Preference(Preference::Shortcut(shortcut)) => {
+            0x400 + position(SHORTCUTS.iter().position(|s| *s == shortcut))
+        }
+        TrayAction::Preference(Preference::PasteAutomatically) => 0x500,
+        TrayAction::Preference(Preference::PastePlainByDefault) => 0x501,
+        TrayAction::RecordAgain(key) => {
+            let span = (STRUCTURE_IDS - RECORD_AGAIN_IDS).unsigned_abs();
+            RECORD_AGAIN_IDS + i32::try_from(key % span).unwrap_or(0)
+        }
+    }
 }
 
 /// A subtree as `GetLayout` returns it.
@@ -307,7 +364,11 @@ impl Menu {
     /// Numbers `items` under a root.
     #[must_use]
     pub fn new(items: Vec<MenuItem>) -> Self {
-        let mut menu = Self { nodes: Vec::new() };
+        let mut menu = Self {
+            nodes: Vec::new(),
+            ids: Vec::new(),
+            index: BTreeMap::new(),
+        };
         menu.add(MenuItem::submenu("", items));
         menu
     }
@@ -315,33 +376,48 @@ impl Menu {
     /// Adds `item` and its submenu; returns its id.
     fn add(&mut self, mut item: MenuItem) -> i32 {
         let index = self.nodes.len();
+        let wanted = match item.action {
+            _ if index == 0 => 0,
+            Some(action) => action_id(action),
+            None => STRUCTURE_IDS.saturating_add(id_of(index)),
+        };
+        let id = self.free_id(wanted);
         let children = std::mem::take(&mut item.children);
         self.nodes.push(Node {
             item,
             children: Vec::new(),
         });
+        self.ids.push(id);
+        self.index.insert(id, index);
         let ids = children.into_iter().map(|child| self.add(child)).collect();
         if let Some(node) = self.nodes.get_mut(index) {
             node.children = ids;
         }
-        id_of(index)
+        id
+    }
+
+    /// `wanted`, or the next id after it no item has (two ignored apps whose keys meet).
+    fn free_id(&self, wanted: i32) -> i32 {
+        let mut id = wanted;
+        while self.index.contains_key(&id) {
+            id = id.checked_add(1).unwrap_or(1);
+        }
+        id
     }
 
     /// The item with `id`.
     #[must_use]
     pub fn node(&self, id: i32) -> Option<&Node> {
-        usize::try_from(id)
-            .ok()
-            .and_then(|index| self.nodes.get(index))
+        self.index.get(&id).and_then(|&index| self.nodes.get(index))
     }
 
-    /// Every id, in order.
-    pub fn ids(&self) -> impl Iterator<Item = i32> {
-        (0..self.nodes.len()).map(id_of)
+    /// Every id, depth first.
+    pub fn ids(&self) -> impl Iterator<Item = i32> + '_ {
+        self.ids.iter().copied()
     }
 
     /// What clicking the item with `id` does; `None` for a separator, a submenu, a grey entry
-    /// or an unknown id.
+    /// or an id this menu does not have (a stale click on an entry that is gone).
     #[must_use]
     pub fn action(&self, id: i32) -> Option<TrayAction> {
         let node = self.node(id)?;
@@ -439,6 +515,7 @@ mod tests {
             enabled: true,
             paused: false,
             networks: Vec::new(),
+            key_problem: None,
         }
     }
 
@@ -521,7 +598,10 @@ mod tests {
             .unwrap();
         assert_eq!(labels(&ignored.children), ["XTerm", "Calculator"]);
         assert_eq!(ignored.children[1].kind, Kind::Check(true));
-        assert_eq!(ignored.children[1].action, Some(TrayAction::RecordAgain(1)));
+        assert_eq!(
+            ignored.children[1].action,
+            Some(TrayAction::RecordAgain(app_key("Calculator")))
+        );
         assert_eq!(
             preferences.last().map(|item| item.label.as_str()),
             Some("Start at Login")
@@ -636,25 +716,120 @@ mod tests {
     }
 
     #[test]
-    fn ids_number_the_tree_depth_first_from_the_root() {
+    fn entries_are_numbered_by_their_action_and_the_rest_in_order() {
         let menu = Menu::new(items(&state()));
         let root = menu.node(0).unwrap();
         assert_eq!(root.children.len(), 10);
-        assert_eq!(root.children[0], 1);
+        assert_eq!(root.children[..3], [1, 2, 3]);
         assert_eq!(menu.node(1).unwrap().item.label, "Open History");
         assert_eq!(menu.node(2).unwrap().item.label, "Take Screenshot");
         assert_eq!(menu.node(3).unwrap().item.label, "Pause Recording");
-        // Preferences (5) comes right after the separator (4), and its submenu follows it.
-        assert_eq!(menu.node(5).unwrap().item.label, "Preferences");
-        assert_eq!(menu.node(6).unwrap().item.label, "Language");
-        assert_eq!(menu.node(7).unwrap().item.label, "System Language");
-        let ids: Vec<i32> = menu.ids().collect();
+        // The separator and Preferences have no action: numbered in order, depth first.
+        assert_eq!(root.children[3], STRUCTURE_IDS + 4);
+        assert_eq!(root.children[4], STRUCTURE_IDS + 5);
         assert_eq!(
-            ids,
-            (0..i32::try_from(ids.len()).unwrap()).collect::<Vec<_>>()
+            menu.node(STRUCTURE_IDS + 5).unwrap().item.label,
+            "Preferences"
         );
+        let ids: Vec<i32> = menu.ids().collect();
+        assert_eq!(ids[0], 0);
+        let unique: std::collections::BTreeSet<i32> = ids.iter().copied().collect();
+        assert_eq!(unique.len(), ids.len(), "every id once");
+        for id in ids {
+            if let Some(action) = menu.node(id).unwrap().item.action {
+                assert_eq!(id, action_id(action));
+            }
+        }
         assert!(menu.node(-1).is_none());
         assert!(menu.node(10_000).is_none());
+    }
+
+    #[test]
+    fn a_click_meant_for_an_earlier_menu_never_starts_another_action() {
+        // The menu shrinks: without settings the Preferences submenu has one entry, without sync
+        // state the Sync submenu has none. Every id the larger menu had is either the same
+        // action now or unknown.
+        let before = Menu::new(items(&MenuState {
+            sync: Some(sync_state(SyncState::Off)),
+            ..state()
+        }));
+        let after = Menu::new(items(&MenuState {
+            settings: None,
+            sync: None,
+            ..state()
+        }));
+        for id in before.ids() {
+            let then = before.node(id).unwrap().item.action;
+            match after.node(id) {
+                Some(node) if node.item.action.is_some() => assert_eq!(node.item.action, then),
+                Some(_) => assert_eq!(then, None, "id {id}"),
+                None => assert_eq!(after.action(id), None),
+            }
+        }
+        let (join, _) = find(&before, "Join a Device…");
+        assert_eq!(after.action(join), None, "the Sync submenu is empty now");
+        assert_eq!(
+            after.action(find(&before, "Quit Supercy").0),
+            Some(TrayAction::Quit)
+        );
+    }
+
+    #[test]
+    fn an_ignored_app_keeps_its_entry_when_another_leaves_the_list() {
+        let menu_with = |apps: &[&str]| {
+            let mut settings = settings();
+            settings.ignored_apps = apps.iter().map(|app| (*app).to_owned()).collect();
+            Menu::new(items(&MenuState {
+                settings: Some(settings),
+                ..state()
+            }))
+        };
+        let before = menu_with(&["XTerm", "Calculator"]);
+        let after = menu_with(&["Calculator"]);
+        let (xterm, _) = find(&before, "XTerm");
+        let (calculator, _) = find(&before, "Calculator");
+        assert_eq!(after.action(xterm), None, "no other app takes its place");
+        assert_eq!(
+            after.action(calculator),
+            Some(TrayAction::RecordAgain(app_key("Calculator")))
+        );
+        assert_eq!(find(&after, "Calculator").0, calculator);
+    }
+
+    #[test]
+    fn app_keys_are_stable_and_tell_names_apart() {
+        assert_eq!(app_key(""), 0x811c_9dc5);
+        assert_eq!(app_key("a"), 0xe40c_292c);
+        assert_ne!(app_key("XTerm"), app_key("Calculator"));
+    }
+
+    #[test]
+    fn colliding_ids_are_moved_to_a_free_one() {
+        let entry = |label: &str| MenuItem::standard(label, TrayAction::Quit);
+        let menu = Menu::new(vec![entry("one"), entry("two")]);
+        let ids: Vec<i32> = menu.ids().collect();
+        assert_eq!(ids, [0, 6, 7]);
+        assert_eq!(menu.node(7).unwrap().item.label, "two");
+    }
+
+    #[test]
+    fn a_key_problem_is_shown_under_the_sync_state() {
+        let mut sync = sync_state(SyncState::Running);
+        sync.key_problem = Some(cy_ffi::SyncKeyProblem::Exhausted);
+        let with_problem = items(&MenuState {
+            sync: Some(sync),
+            ..state()
+        });
+        let lines = &with_problem[7].children;
+        assert!(lines[0].label.starts_with("Sync: on"));
+        assert!(lines[1].label.contains("pair your devices again"));
+        assert!(!lines[1].enabled);
+        assert_eq!(lines[1].action, None);
+        let fine = items(&MenuState {
+            sync: Some(sync_state(SyncState::Running)),
+            ..state()
+        });
+        assert_eq!(fine[7].children.len() + 1, lines.len());
     }
 
     #[test]
@@ -681,8 +856,9 @@ mod tests {
         assert_eq!(menu.action(1), Some(TrayAction::OpenHistory));
         assert_eq!(menu.action(2), Some(TrayAction::Capture));
         assert_eq!(menu.action(3), Some(TrayAction::TogglePause));
-        assert_eq!(menu.action(4), None, "a separator");
-        assert_eq!(menu.action(5), None, "a submenu");
+        let root = menu.node(0).unwrap();
+        assert_eq!(menu.action(root.children[3]), None, "a separator");
+        assert_eq!(menu.action(root.children[4]), None, "a submenu");
         let (switch, _) = find(&menu, "Sync On");
         assert_eq!(menu.action(switch), None, "grey before pairing");
         let (join, _) = find(&menu, "Join a Device…");
@@ -702,12 +878,13 @@ mod tests {
             menu.properties(1, &[]).unwrap(),
             [("label", text("Open History"))]
         );
+        let root = menu.node(0).unwrap();
         assert_eq!(
-            menu.properties(4, &[]).unwrap(),
+            menu.properties(root.children[3], &[]).unwrap(),
             [("type", Value::Str("separator"))]
         );
         assert_eq!(
-            menu.properties(5, &[]).unwrap(),
+            menu.properties(root.children[4], &[]).unwrap(),
             [
                 ("label", text("Preferences")),
                 ("children-display", Value::Str("submenu"))
@@ -767,7 +944,8 @@ mod tests {
         assert_eq!(full.id, 0);
         assert_eq!(full.children.len(), 10);
         let preferences = &full.children[4];
-        assert_eq!(preferences.id, 5);
+        let (preferences_id, _) = find(&menu, "Preferences");
+        assert_eq!(preferences.id, preferences_id);
         assert_eq!(
             preferences.children.len(),
             9,
@@ -784,7 +962,7 @@ mod tests {
         );
 
         assert!(menu.layout(0, 0, &[]).unwrap().children.is_empty());
-        let sub = menu.layout(5, -1, &[]).unwrap();
+        let sub = menu.layout(preferences_id, -1, &[]).unwrap();
         assert_eq!(sub, *preferences);
         assert!(menu.layout(500, -1, &[]).is_none());
     }

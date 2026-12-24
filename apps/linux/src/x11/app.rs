@@ -273,7 +273,7 @@ impl App {
             TrayAction::Preference(preference) => self.change(preference),
             TrayAction::ToggleStartAtLogin => self.toggle_start_at_login(),
             TrayAction::ClearHistory => self.ask_to_clear(),
-            TrayAction::RecordAgain(index) => self.record_again(index),
+            TrayAction::RecordAgain(key) => self.record_again(key),
             TrayAction::Sync(item) => self.sync_menu(item),
             TrayAction::Quit => self.application.quit(),
         }

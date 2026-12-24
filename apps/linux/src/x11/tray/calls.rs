@@ -172,7 +172,7 @@ mod tests {
 
     use super::*;
     use crate::strings::Strings;
-    use crate::tray::{MenuState, items};
+    use crate::tray::{MenuState, STRUCTURE_IDS, items};
 
     fn menu(paused: bool) -> Menu {
         Menu::new(items(&MenuState {
@@ -273,7 +273,7 @@ mod tests {
                 .is_empty()
         );
         assert!(
-            call("Event", &one_event(4, "clicked"))
+            call("Event", &one_event(STRUCTURE_IDS + 4, "clicked"))
                 .unwrap()
                 .clicked
                 .is_empty()

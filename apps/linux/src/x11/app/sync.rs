@@ -117,6 +117,7 @@ impl App {
             enabled: settings.is_some_and(|settings| settings.sync_enabled),
             paused: settings.is_some_and(|settings| settings.sync_paused),
             networks: self.engine.networks().unwrap_or_default(),
+            key_problem: self.engine.sync_key_problem(),
         })
     }
 

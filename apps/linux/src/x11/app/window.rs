@@ -4,6 +4,7 @@
 use gtk4::gdk;
 
 use super::{App, PREVIEW_CHARS, TITLE_CHARS};
+use crate::tray::app_key;
 use crate::x11::popup::Row;
 use crate::x11::{hooks, log};
 
@@ -107,14 +108,19 @@ impl App {
         }
     }
 
-    /// Records the copies of the ignored app at `index` again.
-    pub(super) fn record_again(&self, index: usize) {
+    /// Records the copies of the ignored app with [`app_key`] `key` again; nothing when no app
+    /// in the list has it any more.
+    pub(super) fn record_again(&self, key: u32) {
         let Ok(mut settings) = self.engine.settings() else {
             return;
         };
-        if index >= settings.ignored_apps.len() {
+        let Some(index) = settings
+            .ignored_apps
+            .iter()
+            .position(|app| app_key(app) == key)
+        else {
             return;
-        }
+        };
         settings.ignored_apps.remove(index);
         if let Err(error) = self.engine.update_settings(settings) {
             log(&format!("the ignore list was not saved: {error}"));
