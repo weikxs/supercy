@@ -15,8 +15,9 @@ impl Slot {
     }
 
     /// When the slot ends, in Unix milliseconds.
+    #[cfg(test)]
     #[must_use]
-    pub const fn end_ms(self) -> u64 {
+    pub(crate) const fn end_ms(self) -> u64 {
         self.0.saturating_add(1).saturating_mul(SLOT_MS)
     }
 

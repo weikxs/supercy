@@ -1,7 +1,9 @@
 //! The start of a session, before any application data: both sides send their versions and every membership
-//! event at once, merge what they receive, and check both are still members. A side that finds itself or the
-//! other one outside the group hands the events to the layer above and closes. Only then does each side send
-//! its tag key envelopes; from there on the session carries application data.
+//! event at once, merge what they receive, and check both are still in the group, at least one of them a
+//! current member. A side that finds itself or the other one outside the group hands the events to the layer
+//! above and closes. Only then does each side send its tag key envelopes (none when one of the two is
+//! quarantined); from there on the session carries application data, or membership events only when one of
+//! the two is quarantined.
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use zeroize::Zeroizing;

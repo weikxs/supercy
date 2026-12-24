@@ -10,13 +10,20 @@ use cy_store::{Record, Space};
 use cy_sync::limits::MAX_WATERMARK_AHEAD_MS;
 use cy_sync::{
     CatchUpBatch, CatchUpRequest, DecodeError, Delivery, Hello, Instruction, Message, OpBody,
-    PauseReason, ReceiveContext, ReceiveCursor, Rejection, SeqCheck, SignedOp, merge, validate,
+    PauseReason, ReceiveContext, ReceiveCursor, Rejection, RequestAdmission, SeqCheck, SignedOp,
+    merge, validate,
 };
 use zeroize::Zeroizing;
 
+use super::apply::Applied;
 use super::codec::{read_u64, u64_value};
 use super::view::StoreView;
 use crate::{Engine, EngineError};
+
+/// How long after a budget ran out the operations it left for later are asked for again.
+pub(crate) const THROTTLED_RETRY_MS: u64 = 2_000;
+/// How long a catch-up request may go unanswered before a gap asks again.
+pub(crate) const REQUEST_RETRY_MS: u64 = 10_000;
 
 /// Why a session must close.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -39,8 +46,9 @@ pub enum SyncFault {
     /// The peer sent another device's operation (devices only send their own).
     #[error("the device forwarded another device's operation")]
     Forwarded,
-    /// The peer asked for catch-up batches faster than allowed
-    /// ([`cy_sync::budget::CATCH_UP_REQUESTS`]).
+    /// The peer asked for catch-up batches far faster than allowed (past
+    /// [`cy_sync::budget::IGNORED_CATCH_UP_REQUESTS`]; requests just past
+    /// [`cy_sync::budget::CATCH_UP_REQUESTS`] are only left unanswered).
     #[error("the device asked for its missed changes too often")]
     TooManyRequests,
     /// An operation only a faulty or malicious member sends.
@@ -64,6 +72,10 @@ pub struct SyncReport {
     /// Deletes and clears left for later because they are stamped ahead of this device's clock
     /// (they are taken once it caught up; see [`Rejection::WatermarkAhead`]).
     pub deferred: u32,
+    /// When to ask the peer again for what was left for later (throttled or deferred): the
+    /// runtime then sends it [`Engine::sync_catch_up`], unless the session ended. `None` when
+    /// nothing was left for later.
+    pub retry_at_ms: Option<u64>,
     /// The peer was paused just now, and why (the user is told; the session closes).
     pub paused: Option<PauseReason>,
     /// The session must close, and why.
@@ -82,6 +94,11 @@ impl SyncReport {
             fault: Some(fault),
             ..Self::default()
         }
+    }
+
+    /// Asks for a retry at `at_ms`, or earlier if one was asked for already.
+    fn retry_at(&mut self, at_ms: u64) {
+        self.retry_at_ms = Some(self.retry_at_ms.map_or(at_ms, |earlier| earlier.min(at_ms)));
     }
 }
 
@@ -177,9 +194,9 @@ impl Engine {
     }
 
     /// Answers a hello or catch-up request within the peer's request budget. Each answer reads
-    /// this device's operation log under the engine lock and sends up to a full batch, so a peer
-    /// that keeps asking (an honest one asks again only after a batch arrived) has its session
-    /// closed instead of being answered.
+    /// this device's operation log under the engine lock and sends up to a full batch, so a
+    /// request over the budget is left unanswered (an honest peer asks again a while later), and
+    /// a peer that keeps asking far beyond it has its session closed.
     fn answer_catch_up(
         &mut self,
         peer: DeviceId,
@@ -187,11 +204,14 @@ impl Engine {
         now_ms: u64,
         report: &mut SyncReport,
     ) -> Result<(), EngineError> {
-        if !self.sync_mut()?.requests.admit(peer, now_ms) {
-            report.fault = Some(SyncFault::TooManyRequests);
-            return Ok(());
+        match self.sync_mut()?.requests.admit(peer, now_ms) {
+            RequestAdmission::Answer => self.reply_catch_up(peer, after_seq, now_ms, report),
+            RequestAdmission::Ignore => Ok(()),
+            RequestAdmission::Refuse => {
+                report.fault = Some(SyncFault::TooManyRequests);
+                Ok(())
+            }
         }
-        self.reply_catch_up(peer, after_seq, now_ms, report)
     }
 
     fn receive_live(
@@ -209,9 +229,14 @@ impl Engine {
         match cursor.check(peer, op.seq) {
             SeqCheck::Seen => Ok(()),
             SeqCheck::Gap { after } => {
+                // One request at a time: a gap asks again only once its batch arrived, or the
+                // request went unanswered for a while (the peer left it for later).
                 let session = self.sync_mut()?.sessions.entry(peer).or_default();
-                if !session.asked {
-                    session.asked = true;
+                let waiting = session
+                    .asked_at_ms
+                    .is_some_and(|at| now_ms < at.saturating_add(REQUEST_RETRY_MS));
+                if !waiting {
+                    session.asked_at_ms = Some(now_ms);
                     push_frames(
                         report,
                         &Message::CatchUpRequest(CatchUpRequest { after_seq: after }),
@@ -236,7 +261,11 @@ impl Engine {
         now_ms: u64,
         report: &mut SyncReport,
     ) -> Result<(), EngineError> {
-        self.sync_mut()?.sessions.entry(peer).or_default().asked = false;
+        self.sync_mut()?
+            .sessions
+            .entry(peer)
+            .or_default()
+            .asked_at_ms = None;
         let mut through = self.cursor(peer)?.received(peer);
         for op in batch.ops {
             if op.author != peer {
@@ -257,7 +286,11 @@ impl Engine {
         through = through.max(batch.through_seq);
         self.save_cursor(peer, through)?;
         if batch.more {
-            self.sync_mut()?.sessions.entry(peer).or_default().asked = true;
+            self.sync_mut()?
+                .sessions
+                .entry(peer)
+                .or_default()
+                .asked_at_ms = Some(now_ms);
             push_frames(
                 report,
                 &Message::CatchUpRequest(CatchUpRequest { after_seq: through }),
@@ -282,8 +315,10 @@ impl Engine {
             .is_err()
         {
             report.throttled += 1;
+            report.retry_at(now_ms.saturating_add(THROTTLED_RETRY_MS));
             return Ok(Outcome::Throttled);
         }
+        let stamp = op.body.stamp();
         let verified = {
             let sync = self.sync.as_deref().ok_or(EngineError::SyncNotSetUp)?;
             let members = sync.group.members();
@@ -300,8 +335,14 @@ impl Engine {
             Ok(verified) => verified,
             Err(rejection) if rejection.is_deferred() => {
                 // Not applied and not advanced past: the batch stops here and the operation
-                // comes again with the next catch-up, by when this clock has caught up.
+                // comes again with the catch-up asked for once this clock has caught up.
                 report.deferred += 1;
+                report.retry_at(
+                    stamp
+                        .wall_ms()
+                        .saturating_sub(MAX_WATERMARK_AHEAD_MS)
+                        .max(now_ms.saturating_add(1)),
+                );
                 return Ok(Outcome::Throttled);
             }
             Err(rejection) => return Ok(rejected(rejection, report)),
@@ -310,7 +351,6 @@ impl Engine {
             report.dropped += 1;
             return Ok(Outcome::Done);
         }
-        let stamp = verified.body.stamp();
         let destructive = verified.body.is_destructive();
         let is_redirect = matches!(verified.body, OpBody::Redirect { .. });
         let view = StoreView::new(&self.store, &self.summaries);
@@ -332,7 +372,10 @@ impl Engine {
         } else {
             None
         };
-        let applied = self.apply_instructions(instructions, Some(peer), now_ms)?;
+        let pausing = deletes
+            .map(|reason| self.pausing_write(peer, reason))
+            .transpose()?;
+        let applied = self.apply_instructions(instructions, Some(peer), pausing, now_ms)?;
         report.dropped += applied.refused_pending;
         // The clock follows the peer's stamp only as far as a delete may be ahead: a peer that
         // stamps a use minutes ahead must not drag this device's later deletes and clears that
@@ -356,6 +399,19 @@ impl Engine {
             }
         }
         report.added.retain(|id| self.summaries.contains_key(id));
+        self.settle_pause(peer, deletes, &applied, now_ms, report)
+    }
+
+    /// Pauses `peer` when the operation just applied deleted (`deletes`) or pushed out too much
+    /// of this device's own history.
+    fn settle_pause(
+        &mut self,
+        peer: DeviceId,
+        deletes: Option<PauseReason>,
+        applied: &Applied,
+        now_ms: u64,
+        report: &mut SyncReport,
+    ) -> Result<Outcome, EngineError> {
         let own_evicted = applied.evicted.iter().filter(|e| !e.remote).count();
         // Counting what is left scans the history: only when this operation pushed some out.
         let own_remaining = if own_evicted > 0 {
@@ -368,10 +424,18 @@ impl Engine {
             let evicted = u64::try_from(own_evicted).unwrap_or(u64::MAX);
             sync.watch.note_evictions(peer, evicted, remaining, now_ms)
         });
-        if let Some(reason) = deletes.or(evictions) {
+        if let Some(reason) = deletes {
+            // Stored with the operation that made it.
             sync.paused_peers.insert(peer, reason);
             report.paused = Some(reason);
-            self.save_paused_peers()?;
+            return Ok(Outcome::Stop);
+        }
+        if let Some(reason) = evictions {
+            // Known only once the operation was applied: stored first, then taken.
+            report.paused = Some(reason);
+            let stored = self.pausing_write(peer, reason)?;
+            self.store.apply_sync(vec![stored], None)?;
+            self.sync_mut()?.paused_peers.insert(peer, reason);
             return Ok(Outcome::Stop);
         }
         Ok(Outcome::Done)

@@ -125,7 +125,6 @@ pub struct PairingWindow {
     accepted_ms: u64,
     phase_ms: u64,
     last_activity_ms: u64,
-    last_keepalive_ms: u64,
     connections: u8,
     wrong_codes: u8,
     guessed: bool,
@@ -156,7 +155,6 @@ impl PairingWindow {
             accepted_ms: now_ms,
             phase_ms: now_ms,
             last_activity_ms: now_ms,
-            last_keepalive_ms: now_ms,
             connections: 0,
             wrong_codes: 0,
             guessed: false,
@@ -185,15 +183,10 @@ impl PairingWindow {
         )
     }
 
-    /// Time left until the window expires, for the countdown and the announcement.
-    #[must_use]
-    pub fn remaining_ms(&self, now_ms: u64) -> u64 {
-        (self.opened_ms + self.wait_ms).saturating_sub(now_ms)
-    }
-
     /// Wrong codes still allowed in this window.
+    #[cfg(test)]
     #[must_use]
-    pub fn code_attempts_left(&self) -> u8 {
+    pub(crate) fn code_attempts_left(&self) -> u8 {
         CODE_ATTEMPTS - self.wrong_codes
     }
 
@@ -266,7 +259,6 @@ impl PairingWindow {
             }
             self.status = WindowStatus::AwaitingPerson;
             self.phase_ms = now_ms;
-            self.last_keepalive_ms = now_ms;
         }
     }
 
@@ -278,23 +270,11 @@ impl PairingWindow {
         }
     }
 
-    /// Data moved while exchanging the group.
+    /// Data moved while exchanging the group: [`CloseReason::DataIdle`] counts from the last move.
     pub fn activity(&mut self, now_ms: u64) {
         if self.status == WindowStatus::Exchanging {
             self.last_activity_ms = now_ms;
         }
-    }
-
-    /// Whether a keepalive should be sent now.
-    #[must_use]
-    pub fn keepalive_due(&self, now_ms: u64) -> bool {
-        self.status == WindowStatus::AwaitingPerson
-            && now_ms.saturating_sub(self.last_keepalive_ms) >= self.timers.keepalive_ms
-    }
-
-    /// A keepalive was sent.
-    pub fn keepalive_sent(&mut self, now_ms: u64) {
-        self.last_keepalive_ms = now_ms;
     }
 
     /// The session finished.

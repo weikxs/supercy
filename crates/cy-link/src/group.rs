@@ -2,15 +2,16 @@
 //! storing it.
 //!
 //! A [`Group`] is a value: every change returns a new group, which the layer above stores and announces
-//! through [`crate::MembershipListener`]. The founder is pinned when the group is created and travels with
+//! from what pairing and sync return. The founder is pinned when the group is created and travels with
 //! it, so no later event can found the group again.
 
 use std::fmt;
 
 use ciborium::Value;
 use cy_model::{Hlc, HlcClock};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
+use crate::channel::message::wipe;
 use crate::identity::{DeviceId, Identity, NewDevice, device_tag, short_fingerprint};
 use crate::membership::codec::{event_from_value, event_to_value, field, fixed, int};
 use crate::membership::{
@@ -404,19 +405,6 @@ fn decode(value: &Value) -> Result<Group, GroupError> {
             .map(|e| event_from_value(e.clone()))
             .collect::<Result<_, _>>()?,
     })
-}
-
-/// Overwrites byte strings in a value that held a key.
-fn wipe(value: &mut Value) {
-    match value {
-        Value::Bytes(bytes) => bytes.zeroize(),
-        Value::Array(items) => items.iter_mut().for_each(wipe),
-        Value::Map(pairs) => pairs.iter_mut().for_each(|(k, v)| {
-            wipe(k);
-            wipe(v);
-        }),
-        _ => {}
-    }
 }
 
 #[cfg(test)]

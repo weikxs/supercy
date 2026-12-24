@@ -15,7 +15,7 @@
 //! (with an earlier stamp, say) and pass for the device that added it.
 //!
 //! Nothing about the group or either device's long-term keys is sent before the code is checked. Nothing is
-//! stored here: each side hands the new group to its [`MembershipListener`] and returns it.
+//! stored here: each side returns the new group for the layer above to keep.
 
 use std::time::Duration;
 
@@ -23,7 +23,6 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::channel::SecureChannel;
 use crate::channel::message::{ErrorCode, Message};
-use crate::group::Group;
 use crate::identity::{DeviceId, full_fingerprint};
 use crate::membership::Platform;
 
@@ -36,18 +35,6 @@ use pair_data::PairData;
 
 /// How long to wait for the other side to close after the last message.
 pub(crate) const LINGER: Duration = Duration::from_secs(1);
-
-/// Told when a pairing changed the group, so the layer above can store it.
-pub trait MembershipListener: Send + Sync {
-    /// The group changed; `group` is the new value to keep.
-    fn membership_changed(&self, group: &Group);
-}
-
-impl<F: Fn(&Group) + Send + Sync> MembershipListener for F {
-    fn membership_changed(&self, group: &Group) {
-        self(group);
-    }
-}
 
 /// The other device, as shown to the person deciding.
 #[derive(Debug, Clone, PartialEq, Eq)]

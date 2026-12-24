@@ -12,7 +12,7 @@ use cy_annotate::{AnnotateError, BaseImage, Document, Editor, Font, STYLE_CONSTA
 use crate::annotation_types::ids;
 use crate::{
     AnnotationCommand, AnnotationPoint, AnnotationRect, AnnotationShape, ExportImageFormat,
-    FileNameParts, RenderedRegion,
+    RenderedRegion,
 };
 
 /// What went wrong in the editor, with a message the shell can show. Messages never contain
@@ -55,7 +55,7 @@ pub enum AnnotationError {
         /// What happened.
         message: String,
     },
-    /// The image could not be exported, or the file name is not valid.
+    /// The image could not be exported.
     #[error("{message}")]
     Export {
         /// What happened.
@@ -74,9 +74,7 @@ impl From<AnnotateError> for AnnotationError {
             AnnotateError::LimitExceeded => Self::LimitExceeded { message },
             AnnotateError::InvalidDocument => Self::InvalidDocument { message },
             AnnotateError::InvalidFont => Self::InvalidFont { message },
-            AnnotateError::Encode
-            | AnnotateError::InvalidQuality
-            | AnnotateError::InvalidFileName => Self::Export { message },
+            AnnotateError::Encode | AnnotateError::InvalidQuality => Self::Export { message },
             _ => Self::InvalidInput { message },
         }
     }
@@ -325,44 +323,4 @@ pub fn annotation_style_constants() -> AnnotationStyleConstants {
         hit_tolerance: c.hit_tolerance,
         round_caps: c.round_caps,
     }
-}
-
-/// Expands a file name template (`{date}`, `{time}`, `{n}`) into a safe file name with the
-/// format's extension.
-///
-/// # Errors
-///
-/// `Export` for an impossible date or time.
-#[uniffi::export]
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "UniFFI hands over owned values"
-)]
-pub fn annotation_file_name(
-    template: String,
-    parts: FileNameParts,
-    format: ExportImageFormat,
-) -> Result<String, AnnotationError> {
-    Ok(cy_annotate::expand_file_name(
-        &template,
-        &parts.into(),
-        format.into(),
-    )?)
-}
-
-/// Joins an absolute folder and a plain file name, after checking both.
-///
-/// # Errors
-///
-/// `Export` for a relative folder or a name with separators.
-#[uniffi::export]
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "UniFFI hands over owned values"
-)]
-pub fn annotation_target_path(
-    folder: String,
-    file_name: String,
-) -> Result<String, AnnotationError> {
-    Ok(cy_annotate::target_path(&folder, &file_name)?)
 }

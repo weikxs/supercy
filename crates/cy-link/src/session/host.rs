@@ -88,27 +88,40 @@ pub trait SessionHost: Send + Sync + 'static {
     }
 }
 
-/// One item for the host.
+/// One item for the host. A group or a ring comes with its version: the count of changes it follows.
 pub(crate) enum Delivery {
     Up(DeviceId),
     Down(DeviceId, EndReason),
     Frame(DeviceId, Zeroizing<Vec<u8>>),
-    Members(Box<Group>),
+    Members(u64, Box<Group>),
     Removed(BTreeSet<DeviceId>),
-    Keys(Box<TagKeyRing>),
+    Keys(u64, Box<TagKeyRing>),
     RotationFailed(SyncError),
 }
 
-/// Hands queued items to the host, in order, until every sender is gone.
+/// Hands queued items to the host, in order, until every sender is gone. A group or a ring older than
+/// one already handed over is left out: two changes made at once may be queued in either order, and the
+/// host stores what it is given.
 pub(crate) async fn deliver(host: &dyn SessionHost, mut queue: mpsc::Receiver<Delivery>) {
+    let (mut group_version, mut ring_version) = (0, 0);
     while let Some(item) = queue.recv().await {
         match item {
             Delivery::Up(peer) => host.peer_up(peer),
             Delivery::Down(peer, reason) => host.peer_down(peer, reason),
             Delivery::Frame(peer, frame) => host.frame(peer, frame),
-            Delivery::Members(group) => host.membership_changed(&group),
+            Delivery::Members(version, group) => {
+                if version > group_version {
+                    group_version = version;
+                    host.membership_changed(&group);
+                }
+            }
             Delivery::Removed(by) => host.removed(&by),
-            Delivery::Keys(ring) => host.tag_keys_changed(&ring),
+            Delivery::Keys(version, ring) => {
+                if version > ring_version {
+                    ring_version = version;
+                    host.tag_keys_changed(&ring);
+                }
+            }
             Delivery::RotationFailed(error) => host.tag_key_rotation_failed(error),
         }
     }
@@ -167,5 +180,59 @@ impl PeerSender {
             mpsc::error::TrySendError::Full(_) => SendError::Full,
             mpsc::error::TrySendError::Closed(_) => SendError::Closed,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+    use crate::session::testing::{NOW_MS, founded, two_members};
+
+    /// A host that records the sizes of the groups and the epochs of the rings it is given.
+    #[derive(Default)]
+    struct Stored(Mutex<Vec<(usize, u32)>>);
+
+    impl SessionHost for Stored {
+        fn peer_up(&self, _: DeviceId) {}
+        fn peer_down(&self, _: DeviceId, _: EndReason) {}
+        fn frame(&self, _: DeviceId, _: Zeroizing<Vec<u8>>) {}
+        fn removed(&self, _: &BTreeSet<DeviceId>) {}
+
+        fn membership_changed(&self, group: &Group) {
+            self.0.lock().unwrap().push((group.events().len(), 0));
+        }
+
+        fn tag_keys_changed(&self, ring: &TagKeyRing) {
+            self.0.lock().unwrap().push((0, ring.current_epoch()));
+        }
+    }
+
+    #[tokio::test]
+    async fn an_older_group_or_ring_queued_after_a_newer_one_is_left_out() {
+        let (older, founder) = founded();
+        let (newer, _, _) = two_members();
+        let ring = TagKeyRing::from_group(&older, NOW_MS);
+        let (rotated, _) = ring.rotated(&founder, &older, NOW_MS).unwrap();
+        let (queue, items) = mpsc::channel(8);
+        for item in [
+            Delivery::Members(2, Box::new(newer.clone())),
+            Delivery::Members(1, Box::new(older.clone())),
+            Delivery::Keys(2, Box::new(rotated)),
+            Delivery::Keys(1, Box::new(ring)),
+            Delivery::Members(3, Box::new(older.clone())),
+        ] {
+            queue.send(item).await.unwrap();
+        }
+        drop(queue);
+        let host = Stored::default();
+
+        deliver(&host, items).await;
+
+        assert_eq!(
+            *host.0.lock().unwrap(),
+            vec![(newer.events().len(), 0), (0, 1), (older.events().len(), 0)]
+        );
     }
 }

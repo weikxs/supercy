@@ -326,10 +326,8 @@ fn engines_pair_sync_remove_and_stop_through_the_ffi() {
     let hidden = pc.engine.recently_hidden().unwrap();
     assert_eq!(hidden[0].item.id, id);
     assert_eq!(hidden[0].deleted_by_name.as_deref(), Some("Demo Mac"));
-    assert_eq!(pc.engine.hidden_count().unwrap(), 1);
     pc.engine.restore_hidden(id.clone(), now_ms()).unwrap();
     assert!(pc.engine.recently_hidden().unwrap().is_empty());
-    assert_eq!(pc.engine.hidden_count().unwrap(), 0);
 
     // A third device paired by the Mac: every member hears of it (T9).
     let (laptop_seen, _) = pair(&mac, &laptop, "Demo Laptop");

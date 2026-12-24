@@ -35,21 +35,18 @@ mod testing;
 mod types;
 
 pub use annotation::{
-    AnnotationDocument, AnnotationError, AnnotationStyleConstants, annotation_file_name,
-    annotation_style_constants, annotation_target_path,
+    AnnotationDocument, AnnotationError, AnnotationStyleConstants, annotation_style_constants,
 };
 pub use annotation_types::{
     AnnotationColor, AnnotationCommand, AnnotationPoint, AnnotationRect, AnnotationShape,
-    AnnotationShapeKind, AnnotationStyle, ExportImageFormat, FileNameParts, RenderedRegion,
-    ResizeHandle,
+    AnnotationShapeKind, AnnotationStyle, ExportImageFormat, RenderedRegion, ResizeHandle,
 };
 pub use engine::{
     PauseStatus, SupercyEngine, check_ignore_pattern, core_version, query_error, thumbnail_type,
 };
 pub use error::{KeystoreError, SupercyError};
 pub use images::{
-    CapturedImage, ImageOrigin, SavedAnnotation, annotation_source_id, max_saved_pins_bytes,
-    max_screenshot_bytes, screenshot_source_id,
+    CapturedImage, ImageOrigin, SavedAnnotation, annotation_source_id, screenshot_source_id,
 };
 pub use keystore::Keystore;
 pub use observer::{PairingObserver, SyncObserver};

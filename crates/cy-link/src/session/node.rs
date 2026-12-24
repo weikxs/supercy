@@ -95,17 +95,15 @@ pub struct SyncNode {
 }
 
 impl SyncNode {
-    /// Starts sync: listens and announces at once when a card is on an approved network.
+    /// Starts sync: listens and announces at once when a card is on an approved network. A quarantined
+    /// device starts too, with sessions that carry only membership events until a member confirms it.
     ///
     /// # Errors
     ///
-    /// Returns [`SyncError::NotAMember`] when this device is not a current member of the group.
+    /// Returns [`SyncError::NotAMember`] when this device is neither a current member of the group nor
+    /// quarantined in it.
     pub async fn start(config: SyncConfig, host: Arc<dyn SessionHost>) -> Result<Self, SyncError> {
-        if !config
-            .group
-            .members()
-            .is_member(config.identity.device_id())
-        {
+        if !shared::is_in_group(&config.group.members(), config.identity.device_id()) {
             return Err(SyncError::NotAMember);
         }
         let (host_queue, host_items) = mpsc::channel(HOST_QUEUE);
@@ -158,13 +156,14 @@ impl SyncNode {
         self.shared.port()
     }
 
-    /// The members with a session now.
+    /// The members with a session that carries application data now.
     #[must_use]
     pub fn peers(&self) -> Vec<DeviceId> {
-        self.shared.peers()
+        self.shared.data_peers()
     }
 
-    /// Sends frames to `peer` over its current session; `None` when there is none.
+    /// Sends frames to `peer` over its current session; `None` when there is none, or it carries only
+    /// membership events (one of the two is quarantined).
     #[must_use]
     pub fn sender(&self, peer: DeviceId) -> Option<PeerSender> {
         self.shared

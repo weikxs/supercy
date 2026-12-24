@@ -4,9 +4,14 @@
 //! Each peer with a session has a writer task fed through a bounded queue; frames are queued
 //! while the engine is locked, so they leave in the order the engine made them. The queue only
 //! holds what the engine already decided to send (its own operations and catch-up batches,
-//! within its budgets). A peer that does not read what it is sent while asking for more would
-//! otherwise make it grow without bound: when the queue is full the session is closed instead
-//! (the peer catches up from where it is when it connects again).
+//! within its budgets). New operations wait while the queue is full: the engine's outbox is read
+//! again once a message left it, so a burst of copies on a slow link only delays them. Replies
+//! the peer asked for are different: a peer that does not read what it is sent while asking for
+//! more would make the queue grow without bound, so when replies find it full the session is
+//! closed instead (the peer catches up from where it is when it connects again).
+//!
+//! Operations the engine left for later (over a budget, or stamped ahead of this clock) are
+//! asked for again when the engine says they can be taken ([`cy_engine::SyncReport`]).
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, Weak};
@@ -57,8 +62,10 @@ impl SessionHost for Host {
     }
 
     fn frame(&self, peer: DeviceId, frame: Zeroizing<Vec<u8>>) {
-        if let Some((engine, hub)) = self.parts() {
-            hub.receive(&engine, peer, &frame);
+        if let Some((engine, hub)) = self.parts()
+            && let Some(at_ms) = hub.receive(&engine, peer, &frame)
+        {
+            hub.schedule_retry(&engine, peer, at_ms);
         }
     }
 
@@ -111,9 +118,14 @@ impl SessionHost for Host {
 }
 
 impl SyncHub {
-    fn connect_peer(self: &Arc<Self>, engine: &Mutex<Engine>, peer: DeviceId) {
+    fn connect_peer(self: &Arc<Self>, engine: &Arc<Mutex<Engine>>, peer: DeviceId) {
         let (queue, frames) = mpsc::channel(WRITER_QUEUE);
-        tokio::spawn(write_loop(Arc::downgrade(self), peer, frames));
+        tokio::spawn(write_loop(
+            Arc::downgrade(self),
+            Arc::downgrade(engine),
+            peer,
+            frames,
+        ));
         let hello = {
             let mut engine = lock(engine);
             let hello = engine.sync_hello(peer);
@@ -137,13 +149,16 @@ impl SyncHub {
             let mut engine = lock(engine);
             engine.sync_session_closed(peer);
             lock(&self.writers).remove(&peer);
+            lock(&self.outbox_waiting).remove(&peer);
+            lock(&self.retries).remove(&peer);
         }
         self.seen(peer, SystemClock.now_ms());
         self.state_changed(engine);
     }
 
-    /// One frame from `peer`: the engine merges it, replies and new operations go back.
-    fn receive(&self, engine: &Mutex<Engine>, peer: DeviceId, frame: &[u8]) {
+    /// One frame from `peer`: the engine merges it, replies and new operations go back. Returns
+    /// when to ask the peer again for what the engine left for later, if anything.
+    fn receive(&self, engine: &Mutex<Engine>, peer: DeviceId, frame: &[u8]) -> Option<u64> {
         let now = SystemClock.now_ms();
         self.seen(peer, now);
         let (report, to_clipboard, overflowed) = {
@@ -151,7 +166,7 @@ impl SyncHub {
             let Ok(mut report) = engine.receive_sync(peer, frame, now) else {
                 drop(engine);
                 self.refuse(peer);
-                return;
+                return None;
             };
             let mut overflowed = false;
             let writer = lock(&self.writers).get(&peer).cloned();
@@ -161,7 +176,7 @@ impl SyncHub {
                     overflowed = !enqueue(&writer, replies);
                 }
                 if !overflowed && !report.closes_session() {
-                    overflowed = !queue_outbox(&mut engine, peer, &writer);
+                    self.queue_outbox(&mut engine, peer, &writer);
                 }
             }
             (
@@ -170,9 +185,22 @@ impl SyncHub {
                 overflowed,
             )
         };
-        if report.closes_session() || overflowed {
+        let closes = report.closes_session() || overflowed;
+        if closes {
             self.refuse(peer);
         }
+        self.tell_received(engine, peer, &report, to_clipboard);
+        report.retry_at_ms.filter(|_| !closes)
+    }
+
+    /// Tells the shell what a received frame changed.
+    fn tell_received(
+        &self,
+        engine: &Mutex<Engine>,
+        peer: DeviceId,
+        report: &cy_engine::SyncReport,
+        to_clipboard: bool,
+    ) {
         let Some(observer) = self.observer() else {
             return;
         };
@@ -243,9 +271,80 @@ impl SyncHub {
             .map(|(peer, writer)| (*peer, writer.clone()))
             .collect();
         for (peer, writer) in writers {
-            if !queue_outbox(engine, peer, &writer) {
-                self.refuse(peer);
+            self.queue_outbox(engine, peer, &writer);
+        }
+    }
+
+    /// Queues the operations `peer` has not been sent yet, as one message. Call with the engine
+    /// locked. With the writer's queue full they wait: the engine's outbox is read again once a
+    /// message left the queue ([`Self::resume_outbox`]), so nothing is lost and the session
+    /// stays.
+    fn queue_outbox(&self, engine: &mut Engine, peer: DeviceId, writer: &mpsc::Sender<Frames>) {
+        // Every producer holds the engine lock, and the writer only takes from the queue: room
+        // seen here is still there for the send below.
+        if writer.capacity() == 0 {
+            lock(&self.outbox_waiting).insert(peer);
+            return;
+        }
+        if let Ok(frames) = engine.sync_outbox(peer)
+            && !frames.is_empty()
+        {
+            let _ = writer.try_send(frames);
+        }
+    }
+
+    /// After a message left `peer`'s queue: queues the operations that waited for room.
+    fn resume_outbox(&self, engine: &Mutex<Engine>, peer: DeviceId) {
+        if !lock(&self.outbox_waiting).remove(&peer) {
+            return;
+        }
+        let mut engine = lock(engine);
+        let writer = lock(&self.writers).get(&peer).cloned();
+        if let Some(writer) = writer {
+            self.queue_outbox(&mut engine, peer, &writer);
+        }
+    }
+
+    /// Asks `peer` again at `at_ms` for what the engine left for later, unless an earlier ask is
+    /// due already.
+    fn schedule_retry(self: &Arc<Self>, engine: &Arc<Mutex<Engine>>, peer: DeviceId, at_ms: u64) {
+        {
+            let mut retries = lock(&self.retries);
+            if retries.get(&peer).is_some_and(|due| *due <= at_ms) {
+                return;
             }
+            retries.insert(peer, at_ms);
+        }
+        let delay = Duration::from_millis(at_ms.saturating_sub(SystemClock.now_ms()));
+        let (hub, engine) = (Arc::downgrade(self), Arc::downgrade(engine));
+        tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            if let (Some(hub), Some(engine)) = (hub.upgrade(), engine.upgrade()) {
+                hub.retry(&engine, peer, at_ms);
+            }
+        });
+    }
+
+    /// Sends `peer` the catch-up request asked for at `at_ms`, if it is still the one due and
+    /// the session is still there.
+    fn retry(&self, engine: &Mutex<Engine>, peer: DeviceId, at_ms: u64) {
+        {
+            let mut retries = lock(&self.retries);
+            if retries.get(&peer) != Some(&at_ms) {
+                return;
+            }
+            retries.remove(&peer);
+        }
+        let mut engine = lock(engine);
+        let Some(writer) = lock(&self.writers).get(&peer).cloned() else {
+            return;
+        };
+        if let Ok(frames) = engine.sync_catch_up(peer, SystemClock.now_ms())
+            && !frames.is_empty()
+            && !enqueue(&writer, frames)
+        {
+            drop(engine);
+            self.refuse(peer);
         }
     }
 
@@ -290,22 +389,23 @@ fn enqueue(writer: &mpsc::Sender<Frames>, frames: Frames) -> bool {
     )
 }
 
-/// Queues the operations `peer` has not been sent yet; `false` when the writer's queue is full.
-fn queue_outbox(engine: &mut Engine, peer: DeviceId, writer: &mpsc::Sender<Frames>) -> bool {
-    match engine.sync_outbox(peer) {
-        Ok(frames) if !frames.is_empty() => enqueue(writer, frames),
-        _ => true,
-    }
-}
-
-/// Sends the frames queued for `peer`, in order, until the session ends.
-async fn write_loop(hub: Weak<SyncHub>, peer: DeviceId, mut queue: mpsc::Receiver<Frames>) {
+/// Sends the frames queued for `peer`, in order, until the session ends. After each message,
+/// the operations that waited for room in the queue are queued.
+async fn write_loop(
+    hub: Weak<SyncHub>,
+    engine: Weak<Mutex<Engine>>,
+    peer: DeviceId,
+    mut queue: mpsc::Receiver<Frames>,
+) {
     let mut sender = None;
     while let Some(frames) = queue.recv().await {
         for frame in frames {
             if !send_one(&hub, peer, &mut sender, frame).await {
                 return;
             }
+        }
+        if let (Some(hub), Some(engine)) = (hub.upgrade(), engine.upgrade()) {
+            hub.resume_outbox(&engine, peer);
         }
     }
 }
@@ -329,8 +429,16 @@ async fn send_one(
             return false;
         };
         match current.send(frame.clone()).await {
-            // A frame over the limit is a bug in the engine; it is left out, not retried.
-            Ok(()) | Err(SendError::TooLarge) => return true,
+            Ok(()) => return true,
+            // A frame over the limit is a bug in the engine. It counts as sent there, so the
+            // session closes rather than go on without it: the peer catches up from where it is
+            // when it connects again.
+            Err(SendError::TooLarge) => {
+                if let Some(hub) = hub.upgrade() {
+                    hub.refuse(peer);
+                }
+                return false;
+            }
             Err(SendError::Full | SendError::Closed) => *sender = None,
         }
     }
@@ -376,6 +484,27 @@ mod tests {
         assert_eq!(*lock(&hub.key_problem), Some(crate::SyncKeyProblem::Failed));
         host.tag_keys_changed(&TagKeyRing::from_group(&group, 60_000));
         assert_eq!(*lock(&hub.key_problem), None);
+    }
+
+    #[test]
+    fn new_operations_wait_for_room_instead_of_closing_the_session() {
+        let hub = SyncHub::default();
+        let dir = tempfile::tempdir().unwrap();
+        let keys = cy_platform::MemoryKeyStore::new();
+        let engine = Mutex::new(Engine::open(dir.path(), &keys, 60_000).unwrap());
+        let peer = DeviceId([7; 32]);
+        let (writer, mut queue) = mpsc::channel(WRITER_QUEUE);
+        lock(&hub.writers).insert(peer, writer.clone());
+        for n in 0..WRITER_QUEUE {
+            assert!(enqueue(&writer, frames()), "message {n}");
+        }
+
+        hub.queue_outbox(&mut lock(&engine), peer, &writer);
+
+        assert!(lock(&hub.outbox_waiting).contains(&peer), "waits for room");
+        assert!(queue.try_recv().is_ok());
+        hub.resume_outbox(&engine, peer);
+        assert!(!lock(&hub.outbox_waiting).contains(&peer), "read again");
     }
 
     #[test]

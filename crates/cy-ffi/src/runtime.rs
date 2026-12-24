@@ -8,7 +8,7 @@
 //! Lock order: the engine first, then the hub's own locks. No lock is held across an `await`,
 //! and nothing calls the shell's callbacks while holding a lock.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -132,6 +132,11 @@ pub(crate) struct SyncHub {
     observer: Mutex<Option<Arc<dyn SyncObserver>>>,
     /// Frames for each peer with a session, in order.
     pub(crate) writers: Mutex<BTreeMap<DeviceId, mpsc::Sender<Frames>>>,
+    /// Peers whose new operations wait for room in their writer's queue: their outbox is read
+    /// again once a message left it.
+    pub(crate) outbox_waiting: Mutex<BTreeSet<DeviceId>>,
+    /// When each peer is to be asked again for what the engine left for later.
+    pub(crate) retries: Mutex<BTreeMap<DeviceId, u64>>,
     pub(crate) last_seen: Mutex<BTreeMap<DeviceId, u64>>,
     pub(crate) networks: Mutex<Vec<LinkObservation>>,
     pub(crate) transport: Mutex<Transport>,

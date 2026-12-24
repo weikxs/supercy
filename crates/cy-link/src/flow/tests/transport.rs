@@ -40,7 +40,7 @@ async fn open_both(confirm: Option<bool>) -> (Route, Route, super::Opened) {
 async fn a_pairing_runs_the_same_over_a_direct_transport() {
     let (_, direct, opened) = open_both(Some(true)).await;
 
-    let (joined, _) = super::join(&target(direct, &opened, scanned(&opened)), true).await;
+    let joined = super::join(&target(direct, &opened, scanned(&opened)), true).await;
 
     assert!(
         matches!(joined, JoinPairOutcome::Paired { .. }),
@@ -59,7 +59,7 @@ async fn one_connection_at_a_time_across_transports() {
     let _stalled = lan.connect(Duration::from_secs(1)).await.unwrap();
     tokio::time::sleep(Duration::from_millis(150)).await;
 
-    let (joined, _) = super::join(&target(direct, &opened, scanned(&opened)), true).await;
+    let joined = super::join(&target(direct, &opened, scanned(&opened)), true).await;
 
     assert!(matches!(joined, JoinPairOutcome::Busy), "{joined:?}");
     opened.task.abort();

@@ -126,17 +126,6 @@ impl SupercyEngine {
         Ok(self.engine()?.delete_snippet_group(parse_id(&id)?)?)
     }
 
-    /// Moves a group to place `to_index` (past the end means last).
-    ///
-    /// # Errors
-    ///
-    /// `InvalidId`, `NotFound` or `Internal`.
-    pub fn move_snippet_group(&self, id: String, to_index: u32) -> Result<(), SupercyError> {
-        Ok(self
-            .engine()?
-            .move_snippet_group(parse_id(&id)?, to_usize(to_index))?)
-    }
-
     /// Adds a snippet at the end of a group; returns its id.
     ///
     /// # Errors
@@ -177,21 +166,5 @@ impl SupercyEngine {
     /// `InvalidId`, `NotFound` or `Internal`.
     pub fn delete_snippet(&self, id: String) -> Result<(), SupercyError> {
         Ok(self.engine()?.delete_snippet(parse_id(&id)?)?)
-    }
-
-    /// Moves a snippet to place `to_index` of a group (its own or another).
-    ///
-    /// # Errors
-    ///
-    /// `InvalidId`, `NotFound` or `Internal`.
-    pub fn move_snippet(
-        &self,
-        id: String,
-        group_id: String,
-        to_index: u32,
-    ) -> Result<(), SupercyError> {
-        Ok(self
-            .engine()?
-            .move_snippet(parse_id(&id)?, parse_id(&group_id)?, to_usize(to_index))?)
     }
 }

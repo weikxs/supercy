@@ -213,7 +213,10 @@ fn a_ring_survives_storage_and_damaged_bytes_are_refused() {
 fn a_notice_that_skips_epochs_or_claims_unknown_removals_is_refused() {
     let (group, founder, member) = two_members();
     let (group, other) = admitted(&group, &founder);
-    let ring = TagKeyRing::from_group(&group, NOW_MS);
+    // A ring whose epoch is known (1); a ring holding only the pairing key does not know its epoch yet.
+    let (ring, _) = TagKeyRing::from_group(&group, NOW_MS)
+        .rotated(&founder, &group, NOW_MS)
+        .unwrap();
     let without = group.remove(&founder, other.device_id(), NOW_MS).unwrap();
     let key = Zeroizing::new([4u8; 32]);
     let envelope = |epoch: u32, removed: u32, created: u64| RekeyEnvelope {
@@ -239,33 +242,130 @@ fn a_notice_that_skips_epochs_or_claims_unknown_removals_is_refused() {
         "an epoch at the end of the counter"
     );
     assert_eq!(
-        check(&envelope(2, 0, NOW_MS), &group, NOW_MS),
+        check(&envelope(3, 0, NOW_MS), &group, NOW_MS),
         Err(RekeyError::TooFarAhead)
     );
     assert_eq!(
-        check(&envelope(1, u32::MAX, NOW_MS), &group, NOW_MS),
+        check(&envelope(2, u32::MAX, NOW_MS), &group, NOW_MS),
         Err(RekeyError::TooFarAhead),
         "more removals than this device knows of"
     );
-    assert_eq!(check(&envelope(1, 0, NOW_MS), &group, NOW_MS), Ok(true));
+    assert_eq!(check(&envelope(2, 0, NOW_MS), &group, NOW_MS), Ok(true));
     assert_eq!(
-        check(&envelope(2, 1, NOW_MS), &without, NOW_MS),
+        check(&envelope(3, 1, NOW_MS), &without, NOW_MS),
         Ok(true),
         "a removal this device knows of may have made an epoch it missed"
     );
     assert_eq!(
-        check(&envelope(2, 2, NOW_MS), &without, NOW_MS),
+        check(&envelope(3, 2, NOW_MS), &without, NOW_MS),
         Err(RekeyError::TooFarAhead)
     );
     assert_eq!(
-        check(&envelope(3, 0, later), &group, later),
+        check(&envelope(4, 0, later), &group, later),
         Ok(true),
         "a device that was away missed two rotations"
     );
     assert_eq!(
-        check(&envelope(4, 0, later), &group, later),
+        check(&envelope(5, 0, later), &group, later),
         Err(RekeyError::TooFarAhead)
     );
+}
+
+/// The ring of a member at epoch 5, the last epoch made by `last_author`, and the ring of a device that paired
+/// then, holding that key without its epoch.
+fn paired_at_epoch_five(
+    group: &Group,
+    founder: &crate::identity::Identity,
+    last_author: &crate::identity::Identity,
+) -> (TagKeyRing, TagKeyRing) {
+    let mut ring = TagKeyRing::from_group(group, NOW_MS);
+    for _ in 0..4 {
+        ring = ring.rotated(founder, group, NOW_MS).unwrap().0;
+    }
+    let (ring, _) = ring.rotated(last_author, group, NOW_MS).unwrap();
+    assert_eq!(ring.current_epoch(), 5);
+    let paired = TagKeyRing::from_group(&group.with_tag_key(ring.current_key()), NOW_MS);
+    (ring, paired)
+}
+
+#[test]
+fn a_device_that_paired_catches_up_after_the_author_of_its_key_is_removed() {
+    let (group, founder, member) = two_members();
+    let (group, _newcomer) = admitted(&group, &founder);
+    let (ring, paired) = paired_at_epoch_five(&group, &founder, &member);
+    let without = group.remove(&founder, member.device_id(), NOW_MS).unwrap();
+    let later = NOW_MS + 1000;
+    let (rotated, _) = ring.rotated(&founder, &without, later).unwrap();
+    let sent = rotated.envelopes(later);
+    assert!(
+        sent.iter().all(|e| e.notice.epoch != 5),
+        "the removed author's key is no longer handed out"
+    );
+
+    let caught_up = paired.accepting_all(&sent, &without, later).unwrap();
+
+    assert_eq!(caught_up.current_epoch(), 6);
+    assert_eq!(caught_up.current_key(), rotated.current_key());
+    let next = epoch_from(&founder, &without, 7, later, removed_digest(&without));
+    let after = later + MIN_EPOCH_INTERVAL_MS;
+    assert_eq!(
+        caught_up
+            .accepting(&next, &without, after)
+            .map(|r| r.map(|r| r.current_epoch())),
+        Ok(Some(7)),
+        "later epochs follow the usual rules"
+    );
+}
+
+#[test]
+fn a_device_that_paired_catches_up_after_being_away_longer_than_a_transition() {
+    let (group, founder, _) = two_members();
+    let (ring, paired) = paired_at_epoch_five(&group, &founder, &founder);
+    let rotation = NOW_MS + ROTATE_AFTER_MS;
+    let (rotated, six) = ring.rotated(&founder, &group, rotation).unwrap();
+    let back = rotation + TRANSITION_MS + 1;
+    assert_eq!(
+        rotated.envelopes(back),
+        vec![six],
+        "only the current epoch is handed out"
+    );
+
+    let caught_up = paired
+        .accepting_all(&rotated.envelopes(back), &group, back)
+        .unwrap();
+
+    assert_eq!(caught_up.current_epoch(), 6);
+    assert_eq!(caught_up.current_key(), rotated.current_key());
+}
+
+#[test]
+fn keys_of_a_removed_author_are_dropped_when_another_epoch_is_taken() {
+    let (group, founder, member) = two_members();
+    let (group, other) = admitted(&group, &founder);
+    let digest = removed_digest(&group);
+    let ring = TagKeyRing::from_group(&group, NOW_MS);
+    let by_member = epoch_from(&member, &group, 1, NOW_MS, digest);
+    let ring = ring.accepting(&by_member, &group, NOW_MS).unwrap().unwrap();
+    let ring = ring
+        .accepting(
+            &epoch_from(&founder, &group, 2, NOW_MS, digest),
+            &group,
+            NOW_MS,
+        )
+        .unwrap()
+        .unwrap();
+    assert!(ring.accepted_keys(NOW_MS).contains(&&*by_member.key));
+    let without = group.remove(&founder, member.device_id(), NOW_MS).unwrap();
+    let known = removed_digest(&without);
+    let now = NOW_MS + 1000;
+
+    let taken = ring
+        .accepting(&epoch_from(&other, &without, 3, now, known), &without, now)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(taken.current_epoch(), 3);
+    assert!(!taken.accepted_keys(now).contains(&&*by_member.key));
 }
 
 #[test]

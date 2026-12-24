@@ -16,7 +16,7 @@ use cy_link::{DeviceId, Group, Identity};
 use cy_model::{Hlc, HlcClock};
 use cy_platform::KeyStore;
 use cy_store::Store;
-use cy_sync::{CatchUpRequests, InboundBudget, OpAuthor, PauseWatch};
+use cy_sync::{CatchUpRequests, InboundBudget, OpAuthor, PauseReason, PauseWatch};
 
 use super::codec::{paused_value, read_paused, read_u64};
 use super::{
@@ -72,8 +72,10 @@ pub(crate) fn load_sync(
         Some(bytes) => read_u64(&bytes)?,
         None => 0,
     };
+    // A damaged record of paused peers leaves sync running with none paused, rather than not
+    // set up: it is written again whole at the next pause.
     let paused_peers = match store.read_meta(PAUSED_PEERS_KEY)? {
-        Some(bytes) => read_paused(&bytes)?,
+        Some(bytes) => read_paused(&bytes).unwrap_or_default(),
         None => BTreeMap::new(),
     };
     Ok(Some(SyncState {
@@ -298,7 +300,89 @@ impl Engine {
         Ok(())
     }
 
+    /// The write that stores the paused peers with `peer` paused for `reason` added, to go in
+    /// the same transaction as what made the pause.
+    pub(crate) fn pausing_write(
+        &self,
+        peer: DeviceId,
+        reason: PauseReason,
+    ) -> Result<cy_store::SyncWrite, EngineError> {
+        let sync = self.sync.as_deref().ok_or(EngineError::SyncNotSetUp)?;
+        let mut peers = sync.paused_peers.clone();
+        peers.insert(peer, reason);
+        Ok(cy_store::SyncWrite::Meta {
+            key: PAUSED_PEERS_KEY.to_owned(),
+            value: paused_value(&peers)?,
+        })
+    }
+
     pub(crate) fn sync_mut(&mut self) -> Result<&mut SyncState, EngineError> {
         self.sync.as_deref_mut().ok_or(EngineError::SyncNotSetUp)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cy_platform::MemoryKeyStore;
+
+    use super::*;
+
+    #[test]
+    fn a_damaged_record_of_paused_peers_leaves_sync_set_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let keys = MemoryKeyStore::new();
+        let mut engine = Engine::open(dir.path(), &keys, 60_000).unwrap();
+        let (group, identity) = Group::found(cy_link::Platform::MacOs, "Demo-Mac", 60_000).unwrap();
+        engine.set_up_sync(&keys, identity, group, 60_000).unwrap();
+        engine.store.write_meta(PAUSED_PEERS_KEY, b"\xff").unwrap();
+
+        let loaded = load_sync(&engine.store, &keys, 60_000).unwrap();
+
+        assert!(loaded.is_some_and(|sync| sync.paused_peers.is_empty()));
+    }
+
+    #[test]
+    fn pushes_logged_without_a_link_to_their_item_are_dropped_once() {
+        use cy_model::{Hlc, ItemId, Representation, SecretString};
+        use cy_store::{Record, Space, SyncWrite};
+        use cy_sync::{OpBody, SignedOp};
+
+        use crate::sync::LOG_LINKED_KEY;
+        use crate::sync::codec::op_record;
+
+        /// When the test's log records are purged: long after the test.
+        const LATER_MS: u64 = 4_000_000_000_000;
+
+        let dir = tempfile::tempdir().unwrap();
+        let keys = MemoryKeyStore::new();
+        let mut engine = Engine::open(dir.path(), &keys, 60_000).unwrap();
+        let (group, identity) = Group::found(cy_link::Platform::MacOs, "Demo-Mac", 60_000).unwrap();
+        let push = |seq: u64, n: u8| {
+            let body = OpBody::Push {
+                id: ItemId::from_bytes([n; 16]),
+                last_used: Hlc::new(60_000, 0, device_tag(identity.device_id())),
+                reps: vec![Representation::PlainText(SecretString::from("demo note"))],
+            };
+            SignedOp::sign(&identity, group.group_id(), seq, body)
+        };
+        let (old, new) = (push(1, 1), push(2, 2));
+        let unlinked = Record {
+            link: None,
+            ..op_record(&engine.store, &old, LATER_MS)
+        };
+        let linked = op_record(&engine.store, &new, LATER_MS);
+        engine.set_up_sync(&keys, identity, group, 60_000).unwrap();
+        engine
+            .store
+            .apply_sync(vec![SyncWrite::Put(unlinked), SyncWrite::Put(linked)], None)
+            .unwrap();
+
+        engine.drop_unlinked_pushes().unwrap();
+        let after = engine.store.records_after(Space::OwnOp, &[]).unwrap();
+        engine.drop_unlinked_pushes().unwrap();
+
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].0, op_record(&engine.store, &new, 0).key);
+        assert!(engine.store.read_meta(LOG_LINKED_KEY).unwrap().is_some());
     }
 }

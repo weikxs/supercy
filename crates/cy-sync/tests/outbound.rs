@@ -423,17 +423,17 @@ fn many_deletes_or_unpins_in_a_minute_pause_the_peer() {
     };
     let delete = OpBody::Delete { id: id(1), at };
 
-    assert_eq!(watch.note_op(peer(1), &touch(1), NOW_MS), None);
-    for n in 0..MAX_DESTRUCTIVE_PER_MINUTE {
-        let body = if n % 2 == 0 { &unpin } else { &delete };
-        assert_eq!(watch.note_op(peer(1), body, NOW_MS), None);
+    assert!(!touch(1).is_destructive());
+    assert!(unpin.is_destructive() && delete.is_destructive());
+    for _ in 0..MAX_DESTRUCTIVE_PER_MINUTE {
+        assert_eq!(watch.note_destructive(peer(1), NOW_MS), None);
     }
     assert_eq!(
-        watch.note_op(peer(1), &delete, NOW_MS),
+        watch.note_destructive(peer(1), NOW_MS),
         Some(PauseReason::ManyDeletes)
     );
-    assert_eq!(watch.note_op(peer(2), &delete, NOW_MS), None);
-    assert_eq!(watch.note_op(peer(1), &delete, NOW_MS + 61_000), None);
+    assert_eq!(watch.note_destructive(peer(2), NOW_MS), None);
+    assert_eq!(watch.note_destructive(peer(1), NOW_MS + 61_000), None);
 }
 
 #[test]

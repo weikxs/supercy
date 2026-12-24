@@ -143,11 +143,13 @@ impl SyncCore {
     /// Stops the node: sessions close, the announcement goes, the sockets close.
     fn stop_node(&self) -> Result<(), SupercyError> {
         let node = lock(&self.hub.node).take();
-        *lock(&self.hub.key_problem) = None;
         let stopped = match node {
             Some(node) => self.hub.block_on(async move { node.shutdown().await }),
             None => Ok(()),
         };
+        // Cleared once the node is down: a rotation failure it reported while stopping would
+        // otherwise outlive it.
+        *lock(&self.hub.key_problem) = None;
         let peers: Vec<DeviceId> = std::mem::take(&mut *lock(&self.hub.writers))
             .into_keys()
             .collect();
@@ -354,8 +356,7 @@ impl SupercyEngine {
     }
 
     /// Items deleted or cleared here or by other devices, restorable for 7 days (H4): the 100
-    /// most recently hidden, the soonest purged first ([`Self::hidden_count`] says how many
-    /// there are in all).
+    /// most recently hidden, the soonest purged first.
     ///
     /// # Errors
     ///
@@ -363,15 +364,6 @@ impl SupercyEngine {
     pub fn recently_hidden(&self) -> Result<Vec<HiddenItem>, SupercyError> {
         let mut engine = self.engine()?;
         hidden_items(&mut engine)
-    }
-
-    /// How many items are soft-deleted in all, listed by [`Self::recently_hidden`] or not.
-    ///
-    /// # Errors
-    ///
-    /// `Internal` when the engine cannot be reached.
-    pub fn hidden_count(&self) -> Result<u64, SupercyError> {
-        Ok(u64::try_from(self.engine()?.hidden_count()).unwrap_or(u64::MAX))
     }
 
     /// Restores a hidden item: it is shown again as just used, and the other devices hear of it.

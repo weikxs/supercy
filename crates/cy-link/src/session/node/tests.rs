@@ -647,3 +647,120 @@ async fn a_rotation_that_cannot_be_made_is_reported_to_the_host() {
     assert_eq!(node.tag_keys().current_epoch(), u32::MAX);
     node.stop().await;
 }
+
+/// Moves `clock` on as time passes, so that the role fallback runs: the member waiting for the other side
+/// to connect (which cannot find it, not holding the current key) connects itself after a while.
+fn ticking(clock: &Arc<AtomicU64>) -> tokio::task::JoinHandle<()> {
+    let clock = Arc::clone(clock);
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            clock.fetch_add(10, Ordering::SeqCst);
+        }
+    })
+}
+
+#[tokio::test]
+async fn a_quarantined_device_keeps_hearing_the_members_and_learns_it_was_confirmed() {
+    let (with_x, founder, x) = two_members();
+    let (group, quarantined) = admitted(&with_x, &x);
+    let signer = twin(&founder, &group);
+    let q_id = quarantined.device_id();
+    let (directory, clock) = (SyncDirectory::default(), clock());
+    let mut a = start(founder, &group, &directory, &clock).await;
+    let mut q = start(quarantined, &group, &directory, &clock).await;
+    let ticker = ticking(&clock);
+    a.host.wait_for("a session", is_up(q_id)).await;
+    q.host.wait_for("a session", is_up(a.id)).await;
+
+    // The device that added Q is removed: Q waits in quarantine, and its sessions carry no data.
+    let without_x = group.remove(&signer, x.device_id(), NOW_MS).unwrap();
+    assert!(without_x.members().is_quarantined(q_id));
+    a.node.update_group(&without_x).await;
+    q.host
+        .wait_for("its quarantine", |s| {
+            s.contains(&Seen::Members(without_x.events().len()))
+        })
+        .await;
+    q.host
+        .wait_for("the data session ends", |s| {
+            s.iter()
+                .any(|seen| matches!(seen, Seen::Down(peer, _) if *peer == a.id))
+        })
+        .await;
+    // A session with no sender carries membership events only.
+    let members_only = |from: &Device, to: DeviceId| {
+        from.node.shared.peers().contains(&to) && from.node.sender(to).is_none()
+    };
+    let deadline = Instant::now() + WAIT;
+    while !(members_only(&a, q_id) && members_only(&q, a.id)) {
+        assert!(
+            Instant::now() < deadline,
+            "waited for a session for membership only: {:?} {:?} / {:?} {:?}",
+            a.node.shared.peers(),
+            a.host.seen(),
+            q.node.shared.peers(),
+            q.host.seen()
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(q.node.is_listening(), "a quarantined device is not removed");
+    assert!(!q.host.seen().iter().any(|s| matches!(s, Seen::Removed(_))));
+    let ups = |seen: &[Seen], peer: DeviceId| seen.iter().filter(|s| **s == Seen::Up(peer)).count();
+    let (q_ups, a_ups) = (ups(&q.host.seen(), a.id), ups(&a.host.seen(), q_id));
+
+    let confirmed = without_x.confirm(&signer, q_id, NOW_MS).unwrap();
+    a.node.update_group(&confirmed).await;
+
+    q.host
+        .wait_for("its confirmation", |s| {
+            s.contains(&Seen::Members(confirmed.events().len()))
+        })
+        .await;
+    q.host
+        .wait_for("data again", |s| ups(s, a.id) > q_ups)
+        .await;
+    a.host
+        .wait_for("data again", |s| ups(s, q_id) > a_ups)
+        .await;
+    assert!(q.node.group().members().is_member(q_id));
+    assert!(q.node.sender(a.id).is_some());
+    // The confirmed device takes the members' epoch instead of making one nobody knows.
+    wait_until("the members' epoch", || {
+        q.node.tag_keys().current_key() == a.node.tag_keys().current_key()
+    })
+    .await;
+    ticker.abort();
+    a.node.stop().await;
+    q.node.stop().await;
+}
+
+#[tokio::test]
+async fn a_quarantined_device_starts_and_gets_no_tag_key() {
+    let (with_x, founder, x) = two_members();
+    let (group, quarantined) = admitted(&with_x, &x);
+    let signer = twin(&founder, &group);
+    let q_id = quarantined.device_id();
+    let without_x = group.remove(&signer, x.device_id(), NOW_MS).unwrap();
+    let (directory, clock) = (SyncDirectory::default(), clock());
+    let mut a = start(founder, &without_x, &directory, &clock).await;
+    let ticker = ticking(&clock);
+    let mut q = start(quarantined, &without_x, &directory, &clock).await;
+
+    wait_until("a session for membership only", || {
+        a.node.shared.peers().contains(&q_id)
+    })
+    .await;
+    assert!(q.node.is_listening());
+    assert_eq!(q.node.tag_keys().current_epoch(), 0);
+    assert!(!a.host.seen().contains(&Seen::Up(q_id)));
+    assert!(
+        q.host
+            .seen()
+            .iter()
+            .all(|s| !matches!(s, Seen::Up(_) | Seen::Keys(_)))
+    );
+    ticker.abort();
+    a.node.stop().await;
+    q.node.stop().await;
+}

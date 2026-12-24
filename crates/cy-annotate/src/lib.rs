@@ -35,10 +35,7 @@ pub use command::{Applied, Arrange, Command};
 pub use document::{BaseImage, Document};
 pub use editor::Editor;
 pub use error::AnnotateError;
-pub use export::{
-    ExportFormat, FALLBACK_FILE_NAME, FileNameContext, MAX_FILE_NAME_BYTES, encode_jpeg,
-    encode_png, expand_file_name, export, target_path,
-};
+pub use export::{ExportFormat, encode_jpeg, encode_png, export};
 pub use geometry::{Handle, Point, Rect};
 pub use render::{Rendered, render, render_region};
 pub use shape::{Metrics, Shape, ShapeId, ShapeKind};

@@ -289,14 +289,7 @@ async fn join_one(
         shell.pairing_event(confirm_event(&peer, sas, own));
         decision.await.unwrap_or(false)
     };
-    join_pair(
-        target,
-        joiner,
-        || SystemClock.now_ms(),
-        decide,
-        &|_: &Group| {},
-    )
-    .await
+    join_pair(target, joiner, || SystemClock.now_ms(), decide).await
 }
 
 /// The event for how joining ended, setting up sync when it paired.

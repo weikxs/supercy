@@ -71,12 +71,15 @@ impl Engine {
         &mut self,
         instructions: Vec<Instruction>,
         author: Option<DeviceId>,
+        also: Option<SyncWrite>,
         now_ms: u64,
     ) -> Result<Applied, EngineError> {
         let mut plan = Plan::default();
         for instruction in instructions {
             self.plan(&mut plan, instruction, author, now_ms)?;
         }
+        // In the same transaction: a pause the operation makes is stored with it, or neither.
+        plan.writes.extend(also);
         let limits = self.settings().limits();
         let evicted = self.store.apply_sync(
             plan.writes,

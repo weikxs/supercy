@@ -318,16 +318,6 @@ impl SupercyEngine {
         })
     }
 
-    /// Gives pinned item `id` the letter `key` (`a`–`z`), or removes it with `nil`.
-    ///
-    /// # Errors
-    ///
-    /// `InvalidId`, `NotFound`, `InvalidPinKey` (not pinned, not a letter, or taken) or `Internal`.
-    pub fn set_pin_key(&self, id: String, key: Option<String>) -> Result<(), SupercyError> {
-        let key = key.map(|k| single_char(&k)).transpose()?;
-        Ok(self.engine()?.set_pin_key(parse_id(&id)?, key)?)
-    }
-
     /// Moves pinned item `id` to place `to_index` among the pinned items (0 is the first; past
     /// the end means last).
     ///

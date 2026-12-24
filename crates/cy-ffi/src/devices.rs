@@ -96,15 +96,20 @@ pub(crate) fn all_devices(engine: &Engine, hub: &SyncHub) -> Vec<SyncDevice> {
     devices
 }
 
-/// Whether this device was removed from its group.
+/// Whether this device was removed from its group. A quarantined device is not: sync keeps
+/// running for it, carrying membership events only, so that it learns when a member confirms it.
 pub(crate) fn is_removed(engine: &Engine) -> bool {
     match (engine.sync_group(), engine.sync_device()) {
-        (Some(group), Some(me)) => !group.members().is_member(me),
+        (Some(group), Some(me)) => {
+            let members = group.members();
+            !members.is_member(me) && !members.is_quarantined(me)
+        }
         _ => false,
     }
 }
 
-/// Whether sync should run: set up, a member, switched on and not paused.
+/// Whether sync should run: set up, in the group (a member or quarantined), switched on and not
+/// paused.
 pub(crate) fn wants_node(engine: &Engine) -> bool {
     let settings = engine.settings();
     engine.is_sync_set_up() && settings.sync_enabled && !settings.sync_paused && !is_removed(engine)

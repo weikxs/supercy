@@ -15,9 +15,7 @@ use zeroize::Zeroizing;
 
 use super::pair_data::PairData;
 use super::window_loop::{Progress, run_window};
-use super::{
-    LINGER, MembershipListener, PeerInfo, receive_agreed, receive_data, send_data, send_error,
-};
+use super::{LINGER, PeerInfo, receive_agreed, receive_data, send_data, send_error};
 use crate::channel::code::{CodeCheck, CodeError, confirm_code_counting};
 use crate::channel::hello::Hello;
 use crate::channel::introduction::{Introduction, Role, proof_message};
@@ -60,7 +58,7 @@ pub enum OpenerEvent {
 /// How a pairing window ended.
 #[derive(Debug)]
 pub enum PairOutcome {
-    /// Paired: `group` is the new group, already handed to the listener.
+    /// Paired: `group` is the new group, to keep.
     Paired {
         /// The new device.
         peer: PeerInfo,
@@ -161,8 +159,6 @@ pub struct OpenerHost {
     pub group: CurrentGroup,
     /// The wall clock.
     pub wall: WallClock,
-    /// Told about the new group before the window returns it.
-    pub listener: Arc<dyn MembershipListener>,
 }
 
 /// Runs a pairing window until it closes. `acceptor` holds the window's transports and announcement; they
@@ -248,13 +244,10 @@ impl Connection {
         };
         self.report(Progress::CodePassed).await;
         let outcome = match self.pair(&mut channel, sas).await {
-            Ok((peer, group)) => {
-                self.host.listener.membership_changed(&group);
-                PairOutcome::Paired {
-                    peer,
-                    group: Box::new(group),
-                }
-            }
+            Ok((peer, group)) => PairOutcome::Paired {
+                peer,
+                group: Box::new(group),
+            },
             Err(code) => {
                 send_error(&mut channel, code).await;
                 PairOutcome::Stopped(code)
@@ -315,6 +308,7 @@ impl Connection {
         let PairData::Credentials { cert, consent } = receive_data(channel).await? else {
             return Err(ErrorCode::Protocol);
         };
+        self.moved();
         let newcomer = Newcomer {
             device: joiner.device,
             dx_public: joiner.dx_public,
@@ -336,6 +330,12 @@ impl Connection {
             _ => admitted,
         };
         Ok(named)
+    }
+
+    /// Tells the window the exchange moved, so its idle timer counts from now. A full report queue drops
+    /// it: the window then judges by an earlier move, which only ends the exchange sooner.
+    fn moved(&self) {
+        let _ = self.progress.try_send(Progress::Activity);
     }
 
     /// Asks the person to compare the check code, sending keepalives until they answer. The window's timer
