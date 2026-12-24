@@ -51,3 +51,22 @@ public enum PinArchive {
         return archive.pins.filter { $0.width > 0 && $0.height > 0 && $0.scale > 0 }
     }
 }
+
+/// Numbers saves that can finish out of order (an archive encoded off the main thread): only
+/// the one started last is kept.
+public struct SaveGeneration {
+    private var current: UInt64 = 0
+
+    public init() {}
+
+    /// Starts a save; returns its number.
+    public mutating func next() -> UInt64 {
+        current &+= 1
+        return current
+    }
+
+    /// Whether the save numbered `generation` is the one started last.
+    public func isLatest(_ generation: UInt64) -> Bool {
+        generation == current
+    }
+}

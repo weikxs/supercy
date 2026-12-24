@@ -19,6 +19,19 @@ final class KitHelperTests: XCTestCase {
                        .command)
     }
 
+    func testPasteUsesTheKeyThatTypesVOnTheCurrentLayout() {
+        // Dvorak: the US "." key (47) types v; the US V key types k.
+        let dvorak: [UInt16: String] = [KeyCode.v: "k", 47: "v"]
+        let us: [UInt16: String] = [KeyCode.v: "v", 47: "."]
+        let none: [UInt16: String] = [KeyCode.v: "м"]
+
+        XCTAssertEqual(LayoutKey.code(typing: "v", fallback: KeyCode.v) { dvorak[$0] }, 47)
+        XCTAssertEqual(LayoutKey.code(typing: "v", fallback: KeyCode.v) { us[$0] }, KeyCode.v)
+        XCTAssertEqual(LayoutKey.code(typing: "v", fallback: KeyCode.v) { none[$0] }, KeyCode.v,
+                       "a layout without the letter keeps the US key")
+        XCTAssertEqual(LayoutKey.code(typing: "v", fallback: KeyCode.v) { $0 == 47 ? "V" : nil }, 47)
+    }
+
     func testRowsHintTheFirstNineNumbersAndShareTheirFonts() {
         XCTAssertEqual(RowPresentation.numberHint(index: 0), "⌘1")
         XCTAssertEqual(RowPresentation.numberHint(index: 8), "⌘9")

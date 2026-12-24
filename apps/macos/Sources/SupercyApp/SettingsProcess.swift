@@ -35,7 +35,8 @@ final class SettingsProcess {
         process.arguments = ["--settings-ui"] + extraArguments + ["-AppleLanguages", "(\(L10n.language.localization))"]
         process.standardInput = input
         process.standardOutput = output
-        process.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.finished() } }
+        // An earlier window's process can end after a new one started: only its own end counts.
+        process.terminationHandler = { [weak self] ended in DispatchQueue.main.async { self?.finished(ended) } }
         do {
             try process.run()
         } catch {
@@ -77,7 +78,8 @@ final class SettingsProcess {
         try? toChild?.write(contentsOf: Data((line + "\n").utf8))
     }
 
-    private func finished() {
+    private func finished(_ ended: Process) {
+        guard ended === process else { return }
         process = nil
         toChild = nil
         onExit()

@@ -6,9 +6,11 @@ import AppKit
 final class SettingsUIApp: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var devices: DevicesViewModel?
-    private let replies = DispatchSemaphore(value: 0)
-    private var reply: String?
-    private let lock = NSLock()
+    /// Matches each request to its own answer (a late answer is dropped, not taken for the next).
+    private let replies = SettingsReplies(write: { line in
+        // `write(contentsOf:)` throws on a closed pipe (SIGPIPE is ignored, see main.swift).
+        try? FileHandle.standardOutput.write(contentsOf: Data((line + "\n").utf8))
+    })
 
     func run(arguments: [String]) {
         let reader = LineReader(handle: FileHandle.standardInput)
@@ -18,10 +20,9 @@ final class SettingsUIApp: NSObject, NSWindowDelegate {
             while let line = reader.next() { self?.deliver(line) }
             exit(0) // the main process closed the pipe or quit
         }
-        let send: (String) -> Void = { line in
-            FileHandle.standardOutput.write(Data((line + "\n").utf8))
-        }
-        let receive: () -> String? = { [weak self] in self?.awaitReply() }
+        let replies = self.replies
+        let send: (String) -> Void = { line in replies.send(line) }
+        let receive: () -> String? = { replies.receive() }
         let store = RemoteSettingsStore(initial: open.settings, send: send, receive: receive)
         let base: SystemIntegration = MacSystemIntegration()
         let system = arguments.contains("--trial") ? TrialSystemIntegration(base: base) : base
@@ -40,17 +41,7 @@ final class SettingsUIApp: NSObject, NSWindowDelegate {
             DispatchQueue.main.async { [weak self] in self?.devices?.syncChanged() }
             return
         }
-        lock.lock()
-        reply = line
-        lock.unlock()
-        replies.signal()
-    }
-
-    /// Waits for the main process's answer to a save (it answers at once; 5 s is generous).
-    private func awaitReply() -> String? {
-        guard replies.wait(timeout: .now() + 5) == .success else { return nil }
-        lock.lock(); defer { lock.unlock() }
-        return reply
+        replies.deliver(line)
     }
 
     private func show(_ model: SettingsModel, devices: DevicesViewModel?, tab: SettingsTab, offscreen: Bool) {

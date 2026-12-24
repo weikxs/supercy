@@ -19,6 +19,11 @@ final class NetworkMonitor {
         self.onChange = onChange
     }
 
+    /// The store's callback holds this monitor unretained: it must not outlive it.
+    deinit {
+        stop()
+    }
+
     func start() {
         guard store == nil else { return }
         var context = SCDynamicStoreContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),

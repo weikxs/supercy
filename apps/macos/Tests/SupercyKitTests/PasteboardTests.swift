@@ -44,6 +44,31 @@ final class SnapshotReaderTests: XCTestCase {
         XCTAssertEqual(entries.map(\.typeId), [PasteboardType.png, thumbnailType()])
         XCTAssertEqual(entries[0].data?.prefix(4), Data([0x89, 0x50, 0x4E, 0x47]))
     }
+
+    func testATIFFAboveTheDecodingBoundsIsPassedOnUndecoded() throws {
+        let wide = SnapshotReader.maxDecodedSide + 1
+        let image = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: wide, pixelsHigh: 1, bitsPerSample: 8,
+                                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let tiff = try XCTUnwrap(image.tiffRepresentation)
+        let pasteboard = InMemoryPasteboard()
+        pasteboard.write(items: [[PasteboardEntry(type: PasteboardType.tiff, data: tiff)]])
+
+        let entries = SnapshotReader(pasteboard: pasteboard, frontApp: frontApp).snapshot(at: demoNow).entries
+
+        XCTAssertEqual(entries.map(\.typeId), [PasteboardType.tiff], "neither converted nor thumbnailed")
+        XCTAssertEqual(entries[0].data, tiff)
+    }
+
+    func testTheDecodingBoundsCountSidesAndPixels() {
+        XCTAssertTrue(SnapshotReader.isDecodable(width: 4, height: 3))
+        XCTAssertTrue(SnapshotReader.isDecodable(width: SnapshotReader.maxDecodedSide, height: 2_000))
+        XCTAssertFalse(SnapshotReader.isDecodable(width: SnapshotReader.maxDecodedSide, height: 3_000),
+                       "within both sides but above the pixel count")
+        XCTAssertFalse(SnapshotReader.isDecodable(width: 1, height: SnapshotReader.maxDecodedSide + 1))
+        XCTAssertFalse(SnapshotReader.isDecodable(width: 0, height: 10))
+        XCTAssertFalse(SnapshotReader.isDecodable(Data("not an image".utf8)))
+    }
 }
 
 final class PasteboardWatcherTests: XCTestCase {
@@ -80,6 +105,32 @@ final class PasteboardWatcherTests: XCTestCase {
         watcher.check()
 
         XCTAssertEqual(changes, 0)
+    }
+
+    func testANewIntervalKeepsAChangeNotReportedYet() {
+        let pasteboard = InMemoryPasteboard()
+        let scheduler = ManualScheduler()
+        var changes = 0
+        let watcher = PasteboardWatcher(pasteboard: pasteboard, scheduler: scheduler, interval: 0.5) { changes += 1 }
+        watcher.start()
+
+        pasteboard.write(items: [])
+        watcher.setInterval(1)
+        scheduler.fireRepeating()
+
+        XCTAssertEqual(changes, 1, "the copy made just before the interval changed is still reported")
+        XCTAssertEqual(scheduler.activeRepeating.map(\.interval), [1])
+        XCTAssertTrue(watcher.isRunning)
+    }
+
+    func testANewIntervalWhileStoppedStartsNothing() {
+        let scheduler = ManualScheduler()
+        let watcher = PasteboardWatcher(pasteboard: InMemoryPasteboard(), scheduler: scheduler, interval: 0.5) {}
+
+        watcher.setInterval(1)
+
+        XCTAssertFalse(watcher.isRunning)
+        XCTAssertTrue(scheduler.activeRepeating.isEmpty)
     }
 }
 
