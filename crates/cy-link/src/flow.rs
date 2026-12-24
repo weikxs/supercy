@@ -23,7 +23,6 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::channel::SecureChannel;
 use crate::channel::message::{ErrorCode, Message};
-use crate::group::Group;
 use crate::identity::{DeviceId, full_fingerprint};
 use crate::membership::Platform;
 
