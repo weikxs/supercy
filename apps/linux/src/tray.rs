@@ -816,11 +816,11 @@ mod tests {
     fn a_key_problem_is_shown_under_the_sync_state() {
         let mut sync = sync_state(SyncState::Running);
         sync.key_problem = Some(cy_ffi::SyncKeyProblem::Exhausted);
-        let items = items(&MenuState {
+        let with_problem = items(&MenuState {
             sync: Some(sync),
             ..state()
         });
-        let lines = &items[7].children;
+        let lines = &with_problem[7].children;
         assert!(lines[0].label.starts_with("Sync: on"));
         assert!(lines[1].label.contains("pair your devices again"));
         assert!(!lines[1].enabled);
