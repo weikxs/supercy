@@ -12,6 +12,12 @@ use crate::text::Font;
 
 /// Most points sampled along an eraser path; longer paths are sampled more coarsely.
 const MAX_ERASE_SAMPLES: f32 = 100_000.0;
+/// Most point-to-shape distance steps one erase may take (samples times the points of the
+/// shapes in reach): an eraser over many long strokes is sampled more coarsely instead of
+/// taking unbounded time.
+const MAX_ERASE_WORK: usize = 20_000_000;
+/// Fewest samples an erase keeps, whatever the work: the ends of its path.
+const MIN_ERASE_SAMPLES: usize = 2;
 
 /// Where [`Command::Arrange`] moves shapes in the drawing order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,12 +173,16 @@ impl Document {
         };
         kind.validate()?;
         let id = ShapeId(self.next_id);
+        let next_id = self
+            .next_id
+            .checked_add(1)
+            .ok_or(AnnotateError::LimitExceeded)?;
         let mut shapes = self.shapes.clone();
         shapes.push(Arc::new(Shape { id, kind, style }));
         let document = Self {
             shapes,
             next_step_number,
-            next_id: self.next_id + 1,
+            next_id,
             ..self.clone()
         };
         Ok(Applied {
@@ -265,15 +275,23 @@ impl Document {
             font,
         };
         let reach = radius * metrics.scale;
-        let samples = sample_path(path, reach);
         let area = Rect::around(path).unwrap_or_default().inflate(reach);
-        Ok(self.without(|shape| {
+        let in_reach = |shape: &Shape| {
             shape
                 .bounds(metrics)
                 .inflate(1.0)
                 .intersection(&area)
                 .is_some()
-                && samples.iter().any(|p| shape.distance(*p, metrics) <= reach)
+        };
+        let cost: usize = self
+            .shapes
+            .iter()
+            .filter(|shape| in_reach(shape))
+            .map(|shape| distance_cost(shape))
+            .sum();
+        let samples = thinned(sample_path(path, reach), sample_budget(cost));
+        Ok(self.without(|shape| {
+            in_reach(shape) && samples.iter().any(|p| shape.distance(*p, metrics) <= reach)
         }))
     }
 
@@ -322,6 +340,33 @@ fn with_kind(shape: &Shape, kind: ShapeKind) -> Result<Shape, AnnotateError> {
         kind,
         ..shape.clone()
     })
+}
+
+/// The steps of one point-to-shape distance: one per stroke point.
+fn distance_cost(shape: &Shape) -> usize {
+    match &shape.kind {
+        ShapeKind::Pen { points } | ShapeKind::Highlighter { points } => points.len().max(1),
+        _ => 1,
+    }
+}
+
+/// How many eraser samples fit [`MAX_ERASE_WORK`] when each costs `cost` steps.
+fn sample_budget(cost: usize) -> usize {
+    (MAX_ERASE_WORK / cost.max(1)).max(MIN_ERASE_SAMPLES)
+}
+
+/// At most about `budget` of `samples`, evenly spread, the first and last kept.
+fn thinned(samples: Vec<Point>, budget: usize) -> Vec<Point> {
+    if samples.len() <= budget {
+        return samples;
+    }
+    let step = samples.len().div_ceil(budget.max(1));
+    let last = samples.last().copied();
+    let mut kept: Vec<Point> = samples.into_iter().step_by(step).collect();
+    if kept.last().copied() != last {
+        kept.extend(last);
+    }
+    kept
 }
 
 /// Points along `path`, at most `reach` apart (coarser for very long paths).
@@ -746,6 +791,43 @@ mod tests {
             None,
         );
         assert_eq!(over.err(), Some(AnnotateError::LimitExceeded));
+    }
+
+    #[test]
+    fn erasing_over_many_long_strokes_stays_within_the_work_budget() {
+        let samples: Vec<Point> = (0..60_000u16)
+            .map(|i| Point::new(f32::from(i), 0.0))
+            .collect();
+        let cost = MAX_ERASE_WORK / 10;
+
+        let kept = thinned(samples.clone(), sample_budget(cost));
+
+        assert!(kept.len() * cost <= MAX_ERASE_WORK + cost);
+        assert_eq!(kept.first(), samples.first());
+        assert_eq!(kept.last(), samples.last());
+        assert_eq!(sample_budget(usize::MAX), MIN_ERASE_SAMPLES);
+        assert_eq!(thinned(samples[..5].to_vec(), 10).len(), 5);
+    }
+
+    #[test]
+    fn adding_past_the_last_shape_id_is_refused_not_wrapped() {
+        let full = Document {
+            next_id: u64::MAX,
+            ..document()
+        };
+
+        let added = full.apply(
+            &Command::Add {
+                kind: ShapeKind::Line {
+                    from: Point::new(1.0, 1.0),
+                    to: Point::new(9.0, 9.0),
+                },
+                style: Style::default(),
+            },
+            None,
+        );
+
+        assert_eq!(added.err(), Some(AnnotateError::LimitExceeded));
     }
 
     #[test]

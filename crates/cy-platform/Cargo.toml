@@ -10,8 +10,5 @@ publish.workspace = true
 cy-model.workspace = true
 thiserror.workspace = true
 
-[dev-dependencies]
-
-
 [lints]
 workspace = true

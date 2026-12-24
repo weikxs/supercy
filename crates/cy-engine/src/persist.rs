@@ -1,8 +1,8 @@
 //! Settings and the device tag, stored as sealed meta records.
 
 use cy_filter::FilterPolicy;
-use cy_model::{DeviceTag, ItemId};
-use cy_store::Store;
+use cy_model::{DeviceTag, ItemId, SecretBytes};
+use cy_store::{Store, SyncWrite};
 
 use crate::{EngineError, Settings};
 
@@ -35,14 +35,15 @@ pub(crate) struct LoadedSettings {
     pub(crate) settings: Settings,
     /// Their capture filter policy.
     pub(crate) policy: FilterPolicy,
-    /// The record could not be decoded: the defaults are in effect, and the record is left as
-    /// it is (changes are refused) rather than overwritten.
+    /// The record is damaged: the defaults are in effect, and the record is left as it is
+    /// (changes are refused) until the user resets the settings.
     pub(crate) damaged: bool,
 }
 
-/// Stored settings, or the defaults when there are none. Settings that no longer validate (for
-/// example after ranges changed) fall back to the defaults rather than blocking the history; a
-/// record that cannot be decoded at all falls back too, but is marked damaged.
+/// Stored settings, or the defaults when there are none. A record that cannot be decoded, or
+/// holds settings that do not validate, is damaged: the defaults apply without blocking the
+/// history, and the record is kept for the user to reset (one policy for both, as for the
+/// snippets).
 pub(crate) fn load_settings(store: &Store) -> Result<LoadedSettings, EngineError> {
     let Some(stored) = store.read_meta(SETTINGS_KEY)? else {
         return Ok(LoadedSettings::defaults(false));
@@ -56,7 +57,7 @@ pub(crate) fn load_settings(store: &Store) -> Result<LoadedSettings, EngineError
             policy,
             damaged: false,
         },
-        Err(_) => LoadedSettings::defaults(false),
+        Err(_) => LoadedSettings::defaults(true),
     })
 }
 
@@ -71,17 +72,12 @@ impl LoadedSettings {
     }
 }
 
-/// Stores `settings`, unless the stored record is damaged: it is then kept as it is.
-pub(crate) fn save_settings(
-    store: &mut Store,
-    settings: &Settings,
-    damaged: bool,
-) -> Result<(), EngineError> {
-    if damaged {
-        return Err(EngineError::Store(cy_store::StoreError::Corrupt));
-    }
+/// The write that stores `settings`, to apply in the transaction that enforces their limits.
+pub(crate) fn settings_write(settings: &Settings) -> Result<SyncWrite, EngineError> {
     let mut encoded = Vec::new();
     ciborium::into_writer(settings, &mut encoded).map_err(|_| cy_store::StoreError::Corrupt)?;
-    store.write_meta(SETTINGS_KEY, &encoded)?;
-    Ok(())
+    Ok(SyncWrite::Meta {
+        key: SETTINGS_KEY.to_owned(),
+        value: SecretBytes::new(encoded),
+    })
 }

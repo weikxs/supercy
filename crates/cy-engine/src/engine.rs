@@ -13,7 +13,7 @@ use cy_sync::limits::{MAX_WATERMARK_AHEAD_MS, TOMBSTONE_RETENTION_MS};
 
 use crate::loaded::Loaded;
 use crate::pause::PauseState;
-use crate::persist::{load_or_create_device, load_settings, save_settings};
+use crate::persist::{load_or_create_device, load_settings, settings_write};
 use crate::snippets::SnippetBook;
 use crate::sync::{Hidden, SyncState, load_sync};
 use crate::{EngineError, ItemSummary, Settings};
@@ -36,8 +36,8 @@ pub struct Engine {
     pub(crate) snippets: SnippetBook,
     /// The snippets record could not be read: it is left untouched and changes are refused.
     pub(crate) snippets_damaged: bool,
-    /// The settings record could not be read: the defaults apply, the record is left untouched
-    /// and changes are refused.
+    /// The settings record is damaged: the defaults apply, the record is left untouched and
+    /// changes are refused until [`Engine::reset_settings`].
     settings_damaged: bool,
     /// Sync, once it is set up.
     pub(crate) sync: Option<Box<SyncState>>,
@@ -271,18 +271,56 @@ impl Engine {
     /// # Errors
     ///
     /// [`EngineError::Setting`] for a value out of range (nothing changes); storage failures,
-    /// among them `Corrupt` when the stored settings record is damaged (it is kept as it is).
+    /// among them `Corrupt` when the stored settings record is damaged (it is kept as it is;
+    /// see [`Engine::reset_settings`]).
     pub fn update_settings(&mut self, settings: Settings) -> Result<&Settings, EngineError> {
         let policy = settings.validated_policy()?;
-        save_settings(&mut self.store, &settings, self.settings_damaged)?;
-        let removed = self.enforce(Vec::new(), &settings)?;
+        if self.settings_damaged {
+            return Err(EngineError::Store(cy_store::StoreError::Corrupt));
+        }
+        self.apply_settings(settings, policy)?;
+        Ok(&self.settings)
+    }
+
+    /// Whether the stored settings record is damaged: it was left as it is, the defaults
+    /// apply, and changes are refused until [`Engine::reset_settings`].
+    #[must_use]
+    pub fn settings_damaged(&self) -> bool {
+        self.settings_damaged
+    }
+
+    /// Replaces a damaged settings record with the defaults, on the user's request; changes
+    /// are accepted again. Does nothing when the record is not damaged.
+    ///
+    /// # Errors
+    ///
+    /// Storage failures; the record stays damaged then.
+    pub fn reset_settings(&mut self) -> Result<&Settings, EngineError> {
+        if self.settings_damaged {
+            let defaults = Settings::default();
+            let policy = defaults.validated_policy()?;
+            self.apply_settings(defaults, policy)?;
+            self.settings_damaged = false;
+        }
+        Ok(&self.settings)
+    }
+
+    /// Stores `settings` in the transaction that applies their limits, so a failure changes
+    /// neither, then takes them into effect.
+    fn apply_settings(
+        &mut self,
+        settings: Settings,
+        policy: FilterPolicy,
+    ) -> Result<(), EngineError> {
+        let stored = settings_write(&settings)?;
+        let removed = self.enforce(vec![stored], &settings)?;
         self.forget(&removed);
         if self.settings.restore_pins && !settings.restore_pins {
             self.forget_saved_pins()?;
         }
         self.policy = policy;
         self.settings = settings;
-        Ok(&self.settings)
+        Ok(())
     }
 
     /// Approximate heap memory held by the engine's in-memory state (index and summaries).

@@ -14,6 +14,8 @@ use cy_model::{ClipEntry, ClipboardSnapshot, ItemId, SourceApp};
 use cy_platform::MemoryKeyStore;
 use tempfile::TempDir;
 
+mod sync_support;
+
 const T0: u64 = 1_700_000_000_000;
 
 struct Fixture {
@@ -299,4 +301,145 @@ fn an_unreadable_row_with_the_same_content_is_replaced_not_fatal() {
     assert_eq!((report.added, report.skipped), (1, 0));
     assert_eq!(pins(&engine), vec![("demo snippet".to_owned(), Some('a'))]);
     assert_eq!(engine.len(), 2);
+}
+
+/// Writes a version 2 pins file with `items` (JSON entries) and returns its path.
+fn pins_file(fixture: &Fixture, items: &str) -> std::path::PathBuf {
+    let path = fixture.dir.path().join("pins.json");
+    let body = format!(r#"{{"format":"supercy-pins","version":2,"items":[{items}]}}"#);
+    std::fs::write(&path, body).unwrap();
+    path
+}
+
+/// When the pinned item with `preview` expires, if it is sensitive.
+fn sensitive_until(engine: &Engine, preview: &str) -> Option<u64> {
+    engine
+        .list(None, 0, 100)
+        .into_iter()
+        .find(|s| s.preview == preview)
+        .unwrap()
+        .sensitive_until_ms
+}
+
+#[test]
+fn imported_content_that_looks_or_was_sensitive_is_stored_sensitive() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.open();
+    // Built from parts, so no token-like string is written in the source.
+    let token = ["gh", "p_", &"Ab1".repeat(12)].concat();
+    let path = pins_file(
+        &fixture,
+        &format!(
+            r#"{{"content":[{{"type":"text","text":"GITHUB_TOKEN={token}"}}]}},
+            {{"sensitive":"CardNumber","content":[{{"type":"text","text":"plain words"}}]}},
+            {{"content":[{{"type":"text","text":"ordinary note"}}]}}"#
+        ),
+    );
+
+    let report = engine.import_pins(&path, T0).unwrap();
+
+    assert_eq!(report.added, 3);
+    assert!(sensitive_until(&engine, &format!("GITHUB_TOKEN={token}")).is_some());
+    assert!(sensitive_until(&engine, "plain words").is_some());
+    assert_eq!(sensitive_until(&engine, "ordinary note"), None);
+}
+
+#[test]
+fn sensitive_pins_keep_their_reason_in_the_file() {
+    let source = Fixture::new();
+    let mut engine = source.open();
+    let token = ["gh", "p_", &"Ab1".repeat(12)].concat();
+    let id = text(&mut engine, &token, T0);
+    engine.set_pinned(id, true, T0 + 1).unwrap();
+    let file = source.dir.path().join("pins.json");
+    engine.export_pins(&file).unwrap();
+
+    assert!(contains(&file, "AccessToken"));
+    let target = Fixture::new();
+    let mut other = target.open();
+    other.import_pins(&file, T0 + 2).unwrap();
+    assert!(sensitive_until(&other, &token).is_some());
+}
+
+#[test]
+fn imported_content_matching_an_ignore_pattern_is_skipped() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.open();
+    engine
+        .update_settings(cy_engine::Settings {
+            ignore_patterns: vec!["^otp".into()],
+            ..cy_engine::Settings::default()
+        })
+        .unwrap();
+    let path = pins_file(
+        &fixture,
+        r#"{"content":[{"type":"text","text":"OTP 123456"}]},
+           {"content":[{"type":"text","text":"kept"}]}"#,
+    );
+
+    let report = engine.import_pins(&path, T0).unwrap();
+
+    assert_eq!((report.added, report.skipped), (1, 1));
+    assert_eq!(pins(&engine), vec![("kept".to_owned(), Some('a'))]);
+}
+
+#[test]
+fn an_existing_item_pinned_by_an_import_takes_the_files_letter_when_free() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.open();
+    text(&mut engine, "demo snippet", T0);
+    let path = pins_file(
+        &fixture,
+        r#"{"key":"q","content":[{"type":"text","text":"demo snippet"}]}"#,
+    );
+
+    let report = engine.import_pins(&path, T0 + 1).unwrap();
+
+    assert_eq!(report.pinned_existing, 1);
+    assert_eq!(pins(&engine), vec![("demo snippet".to_owned(), Some('q'))]);
+}
+
+#[test]
+fn version_1_files_are_still_read_and_too_many_entries_are_refused() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.open();
+    let old = fixture.dir.path().join("old.json");
+    std::fs::write(
+        &old,
+        r#"{"format":"supercy-pins","version":1,"items":[{"content":[{"type":"text","text":"old"}]}]}"#,
+    )
+    .unwrap();
+    let many = vec![r#"{"content":[]}"#; 10_001].join(",");
+    let path = pins_file(&fixture, &many);
+
+    assert_eq!(engine.import_pins(&old, T0).unwrap().added, 1);
+    assert!(matches!(
+        engine.import_pins(&path, T0 + 1),
+        Err(EngineError::InvalidPinsFile)
+    ));
+}
+
+#[test]
+fn importing_a_soft_deleted_item_shows_it_again_for_good() {
+    let mut devices = sync_support::devices(1, T0);
+    let device = &mut devices[0];
+    let id = sync_support::copied(&mut device.engine, "demo snippet", T0);
+    device.engine.set_pinned(id, true, T0 + 1).unwrap();
+    let file = device.dir.path().join("pins.json");
+    device.engine.export_pins(&file).unwrap();
+    device.engine.delete(id, T0 + 2).unwrap();
+    assert!(pins(&device.engine).is_empty());
+
+    let report = device.engine.import_pins(&file, T0 + 3).unwrap();
+
+    assert_eq!((report.added, report.pinned_existing), (0, 1));
+    assert_eq!(
+        pins(&device.engine),
+        vec![("demo snippet".to_owned(), Some('a'))]
+    );
+    device.reopen(T0 + 4);
+    assert_eq!(
+        pins(&device.engine),
+        vec![("demo snippet".to_owned(), Some('a'))]
+    );
 }

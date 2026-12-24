@@ -137,15 +137,6 @@ impl Item {
             ..self
         }
     }
-
-    /// Whether a sensitive, unpinned item has expired at `now_ms`.
-    #[must_use]
-    pub fn is_expired(&self, now_ms: u64) -> bool {
-        match self.sensitivity {
-            Sensitivity::Sensitive { expires_at_ms, .. } => !self.pinned && expires_at_ms <= now_ms,
-            Sensitivity::Normal => false,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -238,23 +229,5 @@ mod tests {
         assert_eq!(item.size(), 18);
         assert_eq!(empty.kind(), RepKind::Text);
         assert_eq!(empty.primary(), None);
-    }
-
-    #[test]
-    fn only_unpinned_sensitive_items_expire() {
-        let sensitive = Sensitivity::Sensitive {
-            expires_at_ms: 5_000,
-            reason: SensitiveReason::HighEntropy,
-        };
-        let item = Item {
-            sensitivity: sensitive,
-            ..demo_item(vec![plain("demo")])
-        };
-        let pinned = item.clone().with_pinned(true, Hlc::new(2_000, 0, DEVICE));
-
-        assert!(!item.is_expired(4_999));
-        assert!(item.is_expired(5_000));
-        assert!(!pinned.is_expired(9_000));
-        assert!(!demo_item(vec![plain("demo")]).is_expired(u64::MAX));
     }
 }

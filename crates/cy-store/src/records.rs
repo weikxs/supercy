@@ -144,11 +144,12 @@ impl Store {
             .transpose()
     }
 
-    /// The records in `space` linked to `link`, as `(key, value)`.
+    /// The records in `space` linked to `link`, as `(key, value)`. Records that cannot be
+    /// decrypted are left out.
     ///
     /// # Errors
     ///
-    /// Database failures, or [`StoreError::Unseal`] when one cannot be decrypted.
+    /// Database failures.
     pub fn records_linked(
         &self,
         space: Space,
@@ -185,10 +186,11 @@ impl Store {
     }
 
     /// The records in `space` whose key sorts after `after`, in key order, as `(key, value)`.
+    /// Records that cannot be decrypted are left out.
     ///
     /// # Errors
     ///
-    /// Database failures, or [`StoreError::Unseal`] when one cannot be decrypted.
+    /// Database failures.
     pub fn records_after(
         &self,
         space: Space,
@@ -214,12 +216,14 @@ impl Store {
             })
             .and_then(|rows| rows.collect())
             .map_err(StoreError::from_sql)?;
-        rows.into_iter()
-            .map(|(key, sealed)| {
-                let value = self.open_record(space, &key, &sealed)?;
-                Ok((key, value))
+        // A damaged record is useless, but must not hide the readable ones.
+        Ok(rows
+            .into_iter()
+            .filter_map(|(key, sealed)| {
+                let value = self.open_record(space, &key, &sealed).ok()?;
+                Some((key, value))
             })
-            .collect()
+            .collect())
     }
 
     fn open_record(
@@ -245,7 +249,7 @@ impl Store {
                 params![to_i64(now_ms)?],
             )
             .map_err(StoreError::from_sql)?;
-        self.purge_if(purged > 0)?;
+        self.purge_if(purged > 0);
         Ok(purged)
     }
 
@@ -258,6 +262,7 @@ impl Store {
         self.conn
             .execute("DELETE FROM sync_records", [])
             .map_err(StoreError::from_sql)?;
-        self.purge_if(true)
+        self.purge_if(true);
+        Ok(())
     }
 }

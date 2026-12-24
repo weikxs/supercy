@@ -8,11 +8,13 @@ pub enum StoreError {
     /// The database exists but its key is not in the keystore, so the history cannot be read.
     /// The database is left untouched.
     #[error(
-        "the history cannot be decrypted because its key is missing from the system keystore; clear the history to start again"
+        "the history cannot be decrypted: its key is missing from the system keystore; restore the key, or remove the history file to start again"
     )]
     KeyMissing,
     /// The key in the keystore has the wrong length.
-    #[error("the history key in the system keystore is damaged; clear the history to start again")]
+    #[error(
+        "the history key in the system keystore is damaged; restore the key, or remove the history file to start again"
+    )]
     KeyInvalid,
     /// The keystore failed.
     #[error(transparent)]

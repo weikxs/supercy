@@ -15,10 +15,10 @@ const PASSWORD_MIN_CLASSES: usize = 3;
 /// Why `text` looks sensitive, if it does.
 #[must_use]
 pub fn detect_sensitive(text: &str) -> Option<SensitiveReason> {
-    if text.contains("-----BEGIN") && text.contains("PRIVATE KEY-----") {
+    if has_private_key_header(text) {
         return Some(SensitiveReason::PrivateKey);
     }
-    if text.split_whitespace().any(is_access_token) {
+    if candidate_words(text).any(is_access_token) {
         return Some(SensitiveReason::AccessToken);
     }
     let trimmed = text.trim();
@@ -28,8 +28,36 @@ pub fn detect_sensitive(text: &str) -> Option<SensitiveReason> {
     is_password_like(trimmed).then_some(SensitiveReason::HighEntropy)
 }
 
-/// Well-known token prefixes followed by a minimum number of token characters.
+/// A PEM-style armor line opening any kind of private key: PKCS#1/#8, EC, OpenSSH, PGP
+/// (`-----BEGIN PGP PRIVATE KEY BLOCK-----`) and so on.
+fn has_private_key_header(text: &str) -> bool {
+    text.match_indices("-----BEGIN").any(|(start, _)| {
+        let rest = &text[start..];
+        let line = rest.split(['\n', '\r']).next().unwrap_or(rest);
+        line.contains("PRIVATE KEY")
+    })
+}
+
+/// Token-shaped runs of `text`: tokens sit inside assignments (`NAME=value`), JSON strings,
+/// quotes or URLs, so the text is split at every character a token cannot contain. Dots are
+/// kept for JWTs; [`is_access_token`] splits at them for the other forms.
+fn candidate_words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !(is_token_char(c) || c == '.'))
+        .filter(|word| !word.is_empty())
+}
+
+fn is_token_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '-'
+}
+
+/// Whether `word` (token characters and dots) is a JWT, or holds a well-known token between
+/// its dots (a token ending a sentence).
 fn is_access_token(word: &str) -> bool {
+    is_jwt(word) || word.split('.').any(is_prefixed_token)
+}
+
+/// Well-known token prefixes followed by a minimum number of token characters.
+fn is_prefixed_token(word: &str) -> bool {
     const PREFIXES: &[(&str, usize)] = &[
         ("AKIA", 16),
         ("ghp_", 36),
@@ -41,13 +69,25 @@ fn is_access_token(word: &str) -> bool {
         ("xoxb-", 10),
         ("xoxp-", 10),
         ("xoxa-", 10),
-        ("sk-", 32),
+        (GENERIC_PREFIX, 32),
     ];
-    let is_token_char = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
     PREFIXES.iter().any(|(prefix, min)| {
-        word.strip_prefix(prefix)
-            .is_some_and(|rest| rest.len() >= *min && rest.chars().all(is_token_char))
-    }) || is_jwt(word)
+        word.strip_prefix(prefix).is_some_and(|rest| {
+            rest.len() >= *min
+                && rest.chars().all(is_token_char)
+                && (*prefix != GENERIC_PREFIX || is_mixed_case_with_digits(rest))
+        })
+    })
+}
+
+/// The one prefix that also starts ordinary hyphenated words (`sk-learn-...`).
+const GENERIC_PREFIX: &str = "sk-";
+
+/// Generated keys mix lowercase, uppercase and digits; hyphenated words do not.
+fn is_mixed_case_with_digits(rest: &str) -> bool {
+    rest.chars().any(|c| c.is_ascii_lowercase())
+        && rest.chars().any(|c| c.is_ascii_uppercase())
+        && rest.chars().any(|c| c.is_ascii_digit())
 }
 
 /// Three base64url parts separated by dots, the first one a JSON object (`eyJ`).
@@ -174,6 +214,83 @@ mod tests {
         let pem = format!("-----BEGIN {}PRIVATE KEY-----\nMIIE...\n", "RSA ");
 
         assert_eq!(detect_sensitive(&pem), Some(SensitiveReason::PrivateKey));
+    }
+
+    #[test]
+    fn pgp_and_other_private_key_armor_is_sensitive() {
+        for kind in [
+            "PGP PRIVATE KEY BLOCK",
+            "OPENSSH PRIVATE KEY",
+            "ENCRYPTED PRIVATE KEY",
+        ] {
+            let armor = format!("-----BEGIN {kind}-----\nlQOYBF...\n-----END {kind}-----\n");
+
+            assert_eq!(
+                detect_sensitive(&armor),
+                Some(SensitiveReason::PrivateKey),
+                "{kind}"
+            );
+        }
+    }
+
+    #[test]
+    fn public_keys_and_unrelated_mentions_are_not_private_keys() {
+        let public = "-----BEGIN PGP PUBLIC KEY BLOCK-----\nmQINBF...\n";
+        let mention = "-----BEGIN notes-----\nrotate the private key monthly";
+
+        assert_eq!(detect_sensitive(public), None);
+        assert_eq!(detect_sensitive(mention), None);
+    }
+
+    #[test]
+    fn tokens_inside_assignments_json_and_quotes_are_sensitive() {
+        let github = ["gh", "p_", &generated(ALNUM, 36, 11)].concat();
+        let openai = ["s", "k-", &generated(ALNUM, 40, 12)].concat();
+        let slack = ["xo", "xb-", &generated(ALNUM, 24, 13)].concat();
+        let jwt = format!(
+            "eyJ{}.eyJ{}.{}",
+            generated(ALNUM, 12, 14),
+            generated(ALNUM, 20, 15),
+            generated(ALNUM, 30, 16)
+        );
+        let texts = [
+            format!("GITHUB_TOKEN={github}"),
+            format!("export OPENAI_API_KEY=\"{openai}\""),
+            format!("{{\"token\":\"{github}\"}}"),
+            format!("slack = '{slack}'"),
+            format!("Authorization: Bearer {jwt}"),
+            format!("https://example.com/hook?key={openai}&x=1"),
+            format!("the token is {github}."),
+        ];
+
+        for text in texts {
+            assert_eq!(
+                detect_sensitive(&text),
+                Some(SensitiveReason::AccessToken),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn words_that_only_start_like_tokens_are_not_sensitive() {
+        // Split, so the source holds nothing shaped like a key.
+        for text in [
+            [
+                "pip install s",
+                "k-learn-tutorial-for-beginners-2024-edition",
+            ]
+            .concat(),
+            [
+                "see the task-s",
+                "k-management-overview-of-the-project page",
+            ]
+            .concat(),
+            "the MY_AKIA_NOTE flag is short".to_owned(),
+            "ghp_short".to_owned(),
+        ] {
+            assert_eq!(detect_sensitive(&text), None, "{text}");
+        }
     }
 
     #[test]

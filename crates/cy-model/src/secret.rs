@@ -137,13 +137,30 @@ impl<'de> Visitor<'de> for BytesVisitor {
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<u8>, A::Error> {
-        let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(MAX_PREALLOCATION));
+        let mut out = Zeroizing::new(Vec::with_capacity(
+            seq.size_hint().unwrap_or(0).min(MAX_PREALLOCATION),
+        ));
         while let Some(byte) = seq.next_element()? {
-            out.push(byte);
+            push_zeroizing(&mut out, byte);
         }
-        Ok(out)
+        Ok(std::mem::take(&mut *out))
     }
 }
+
+/// Pushes `byte`, growing `out` by hand when it is full: the bytes move to a larger buffer and
+/// the old one is zeroed, where `Vec::push` would free it with the bytes still in it.
+fn push_zeroizing(out: &mut Zeroizing<Vec<u8>>, byte: u8) {
+    if out.len() == out.capacity() {
+        let mut grown = Vec::with_capacity(out.capacity().saturating_mul(2).max(MIN_GROWTH));
+        grown.extend_from_slice(out.as_slice());
+        // Dropping the old buffer zeroes it.
+        *out = Zeroizing::new(grown);
+    }
+    out.push(byte);
+}
+
+/// Smallest capacity a buffer grows to.
+const MIN_GROWTH: usize = 64;
 
 #[cfg(test)]
 mod tests {
@@ -159,6 +176,21 @@ mod tests {
         assert!(!shown.contains("demo-password"));
         assert!(!shown.contains("demo-bytes"));
         assert!(shown.contains("17 bytes"));
+    }
+
+    #[test]
+    fn byte_sequences_longer_than_the_preallocation_decode_whole() {
+        let bytes: Vec<u8> = (0..=255u8)
+            .cycle()
+            .take(MAX_PREALLOCATION * 3 + 7)
+            .collect();
+        let input = serde::de::value::SeqDeserializer::<_, serde::de::value::Error>::new(
+            bytes.clone().into_iter(),
+        );
+
+        let decoded = SecretBytes::deserialize(input).unwrap();
+
+        assert_eq!(decoded.expose(), &bytes[..]);
     }
 
     #[test]

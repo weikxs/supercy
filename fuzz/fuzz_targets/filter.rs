@@ -35,7 +35,12 @@ fuzz_target!(|input: (Vec<(u8, Option<Vec<u8>>, u32)>, u16)| {
             let type_id = TYPES[usize::from(kind) % TYPES.len()];
             match data {
                 Some(bytes) => ClipEntry::with_data(type_id, bytes),
-                None => ClipEntry::oversized(type_id, u64::from(size)),
+                // Too large for the shell to read: present without data.
+                None => ClipEntry {
+                    type_id: type_id.to_owned(),
+                    data: None,
+                    size: u64::from(size),
+                },
             }
         })
         .collect();

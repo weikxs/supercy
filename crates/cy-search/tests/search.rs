@@ -196,8 +196,8 @@ fn upsert_replaces_and_remove_deletes() {
     assert_eq!(index.len(), 1);
     assert_eq!(top(&index, "old"), None);
     assert_eq!(top(&index, "new"), Some(id(0)));
-    assert!(index.remove(id(0)));
-    assert!(!index.remove(id(0)));
+    assert_eq!(index.remove_many(&[id(0)]), 1);
+    assert_eq!(index.remove_many(&[id(0)]), 0);
     assert!(index.is_empty());
 }
 

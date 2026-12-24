@@ -123,6 +123,27 @@ fn ignored_apps_are_dropped() {
 }
 
 #[test]
+fn app_rules_ignore_the_case_of_the_app_identifier() {
+    let ignore = FilterPolicy {
+        ignored_apps: ["COM.Example.Editor".to_owned()].into(),
+        ..FilterPolicy::default()
+    };
+    let allow = FilterPolicy {
+        allowed_apps: Some(["Com.Example.EDITOR".to_owned()].into()),
+        ..FilterPolicy::default()
+    };
+
+    assert_eq!(
+        decide(&snapshot(vec![text("demo")]), &ignore),
+        FilterDecision::Drop(DropReason::IgnoredApp)
+    );
+    assert!(matches!(
+        decide(&snapshot(vec![text("demo")]), &allow),
+        FilterDecision::Keep(_)
+    ));
+}
+
+#[test]
 fn copied_files_are_kept_as_references() {
     let entries = vec![
         ClipEntry::with_data(
@@ -254,7 +275,11 @@ fn a_copied_link_gets_a_url_representation_first() {
 #[test]
 fn small_images_are_kept_and_oversized_images_are_too_large() {
     let small = ClipEntry::with_data("public.tiff", vec![1, 2, 3]);
-    let unread = ClipEntry::oversized("public.png", 50 * 1024 * 1024);
+    let unread = ClipEntry {
+        type_id: "public.png".into(),
+        data: None,
+        size: 50 * 1024 * 1024,
+    };
     let policy = FilterPolicy {
         max_image_bytes: 2,
         ..FilterPolicy::default()

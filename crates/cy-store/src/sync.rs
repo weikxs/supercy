@@ -138,7 +138,7 @@ impl Store {
             None => Vec::new(),
         };
         tx.commit().map_err(StoreError::from_sql)?;
-        self.purge_if(removed || !evicted.is_empty())?;
+        self.purge_if(removed || !evicted.is_empty());
         Ok(evicted)
     }
 
@@ -158,7 +158,7 @@ impl Store {
         upsert(&tx, &self.keys, item)?;
         let evicted = enforce_and_remember(&tx, &self.keys, enforce)?;
         tx.commit().map_err(StoreError::from_sql)?;
-        self.purge_if(!evicted.is_empty())?;
+        self.purge_if(!evicted.is_empty());
         Ok(evicted)
     }
 }

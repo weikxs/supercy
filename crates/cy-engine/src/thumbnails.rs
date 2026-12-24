@@ -24,11 +24,15 @@ impl Engine {
         if self.summaries.get(&id).map(|s| s.kind) != Some(RepKind::Image) {
             return Ok(());
         }
+        // The shell appends its thumbnail after the clipboard's own types, so the last one is
+        // the shell's: an entry of this type put on the clipboard by the copying app comes
+        // earlier and cannot shadow it.
         let thumbnail = snapshot
             .entries
             .iter()
-            .find(|entry| entry.type_id == THUMBNAIL_TYPE)
-            .and_then(|entry| entry.data.as_ref());
+            .rev()
+            .filter(|entry| entry.type_id == THUMBNAIL_TYPE)
+            .find_map(|entry| entry.data.as_ref());
         match thumbnail {
             Some(data) => self.save_thumbnail(id, data.expose()),
             None => Ok(()),

@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use cy_model::SecretBytes;
@@ -103,33 +102,6 @@ impl Clock for SystemClock {
     }
 }
 
-/// A clock that moves only when told to, for tests.
-#[derive(Debug, Default)]
-pub struct ManualClock {
-    now_ms: AtomicU64,
-}
-
-impl ManualClock {
-    /// A clock showing `now_ms`.
-    #[must_use]
-    pub fn new(now_ms: u64) -> Self {
-        Self {
-            now_ms: AtomicU64::new(now_ms),
-        }
-    }
-
-    /// Moves the clock forward by `ms`.
-    pub fn advance(&self, ms: u64) {
-        self.now_ms.fetch_add(ms, Ordering::SeqCst);
-    }
-}
-
-impl Clock for ManualClock {
-    fn now_ms(&self) -> u64 {
-        self.now_ms.load(Ordering::SeqCst)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,15 +117,6 @@ mod tests {
         store.delete("data-key").unwrap();
         store.delete("data-key").unwrap();
         assert_eq!(store.read("data-key"), Ok(None));
-    }
-
-    #[test]
-    fn manual_clock_moves_only_when_advanced() {
-        let clock = ManualClock::new(1_000);
-
-        clock.advance(500);
-
-        assert_eq!(clock.now_ms(), 1_500);
     }
 
     #[test]

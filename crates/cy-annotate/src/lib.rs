@@ -30,19 +30,19 @@ mod shape;
 mod style;
 mod text;
 
-pub use codec::DOCUMENT_FORMAT_VERSION;
 pub use command::{Applied, Arrange, Command};
 pub use document::{BaseImage, Document};
 pub use editor::Editor;
 pub use error::AnnotateError;
-pub use export::{ExportFormat, encode_jpeg, encode_png, export};
+/// JPEG encoding with a chosen quality, for the tests; shells encode through [`export`].
+#[doc(hidden)]
+pub use export::encode_jpeg;
+pub use export::{ExportFormat, export};
 pub use geometry::{Handle, Point, Rect};
 pub use render::{Rendered, render, render_region};
-pub use shape::{Metrics, Shape, ShapeId, ShapeKind};
-pub use style::{
-    ARROW_HEAD_HALF_ANGLE_DEGREES, ARROW_HEAD_LENGTH_PER_WIDTH, ARROW_HEAD_MIN_LENGTH,
-    HIGHLIGHTER_ALPHA, HIGHLIGHTER_WIDTH_FACTOR, HIT_TOLERANCE, RECT_CORNER_RADIUS_PER_WIDTH, Rgba,
-    STEP_BASE_RADIUS, STEP_FONT_SIZE_PER_RADIUS, STEP_RADIUS_PER_WIDTH, STYLE_CONSTANTS, Style,
-    StyleConstants, TEXT_LINE_HEIGHT, arrow_head_length, step_radius,
-};
-pub use text::{Font, TextSize, measure_text};
+pub use shape::{Shape, ShapeId, ShapeKind};
+pub use style::{Rgba, STYLE_CONSTANTS, Style};
+pub use text::Font;
+/// Text measuring, for the tests; the editor measures through [`Editor`].
+#[doc(hidden)]
+pub use text::measure_text;

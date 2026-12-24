@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 base64.workspace = true
 ciborium.workspace = true
+cy-annotate.workspace = true
 cy-filter.workspace = true
 cy-link.workspace = true
 cy-model.workspace = true
@@ -22,7 +23,6 @@ thiserror.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
-cy-annotate.workspace = true
 rusqlite.workspace = true
 tempfile.workspace = true
 

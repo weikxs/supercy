@@ -426,6 +426,30 @@ fn a_damaged_missing_or_moved_summary_makes_the_row_unreadable() {
 }
 
 #[test]
+fn a_row_with_a_damaged_id_is_skipped_and_the_others_are_still_listed() {
+    let fixture = Fixture::new();
+    let mut store = fixture.open();
+    let good = item(&store, 1, text("good"));
+    let bad = item(&store, 2, text("bad"));
+    store.save(&good, &ROOMY).unwrap();
+    store.save(&bad, &ROOMY).unwrap();
+    drop(store);
+    fixture
+        .raw()
+        .execute(
+            "UPDATE items SET id = x'0102' WHERE id = ?1",
+            [bad.id.as_bytes().as_slice()],
+        )
+        .unwrap();
+
+    let store = fixture.open();
+
+    let listed = entries(&store);
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].as_ref().map(|e| e.id), Ok(good.id));
+}
+
+#[test]
 fn thumbnails_and_annotations_leave_no_ciphertext_when_their_item_goes() {
     type Remove = fn(&mut Store, ItemId);
     let ways: [(&str, Remove); 4] = [

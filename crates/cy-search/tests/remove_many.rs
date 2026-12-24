@@ -1,4 +1,4 @@
-//! Removing many entries at once leaves the same index as removing them one by one.
+//! Removing many entries at once leaves the same index as building it without them.
 
 #![allow(
     clippy::unwrap_used,
@@ -37,17 +37,17 @@ fn listed(index: &SearchIndex) -> Vec<ItemId> {
 }
 
 #[test]
-fn removing_many_matches_removing_one_by_one() {
+fn removing_many_leaves_exactly_the_others() {
     let gone: Vec<ItemId> = (0..50).filter(|n| n % 3 != 1).map(id).collect();
-    let mut one_by_one = index(50);
-    for removed in &gone {
-        assert!(one_by_one.remove(*removed));
-    }
+    let kept: Vec<ItemId> = listed(&index(50))
+        .into_iter()
+        .filter(|id| !gone.contains(id))
+        .collect();
     let mut at_once = index(50);
 
     assert_eq!(at_once.remove_many(&gone), gone.len());
 
-    assert_eq!(listed(&at_once), listed(&one_by_one));
+    assert_eq!(listed(&at_once), kept);
     assert_eq!(at_once.len(), 50 - gone.len());
 }
 

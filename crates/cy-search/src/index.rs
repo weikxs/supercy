@@ -241,12 +241,6 @@ impl SearchIndex {
         }
     }
 
-    /// Removes the entry for `id`; returns whether there was one.
-    pub fn remove(&mut self, id: ItemId) -> bool {
-        let position = self.entries.iter().position(|e| e.id == id);
-        position.map(|at| self.entries.swap_remove(at)).is_some()
-    }
-
     /// Removes the entries for `ids` in one pass over the index; returns how many there were.
     pub fn remove_many(&mut self, ids: &[ItemId]) -> usize {
         if ids.is_empty() {

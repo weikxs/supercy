@@ -1,5 +1,6 @@
 //! The history store.
 
+use std::cell::Cell;
 use std::path::Path;
 
 use cy_model::{Fingerprint, FingerprintKey, Hlc, Item, ItemId, SecretBytes};
@@ -47,7 +48,9 @@ impl Default for Limits {
 }
 
 /// The history as loaded: readable items in list order, and the ids of rows that could not be
-/// read. Unreadable rows stay in the database untouched.
+/// read. Unreadable rows stay in the database untouched. A test helper: the engine reads list
+/// entries ([`Store::for_each_entry`]) instead.
+#[doc(hidden)]
 #[derive(Debug, Default)]
 pub struct LoadReport {
     /// Readable items, pinned first, then most recently used.
@@ -56,10 +59,26 @@ pub struct LoadReport {
     pub unreadable: Vec<ItemId>,
 }
 
+/// Clean-up owed after removals: moving the write-ahead log into the file (so removed rows are
+/// zeroed on disk with `secure_delete`), and compacting the file. Ordered: a vacuum includes
+/// the checkpoint.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Compaction {
+    /// Nothing owed.
+    #[default]
+    None,
+    /// Checkpoint and empty the write-ahead log.
+    Checkpoint,
+    /// Checkpoint, then rebuild the file without its free pages.
+    Vacuum,
+}
+
 /// The open history database. Only one process can hold it open.
 pub struct Store {
     pub(crate) conn: Connection,
     pub(crate) keys: Keys,
+    /// Clean-up that failed after a committed removal; retried after the next write.
+    pending: Cell<Compaction>,
 }
 
 impl std::fmt::Debug for Store {
@@ -83,15 +102,20 @@ impl Store {
         let keys = load_or_create(keystore, path.exists())?;
         let mut conn = Connection::open(&path).map_err(StoreError::from_sql)?;
         configure(&conn)?;
-        if schema::migrate(&mut conn, &keys)? {
+        let rebuilt = schema::migrate(&mut conn, &keys)?;
+        let store = Self {
+            conn,
+            keys,
+            pending: Cell::new(Compaction::None),
+        };
+        if rebuilt {
             // The rebuild left the old table's pages free (zeroed, with `secure_delete`): give
-            // them back and empty the log.
-            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
-                .map_err(StoreError::from_sql)?;
-            conn.execute_batch("VACUUM").map_err(StoreError::from_sql)?;
+            // them back and empty the log. The migration is committed, so a failure here only
+            // postpones the compaction.
+            store.compact(Compaction::Vacuum);
         }
         restrict_files(&path)?;
-        Ok(Self { conn, keys })
+        Ok(store)
     }
 
     /// The key for content fingerprints of this history.
@@ -100,11 +124,12 @@ impl Store {
         &self.keys.fingerprint
     }
 
-    /// Loads every item.
+    /// Loads every item. A test helper: the engine reads list entries instead.
     ///
     /// # Errors
     ///
     /// Database failures. Rows that cannot be read are reported in [`LoadReport::unreadable`].
+    #[doc(hidden)]
     pub fn load(&self) -> Result<LoadReport, StoreError> {
         let mut report = LoadReport::default();
         self.for_each(|read| match read {
@@ -116,11 +141,14 @@ impl Store {
 
     /// Calls `visit` for every shown item in list order, one at a time, so a large history (with
     /// images) is never held in memory at once. Unreadable rows arrive as `Err(id)`. Soft-deleted
-    /// items are left out (see [`Store::hidden_rows`]).
+    /// items are left out (see [`Store::hidden_rows`]). A row whose id itself is damaged has
+    /// nothing to name it by and is skipped. A test helper: the engine reads list entries
+    /// ([`Store::for_each_entry`]) instead.
     ///
     /// # Errors
     ///
     /// Database failures.
+    #[doc(hidden)]
     pub fn for_each(&self, mut visit: impl FnMut(Result<Item, ItemId>)) -> Result<(), StoreError> {
         let sql = format!(
             "SELECT {ITEM_COLUMNS} FROM items WHERE hidden_until IS NULL
@@ -129,7 +157,9 @@ impl Store {
         let mut statement = self.conn.prepare(&sql).map_err(StoreError::from_sql)?;
         let mut rows = statement.query([]).map_err(StoreError::from_sql)?;
         while let Some(row) = rows.next().map_err(StoreError::from_sql)? {
-            visit(read_item(row, &self.keys)?);
+            if let Ok(read) = read_item(row, &self.keys) {
+                visit(read);
+            }
         }
         Ok(())
     }
@@ -177,12 +207,13 @@ impl Store {
     }
 
     /// Saves `item` (insert or replace) and applies `limits`, in one transaction. Returns the ids
-    /// removed by the limits.
+    /// removed by the limits. A test helper: the engine uses [`Store::save_enforcing`].
     ///
     /// # Errors
     ///
     /// Encryption or database failures, and [`StoreError::OutOfRange`] for an item too large
     /// to be read back; nothing is changed then.
+    #[doc(hidden)]
     pub fn save(&mut self, item: &Item, limits: &Limits) -> Result<Vec<ItemId>, StoreError> {
         let removed = self.save_enforcing(
             item,
@@ -207,19 +238,41 @@ impl Store {
                 params![id.as_bytes().as_slice()],
             )
             .map_err(StoreError::from_sql)?;
-        self.purge_if(changed > 0)?;
+        self.purge_if(changed > 0);
         Ok(changed > 0)
     }
 
     /// After a removal, moves the write-ahead log into the file and empties it: with
     /// `secure_delete` the removed rows are then zeroed on disk, not left in old log frames.
-    pub(crate) fn purge_if(&self, removed: bool) -> Result<(), StoreError> {
-        if removed {
-            self.conn
-                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
-                .map_err(StoreError::from_sql)?;
+    /// Clean-up that failed earlier is retried too.
+    pub(crate) fn purge_if(&self, removed: bool) {
+        self.compact(if removed {
+            Compaction::Checkpoint
+        } else {
+            Compaction::None
+        });
+    }
+
+    /// Runs `wanted` and any clean-up still owed. Best effort: the removal it follows is
+    /// committed, so a failure (the file busy, say) must not report the removal as failed; the
+    /// clean-up stays owed and is retried after the next write.
+    pub(crate) fn compact(&self, wanted: Compaction) {
+        let wanted = wanted.max(self.pending.get());
+        if wanted == Compaction::None {
+            return;
         }
-        Ok(())
+        let done = self
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+            .and_then(|()| match wanted {
+                Compaction::Vacuum => self.conn.execute_batch("VACUUM"),
+                Compaction::None | Compaction::Checkpoint => Ok(()),
+            });
+        self.pending.set(if done.is_ok() {
+            Compaction::None
+        } else {
+            wanted
+        });
     }
 
     /// Deletes all items (or all unpinned ones) and compacts the file so deleted data does not
@@ -227,7 +280,8 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Database failures.
+    /// Database failures of the delete. Once the delete is done, compacting is best effort and
+    /// retried after a later write when it fails.
     pub fn clear(&mut self, keep_pinned: bool) -> Result<usize, StoreError> {
         let sql = if keep_pinned {
             "DELETE FROM items WHERE pinned = 0"
@@ -235,12 +289,7 @@ impl Store {
             "DELETE FROM items"
         };
         let deleted = self.conn.execute(sql, []).map_err(StoreError::from_sql)?;
-        self.conn
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
-            .map_err(StoreError::from_sql)?;
-        self.conn
-            .execute_batch("VACUUM")
-            .map_err(StoreError::from_sql)?;
+        self.compact(Compaction::Vacuum);
         Ok(deleted)
     }
 
@@ -262,15 +311,17 @@ impl Store {
         let tx = self.conn.transaction().map_err(StoreError::from_sql)?;
         delete_ids(&tx, ids.iter().copied())?;
         tx.commit().map_err(StoreError::from_sql)?;
-        self.purge_if(true)?;
+        self.purge_if(true);
         Ok(ids)
     }
 
     /// Applies `limits` now (for example after the user lowered them); returns the removed ids.
+    /// A test helper: the engine uses [`Store::apply_sync`].
     ///
     /// # Errors
     ///
     /// Database failures; nothing is changed then.
+    #[doc(hidden)]
     pub fn apply_limits(&mut self, limits: &Limits) -> Result<Vec<ItemId>, StoreError> {
         let removed = self.apply_sync(
             Vec::new(),
@@ -527,4 +578,41 @@ fn restrict_files(path: &Path) -> Result<(), StoreError> {
     #[cfg(not(unix))]
     let _ = path;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use cy_platform::MemoryKeyStore;
+
+    use super::*;
+
+    #[test]
+    fn a_failed_compaction_after_a_committed_clear_is_not_an_error_and_is_retried() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path(), &MemoryKeyStore::new()).unwrap();
+        // Inside an open transaction the delete works but `VACUUM` cannot run.
+        store.conn.execute_batch("BEGIN").unwrap();
+
+        let cleared = store.clear(false);
+
+        assert_eq!(cleared.unwrap(), 0);
+        assert_eq!(store.pending.get(), Compaction::Vacuum);
+        store.conn.execute_batch("COMMIT").unwrap();
+        store.purge_if(false);
+        assert_eq!(store.pending.get(), Compaction::None);
+    }
+
+    #[test]
+    fn compaction_owed_is_never_lowered_by_a_smaller_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path(), &MemoryKeyStore::new()).unwrap();
+        store.conn.execute_batch("BEGIN").unwrap();
+        store.compact(Compaction::Vacuum);
+        store.compact(Compaction::Checkpoint);
+
+        assert_eq!(store.pending.get(), Compaction::Vacuum);
+        store.conn.execute_batch("COMMIT").unwrap();
+        store.compact(Compaction::None);
+        assert_eq!(store.pending.get(), Compaction::None);
+    }
 }
