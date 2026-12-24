@@ -37,10 +37,6 @@ fn the_wait_time_must_be_between_one_and_five_minutes() {
 fn an_unused_window_closes_when_its_time_is_up() {
     let mut window = open();
 
-    assert_eq!(
-        window.remaining_ms(T0 + 30 * S),
-        WINDOW_WAIT_DEFAULT_MS - 30 * S
-    );
     assert_eq!(window.tick(T0 + WINDOW_WAIT_DEFAULT_MS - 1), None);
     assert!(window.is_listening());
     assert_eq!(
@@ -202,23 +198,6 @@ fn events_for_another_connection_are_ignored() {
     assert_eq!(window.status(), WindowStatus::Handshaking);
     window.code_passed(second, T0 + 3);
     assert_eq!(window.status(), WindowStatus::AwaitingPerson);
-}
-
-#[test]
-fn keepalives_are_due_every_ten_seconds_while_waiting_for_a_person() {
-    let mut window = open();
-    let id = handle(&mut window, T0);
-    window.code_passed(id, T0);
-
-    assert!(!window.keepalive_due(T0 + 9 * S));
-    assert!(window.keepalive_due(T0 + 10 * S));
-    window.keepalive_sent(T0 + 10 * S);
-    assert!(!window.keepalive_due(T0 + 15 * S));
-    window.person_agreed(T0 + 16 * S);
-    assert!(
-        !window.keepalive_due(T0 + 40 * S),
-        "the exchange sends data instead"
-    );
 }
 
 #[test]

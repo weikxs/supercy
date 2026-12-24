@@ -150,6 +150,13 @@ impl SyncCore {
                     message: "this device was removed from its group; leave sync first".into(),
                 });
             }
+            // A quarantined device may not admit others (`Group::admit` refuses it too).
+            if !group.members().is_member(identity.device_id()) {
+                return Err(SupercyError::InvalidDevice {
+                    message: "this device waits for another device of the group to confirm it"
+                        .into(),
+                });
+            }
             let group = group.with_tag_key(ring.current_key());
             return Ok((copy_identity(identity, &group)?, group, None));
         }
@@ -202,10 +209,18 @@ impl SupercyEngine {
         let pair = transport.pair.clone();
         // Only the cards the shell reported, as for sync (Windows leaves out public networks).
         let networks = lock(&core.hub.networks).clone();
-        let listening = core
+        let opened = core
             .hub
-            .block_on(async move { pair.open(&announcement, &networks).await })?
-            .map_err(|error| link_error(&error))?;
+            .block_on(async move { pair.open(&announcement, &networks).await })
+            .and_then(|opened| opened.map_err(|error| link_error(&error)));
+        // Opening made the runtime: without a window it goes again.
+        let listening = match opened {
+            Ok(listening) => listening,
+            Err(error) => {
+                core.hub.release_if_idle();
+                return Err(error);
+            }
+        };
         let invite = PairInvite {
             addrs: listening.addrs.iter().map(|card| card.addr).collect(),
             port: listening.port,
@@ -325,7 +340,6 @@ fn opener_host(core: &SyncCore, founded: Group) -> OpenerHost {
             current.unwrap_or_else(|| founded.clone())
         }),
         wall: Arc::new(|| SystemClock.now_ms()),
-        listener: Arc::new(|_: &Group| {}),
     }
 }
 

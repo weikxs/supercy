@@ -32,6 +32,8 @@ pub(crate) enum Progress<O> {
     Dropped,
     /// The people agreed; the group is exchanged.
     Agreed,
+    /// A message of the group exchange arrived: the exchange is not idle.
+    Activity,
     /// The session ended.
     Finished(O),
 }
@@ -88,6 +90,7 @@ pub(crate) async fn run_window<O: Send + 'static>(
                         }
                     }
                     Progress::Agreed => state.person_agreed(now()),
+                    Progress::Activity => state.activity(now()),
                     Progress::Finished(outcome) => {
                         state.finish();
                         return Ok(outcome);

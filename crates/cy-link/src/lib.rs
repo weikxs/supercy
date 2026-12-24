@@ -25,7 +25,7 @@
 //!   only, padded records, and a [`SyncNode`] that hands opaque frames to the layer above.
 //!
 //! Nothing here stores anything: the layer above keeps the [`Identity`] secrets in the system keystore and the
-//! [`Group`] wherever it keeps its data, and hears about changes through a [`MembershipListener`].
+//! [`Group`] wherever it keeps its data, and hears about changes from what pairing and sync return.
 //!
 //! # Runtime
 //!
@@ -48,9 +48,9 @@ pub mod window;
 pub use channel::SecureChannel;
 pub use channel::hello::Hello;
 pub use discovery::{Discovery, LinkError, OpenedWindow, WindowDirectory};
+pub use flow::PeerInfo;
 pub use flow::pair_join::{JoinPairOutcome, Joiner, PairTarget, join_pair};
 pub use flow::pair_open::{OpenerEvent, OpenerHost, PairOpener, PairOutcome, run_pair_window};
-pub use flow::{MembershipListener, PeerInfo};
 pub use group::{Group, GroupError, GroupId};
 pub use identity::{DeviceId, Identity, IdentityError, NewDevice};
 pub use invite::PairInvite;

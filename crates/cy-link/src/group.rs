@@ -2,7 +2,7 @@
 //! storing it.
 //!
 //! A [`Group`] is a value: every change returns a new group, which the layer above stores and announces
-//! through [`crate::MembershipListener`]. The founder is pinned when the group is created and travels with
+//! from what pairing and sync return. The founder is pinned when the group is created and travels with
 //! it, so no later event can found the group again.
 
 use std::fmt;

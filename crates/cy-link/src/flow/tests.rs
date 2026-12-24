@@ -37,8 +37,6 @@ pub(super) fn quick() -> Timers {
     }
 }
 
-/// Groups handed to a listener.
-type Stored = Arc<Mutex<Vec<Group>>>;
 /// What the opener's person was told, other than check codes.
 type Told = Arc<Mutex<Vec<String>>>;
 
@@ -51,7 +49,6 @@ pub(super) struct Opened {
     pub(super) secret: [u8; 16],
     pub(super) random: [u8; 16],
     pub(super) task: JoinHandle<PairOutcome>,
-    pub(super) stored: Stored,
     pub(super) told: Told,
 }
 
@@ -84,13 +81,10 @@ pub(super) fn open_with(
             }
         }
     });
-    let stored: Stored = Arc::default();
-    let record = Arc::clone(&stored);
     let current = group.clone();
     let host = OpenerHost {
         group: Arc::new(move || current.clone()),
         wall: Arc::new(|| 2 * MINUTE_MS),
-        listener: Arc::new(move |g: &Group| record.lock().unwrap().push(g.clone())),
     };
     let (fingerprint, code) = (opener.short_fingerprint(), opener.code().to_owned());
     let (secret, random) = (*opener.secret(), opener.window_random());
@@ -102,7 +96,6 @@ pub(super) fn open_with(
         secret,
         random,
         task: tokio::spawn(run_pair_window(opener, acceptor, host, events)),
-        stored,
         told,
     }
 }
@@ -153,31 +146,26 @@ pub(super) fn scanned(opened: &Opened) -> Secret {
     Secret::PairSecret(Zeroizing::new(opened.secret))
 }
 
-pub(super) async fn join(target: &PairTarget, decision: bool) -> (JoinPairOutcome, Stored) {
+pub(super) async fn join(target: &PairTarget, decision: bool) -> JoinPairOutcome {
     let joiner = Joiner {
         name: "Demo-Phone".to_owned(),
         platform: Platform::Linux,
         timers: quick(),
     };
-    let stored: Stored = Arc::default();
-    let record = Arc::clone(&stored);
-    let listener = move |g: &Group| record.lock().unwrap().push(g.clone());
-    let outcome = join_pair(
+    join_pair(
         target,
         &joiner,
         || 2 * MINUTE_MS,
         |_, _, _| async move { decision },
-        &listener,
     )
-    .await;
-    (outcome, stored)
+    .await
 }
 
 #[tokio::test]
 async fn scanning_the_qr_code_adds_the_device_on_both_sides() {
     let (opened, port) = open(Some(true), 60_000).await;
 
-    let (joined, phone_stored) = join(&target(lan(port), &opened, scanned(&opened)), true).await;
+    let joined = join(&target(lan(port), &opened, scanned(&opened)), true).await;
     let outcome = opened.task.await.unwrap();
 
     let JoinPairOutcome::Paired {
@@ -231,8 +219,6 @@ async fn scanning_the_qr_code_adds_the_device_on_both_sides() {
         "nobody else can sign the phone's join"
     );
     assert_eq!(on_phone.tag_key(), opened.group.tag_key());
-    assert_eq!(phone_stored.lock().unwrap().as_slice(), &[*on_phone]);
-    assert_eq!(opened.stored.lock().unwrap().as_slice(), &[*on_mac]);
 }
 
 #[tokio::test]
@@ -240,7 +226,7 @@ async fn the_typed_code_works_too() {
     let (opened, port) = open(Some(true), 60_000).await;
     let typed = Secret::PairCode(Zeroizing::new(opened.code.clone()));
 
-    let (joined, _) = join(&target(lan(port), &opened, typed), true).await;
+    let joined = join(&target(lan(port), &opened, typed), true).await;
 
     assert!(
         matches!(joined, JoinPairOutcome::Paired { .. }),
@@ -255,7 +241,7 @@ async fn the_typed_code_works_too() {
 #[tokio::test]
 async fn a_check_code_mismatch_on_either_side_cancels_and_stores_nothing() {
     let (opened, port) = open(Some(true), 60_000).await;
-    let (declined, stored) = join(&target(lan(port), &opened, scanned(&opened)), false).await;
+    let declined = join(&target(lan(port), &opened, scanned(&opened)), false).await;
     assert!(
         matches!(declined, JoinPairOutcome::Stopped(ErrorCode::SasMismatch)),
         "{declined:?}"
@@ -264,10 +250,9 @@ async fn a_check_code_mismatch_on_either_side_cancels_and_stores_nothing() {
         opened.task.await.unwrap(),
         PairOutcome::Stopped(ErrorCode::SasMismatch)
     ));
-    assert!(stored.lock().unwrap().is_empty() && opened.stored.lock().unwrap().is_empty());
 
     let (opened, port) = open(Some(false), 60_000).await;
-    let (refused, _) = join(&target(lan(port), &opened, scanned(&opened)), true).await;
+    let refused = join(&target(lan(port), &opened, scanned(&opened)), true).await;
     assert!(
         matches!(refused, JoinPairOutcome::Stopped(ErrorCode::SasMismatch)),
         "{refused:?}"
@@ -283,7 +268,7 @@ async fn three_wrong_codes_close_the_window() {
     let (opened, port) = open(Some(true), 60_000).await;
     for _ in 0..3 {
         let wrong = Secret::PairCode(Zeroizing::new("00000000".to_owned()));
-        let (joined, _) = join(&target(lan(port), &opened, wrong), true).await;
+        let joined = join(&target(lan(port), &opened, wrong), true).await;
         assert!(matches!(joined, JoinPairOutcome::WrongCode), "{joined:?}");
     }
 
@@ -331,7 +316,7 @@ async fn the_device_must_be_the_one_the_person_chose() {
     let mut other = target(lan(port), &opened, scanned(&opened));
     other.short_fingerprint = Some("0000".to_owned());
 
-    let (joined, _) = join(&other, true).await;
+    let joined = join(&other, true).await;
 
     assert!(
         matches!(joined, JoinPairOutcome::Stopped(ErrorCode::NotInGroup)),
@@ -362,7 +347,7 @@ async fn a_full_group_adds_nobody() {
     }
     let (opened, port) = open_group(group, founder, Some(true), 60_000).await;
 
-    let (joined, _) = join(&target(lan(port), &opened, scanned(&opened)), true).await;
+    let joined = join(&target(lan(port), &opened, scanned(&opened)), true).await;
 
     assert!(
         matches!(joined, JoinPairOutcome::Stopped(ErrorCode::GroupFull)),
@@ -383,7 +368,7 @@ async fn a_second_device_is_told_the_window_is_busy_during_a_handshake() {
         .unwrap();
     tokio::time::sleep(Duration::from_millis(150)).await;
 
-    let (second, _) = join(&target(lan(port), &opened, scanned(&opened)), true).await;
+    let second = join(&target(lan(port), &opened, scanned(&opened)), true).await;
 
     assert!(matches!(second, JoinPairOutcome::Busy), "{second:?}");
     let warned = tokio::time::timeout(Duration::from_secs(5), async {
@@ -406,7 +391,7 @@ async fn once_a_code_is_verified_the_window_stops_listening() {
         crate::transport::tests::refused_within(&lan(port), Duration::from_secs(20)).await,
         "the window kept listening after the code was verified"
     );
-    let (second, _) = join(&target(lan(port), &opened, scanned(&opened)), true).await;
+    let second = join(&target(lan(port), &opened, scanned(&opened)), true).await;
 
     assert!(matches!(second, JoinPairOutcome::Unreachable), "{second:?}");
     first.abort();
@@ -490,7 +475,7 @@ async fn the_joiner_tries_every_route_announced_for_the_window() {
     let mut first_the_spoof = target(lan(spoof_port), &opened, scanned(&opened));
     first_the_spoof.fallbacks = vec![lan(port)];
 
-    let (joined, _) = join(&first_the_spoof, true).await;
+    let joined = join(&first_the_spoof, true).await;
 
     assert!(
         matches!(joined, JoinPairOutcome::Paired { .. }),

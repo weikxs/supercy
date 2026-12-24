@@ -10,9 +10,7 @@ use x25519_dalek::StaticSecret;
 use zeroize::Zeroizing;
 
 use super::pair_data::PairData;
-use super::{
-    LINGER, MembershipListener, PeerInfo, receive_agreed, receive_data, send_data, send_error,
-};
+use super::{LINGER, PeerInfo, receive_agreed, receive_data, send_data, send_error};
 use crate::channel::code::{CodeCheck, CodeError, Secret, confirm_code};
 use crate::channel::hello::Hello;
 use crate::channel::introduction::{Introduction, Role, proof_message};
@@ -103,7 +101,7 @@ pub struct Joiner {
 /// How joining ended.
 #[derive(Debug)]
 pub enum JoinPairOutcome {
-    /// Paired: keep `identity` in the keystore and `group`, already handed to the listener.
+    /// Paired: keep `identity` in the keystore and `group`, to keep.
     Paired {
         /// The device that added this one.
         peer: PeerInfo,
@@ -131,7 +129,6 @@ pub async fn join_pair<D: Future<Output = bool>>(
     joiner: &Joiner,
     now_ms: impl Fn() -> u64,
     decide: impl FnOnce(PeerInfo, String, String) -> D,
-    listener: &dyn MembershipListener,
 ) -> JoinPairOutcome {
     let Ok(new) = NewDevice::generate() else {
         return JoinPairOutcome::Stopped(ErrorCode::Cancelled);
@@ -161,7 +158,6 @@ pub async fn join_pair<D: Future<Output = bool>>(
     channel.set_idle_timeout(Some(Duration::from_millis(joiner.timers.data_idle_ms)));
     match exchange(&mut channel, &opener, joiner, new, &now_ms).await {
         Ok((identity, group)) => {
-            listener.membership_changed(&group);
             channel.close(LINGER).await;
             JoinPairOutcome::Paired {
                 peer,
