@@ -120,7 +120,8 @@ public final class EngineSyncControl: SyncControl {
         return SyncOverview(state: SyncStateName(status.state), connected: status.connected,
                             devices: try engine.syncDevices().map(DeviceInfo.init),
                             networks: try engine.networks().map(NetworkInfo.init),
-                            hidden: try engine.recentlyHidden().map(HiddenInfo.init))
+                            hidden: try engine.recentlyHidden().map(HiddenInfo.init),
+                            keyProblem: engine.syncKeyProblem().map(KeyProblemName.init))
     }
 }
 

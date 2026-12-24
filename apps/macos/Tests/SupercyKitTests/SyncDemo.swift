@@ -31,7 +31,8 @@ enum SyncDemo {
             devices: [thisMac(now: now), pc(now: now), laptop(now: now)],
             networks: [NetworkInfo(interface: "en0", name: nil, canApprove: true, approved: true)],
             hidden: [HiddenInfo(id: String(repeating: "d", count: 32), preview: "Meeting notes from example.com",
-                                restorableUntilMs: now + 6 * day, deletedBy: "Demo PC")]
+                                restorableUntilMs: now + 6 * day, deletedBy: "Demo PC")],
+            keyProblem: nil
         )
     }
 

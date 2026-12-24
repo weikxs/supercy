@@ -38,6 +38,11 @@ struct DevicesTab: View {
             Toggle(L10n.text(.syncPause), isOn: syncSetting(\.syncPaused))
                 .disabled(!model.settings.syncEnabled)
             Text(stateLine).foregroundStyle(.secondary)
+            if let problem = devices.overview.keyProblem {
+                Label(SyncFormat.keyProblem(problem), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Toggle(L10n.text(.syncWriteToClipboard), isOn: binding(model, \.syncWriteToClipboard))
             Text(L10n.text(.syncWriteRisk)).font(.caption).foregroundStyle(.secondary)
             Toggle(L10n.text(.syncClear), isOn: binding(model, \.syncClear))
