@@ -60,6 +60,8 @@ public struct PairingState: Codable, Equatable {
         public var qrText: String
         public var code: String
         public var shortFingerprint: String
+        /// The window code the other device picks when several windows answer its code.
+        public var windowLabel: String
         public var expiresAtMs: UInt64
     }
 
@@ -67,15 +69,18 @@ public struct PairingState: Codable, Equatable {
     public struct Peer: Codable, Equatable {
         public var name: String
         public var platform: PlatformName
+        /// The other device's full fingerprint.
         public var fingerprint: String
+        /// This device's full fingerprint, which the other device shows.
+        public var ownFingerprint: String
         public var checkCode: String
     }
 
-    /// A pairing window found for a typed code.
+    /// A pairing window found for a typed code, named by its window code.
     public struct Window: Codable, Equatable, Identifiable {
-        public var shortFingerprint: String
+        public var label: String
         public var remainingSeconds: UInt32
-        public var id: String { shortFingerprint }
+        public var id: String { label }
     }
 
     public var role: Role?
@@ -85,6 +90,8 @@ public struct PairingState: Codable, Equatable {
     public var peerConnected = false
     /// Wrong codes tried against the window (opening side; three close it).
     public var wrongCodes = 0
+    /// Another device tried to connect while this window was pairing (opening side).
+    public var otherDeviceRefused = false
     public var peer: Peer?
     public var windows: [Window] = []
     /// The code typed to join, kept to join again with a chosen window.
@@ -105,13 +112,15 @@ public struct PairingState: Codable, Equatable {
             next.peerConnected = true
         case .wrongCode:
             next.wrongCodes += 1
-        case let .confirmFingerprint(peerName, peerPlatform, fingerprint, checkCode):
+        case .otherDeviceRefused:
+            next.otherDeviceRefused = true
+        case let .confirmFingerprint(peerName, peerPlatform, fingerprint, ownFingerprint, checkCode):
             next.phase = .confirm
             next.peer = Peer(name: peerName, platform: PlatformName(peerPlatform), fingerprint: fingerprint,
-                             checkCode: checkCode)
+                             ownFingerprint: ownFingerprint, checkCode: checkCode)
         case let .chooseWindow(windows):
             next.phase = .choose
-            next.windows = windows.map { Window(shortFingerprint: $0.shortFingerprint, remainingSeconds: $0.remainingSeconds) }
+            next.windows = windows.map { Window(label: $0.label, remainingSeconds: $0.remainingSeconds) }
         case let .paired(device):
             next.phase = .paired
             next.paired = DeviceInfo(device)
@@ -164,7 +173,8 @@ public final class PairingFlow {
     public func opened(_ invite: PairingInvite) {
         var next = state
         next.invite = PairingState.Invite(qrText: invite.qrText, code: invite.code,
-                                          shortFingerprint: invite.shortFingerprint, expiresAtMs: invite.expiresAtMs)
+                                          shortFingerprint: invite.shortFingerprint, windowLabel: invite.windowLabel,
+                                          expiresAtMs: invite.expiresAtMs)
         update(next)
     }
 

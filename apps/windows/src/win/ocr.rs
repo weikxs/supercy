@@ -10,12 +10,9 @@ use windows::Security::Cryptography::CryptographicBuffer;
 use windows_sys::Win32::Foundation::{HWND, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 
-use super::consts::WM_APP;
+use super::consts::WM_TEXT_FOUND;
 use crate::image::Rgba;
 use crate::ocr::{fit, join_lines};
-
-/// Posted to the window that asked once its result is ready; `wparam` is the job's number.
-pub const WM_TEXT_FOUND: u32 = WM_APP + 3;
 
 /// What a recognition found.
 pub enum Recognized {

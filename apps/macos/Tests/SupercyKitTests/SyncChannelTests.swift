@@ -16,7 +16,7 @@ final class SyncChannelTests: XCTestCase {
             .resumeDevice(id: SyncDemo.pcId), .removeDevice(id: SyncDemo.pcId), .renameThisDevice(name: "Demo Mac"),
             .restoreHidden(id: String(repeating: "d", count: 32)), .leave, .openPairing(name: "Demo Mac"),
             .joinPairing(name: "Demo Mac", code: "12345678", window: nil),
-            .joinPairing(name: "Demo Mac", code: "12345678", window: "91C4"), .answerPairing(matches: false),
+            .joinPairing(name: "Demo Mac", code: "12345678", window: "R2XD"), .answerPairing(matches: false),
             .cancelPairing, .pairingState,
         ]
         let fake = FakeSyncControl()

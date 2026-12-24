@@ -1739,7 +1739,8 @@ public protocol SupercyEngineProtocol: AnyObject, Sendable {
     
     /**
      * Joins the pairing window of another device with its QR code's text or its 8-digit code.
-     * With a typed code, `window` picks one of several windows found (its short fingerprint).
+     * With a typed code, `window` picks the windows found with that label (`PairingWindowInfo::label`,
+     * as the opening device shows it); each is tried in turn.
      * Returns at once; `observer` hears what happens.
      *
      * # Errors
@@ -2524,7 +2525,8 @@ open func itemForPinKey(key: String)throws  -> String?  {
     
     /**
      * Joins the pairing window of another device with its QR code's text or its 8-digit code.
-     * With a typed code, `window` picks one of several windows found (its short fingerprint).
+     * With a typed code, `window` picks the windows found with that label (`PairingWindowInfo::label`,
+     * as the opening device shows it); each is tried in turn.
      * Returns at once; `observer` hears what happens.
      *
      * # Errors
@@ -5650,9 +5652,14 @@ public struct PairingInvite {
      */
     public var code: String
     /**
-     * This device's short fingerprint, shown next to the code.
+     * This device's short fingerprint.
      */
     public var shortFingerprint: String
+    /**
+     * The window's label, shown next to the code: the joining device picks the window that shows it.
+     * It comes from the window's random value and changes with every window.
+     */
+    public var windowLabel: String
     /**
      * When the window closes (milliseconds since the Unix epoch).
      */
@@ -5668,14 +5675,19 @@ public struct PairingInvite {
          * The 8-digit code for devices that cannot scan.
          */code: String, 
         /**
-         * This device's short fingerprint, shown next to the code.
+         * This device's short fingerprint.
          */shortFingerprint: String, 
+        /**
+         * The window's label, shown next to the code: the joining device picks the window that shows it.
+         * It comes from the window's random value and changes with every window.
+         */windowLabel: String, 
         /**
          * When the window closes (milliseconds since the Unix epoch).
          */expiresAtMs: UInt64) {
         self.qrText = qrText
         self.code = code
         self.shortFingerprint = shortFingerprint
+        self.windowLabel = windowLabel
         self.expiresAtMs = expiresAtMs
     }
 }
@@ -5696,6 +5708,9 @@ extension PairingInvite: Equatable, Hashable {
         if lhs.shortFingerprint != rhs.shortFingerprint {
             return false
         }
+        if lhs.windowLabel != rhs.windowLabel {
+            return false
+        }
         if lhs.expiresAtMs != rhs.expiresAtMs {
             return false
         }
@@ -5706,6 +5721,7 @@ extension PairingInvite: Equatable, Hashable {
         hasher.combine(qrText)
         hasher.combine(code)
         hasher.combine(shortFingerprint)
+        hasher.combine(windowLabel)
         hasher.combine(expiresAtMs)
     }
 }
@@ -5722,6 +5738,7 @@ public struct FfiConverterTypePairingInvite: FfiConverterRustBuffer {
                 qrText: FfiConverterString.read(from: &buf), 
                 code: FfiConverterString.read(from: &buf), 
                 shortFingerprint: FfiConverterString.read(from: &buf), 
+                windowLabel: FfiConverterString.read(from: &buf), 
                 expiresAtMs: FfiConverterUInt64.read(from: &buf)
         )
     }
@@ -5730,6 +5747,7 @@ public struct FfiConverterTypePairingInvite: FfiConverterRustBuffer {
         FfiConverterString.write(value.qrText, into: &buf)
         FfiConverterString.write(value.code, into: &buf)
         FfiConverterString.write(value.shortFingerprint, into: &buf)
+        FfiConverterString.write(value.windowLabel, into: &buf)
         FfiConverterUInt64.write(value.expiresAtMs, into: &buf)
     }
 }
@@ -5755,9 +5773,9 @@ public func FfiConverterTypePairingInvite_lower(_ value: PairingInvite) -> RustB
  */
 public struct PairingWindowInfo {
     /**
-     * The opening device's short fingerprint.
+     * The window's label, as the opening device shows it next to its code; join with it.
      */
-    public var shortFingerprint: String
+    public var label: String
     /**
      * Seconds it said were left when it was announced.
      */
@@ -5767,12 +5785,12 @@ public struct PairingWindowInfo {
     // declare one manually.
     public init(
         /**
-         * The opening device's short fingerprint.
-         */shortFingerprint: String, 
+         * The window's label, as the opening device shows it next to its code; join with it.
+         */label: String, 
         /**
          * Seconds it said were left when it was announced.
          */remainingSeconds: UInt32) {
-        self.shortFingerprint = shortFingerprint
+        self.label = label
         self.remainingSeconds = remainingSeconds
     }
 }
@@ -5784,7 +5802,7 @@ extension PairingWindowInfo: Sendable {}
 
 extension PairingWindowInfo: Equatable, Hashable {
     public static func ==(lhs: PairingWindowInfo, rhs: PairingWindowInfo) -> Bool {
-        if lhs.shortFingerprint != rhs.shortFingerprint {
+        if lhs.label != rhs.label {
             return false
         }
         if lhs.remainingSeconds != rhs.remainingSeconds {
@@ -5794,7 +5812,7 @@ extension PairingWindowInfo: Equatable, Hashable {
     }
 
     public func hash(into hasher: inout Hasher) {
-        hasher.combine(shortFingerprint)
+        hasher.combine(label)
         hasher.combine(remainingSeconds)
     }
 }
@@ -5808,13 +5826,13 @@ public struct FfiConverterTypePairingWindowInfo: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairingWindowInfo {
         return
             try PairingWindowInfo(
-                shortFingerprint: FfiConverterString.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf), 
                 remainingSeconds: FfiConverterUInt32.read(from: &buf)
         )
     }
 
     public static func write(_ value: PairingWindowInfo, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.shortFingerprint, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
         FfiConverterUInt32.write(value.remainingSeconds, into: &buf)
     }
 }
@@ -9676,6 +9694,11 @@ public enum PairingEvent {
      */
     case wrongCode
     /**
+     * Another device tried to connect while the window was busy with one and was turned away (the
+     * opening side): warn that someone else may be trying to pair.
+     */
+    case otherDeviceRefused
+    /**
      * The code was right: show the other device and the check code, and ask the person whether
      * the check code matches the other screen; answer with `confirm_pairing`.
      */
@@ -9689,6 +9712,9 @@ public enum PairingEvent {
         /**
          * Its full fingerprint.
          */fingerprint: String, 
+        /**
+         * This device's full fingerprint, which the other screen shows as the other device's.
+         */ownFingerprint: String, 
         /**
          * The six-digit check code both screens show.
          */checkCode: String
@@ -9738,16 +9764,18 @@ public struct FfiConverterTypePairingEvent: FfiConverterRustBuffer {
         
         case 2: return .wrongCode
         
-        case 3: return .confirmFingerprint(peerName: try FfiConverterString.read(from: &buf), peerPlatform: try FfiConverterTypeDevicePlatform.read(from: &buf), fingerprint: try FfiConverterString.read(from: &buf), checkCode: try FfiConverterString.read(from: &buf)
+        case 3: return .otherDeviceRefused
+        
+        case 4: return .confirmFingerprint(peerName: try FfiConverterString.read(from: &buf), peerPlatform: try FfiConverterTypeDevicePlatform.read(from: &buf), fingerprint: try FfiConverterString.read(from: &buf), ownFingerprint: try FfiConverterString.read(from: &buf), checkCode: try FfiConverterString.read(from: &buf)
         )
         
-        case 4: return .chooseWindow(windows: try FfiConverterSequenceTypePairingWindowInfo.read(from: &buf)
+        case 5: return .chooseWindow(windows: try FfiConverterSequenceTypePairingWindowInfo.read(from: &buf)
         )
         
-        case 5: return .paired(device: try FfiConverterTypeSyncDevice.read(from: &buf)
+        case 6: return .paired(device: try FfiConverterTypeSyncDevice.read(from: &buf)
         )
         
-        case 6: return .closed(reason: try FfiConverterTypePairingCloseReason.read(from: &buf)
+        case 7: return .closed(reason: try FfiConverterTypePairingCloseReason.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -9766,26 +9794,31 @@ public struct FfiConverterTypePairingEvent: FfiConverterRustBuffer {
             writeInt(&buf, Int32(2))
         
         
-        case let .confirmFingerprint(peerName,peerPlatform,fingerprint,checkCode):
+        case .otherDeviceRefused:
             writeInt(&buf, Int32(3))
+        
+        
+        case let .confirmFingerprint(peerName,peerPlatform,fingerprint,ownFingerprint,checkCode):
+            writeInt(&buf, Int32(4))
             FfiConverterString.write(peerName, into: &buf)
             FfiConverterTypeDevicePlatform.write(peerPlatform, into: &buf)
             FfiConverterString.write(fingerprint, into: &buf)
+            FfiConverterString.write(ownFingerprint, into: &buf)
             FfiConverterString.write(checkCode, into: &buf)
             
         
         case let .chooseWindow(windows):
-            writeInt(&buf, Int32(4))
+            writeInt(&buf, Int32(5))
             FfiConverterSequenceTypePairingWindowInfo.write(windows, into: &buf)
             
         
         case let .paired(device):
-            writeInt(&buf, Int32(5))
+            writeInt(&buf, Int32(6))
             FfiConverterTypeSyncDevice.write(device, into: &buf)
             
         
         case let .closed(reason):
-            writeInt(&buf, Int32(6))
+            writeInt(&buf, Int32(7))
             FfiConverterTypePairingCloseReason.write(reason, into: &buf)
             
         }
@@ -12211,7 +12244,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_cy_ffi_checksum_method_supercyengine_item_for_pin_key() != 9089) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_cy_ffi_checksum_method_supercyengine_join_pairing() != 33507) {
+    if (uniffi_cy_ffi_checksum_method_supercyengine_join_pairing() != 16890) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_cy_ffi_checksum_method_supercyengine_leave_sync() != 22060) {

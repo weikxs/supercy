@@ -40,6 +40,7 @@ struct PairingView: View {
             checkView
         case .answered:
             progress(.pairingWaitingOther)
+            if state.role == .opening { refusedWarning }
         case .choose:
             chooseView
         case .paired:
@@ -78,6 +79,11 @@ struct PairingView: View {
                         .font(.system(size: 28, weight: .semibold, design: .monospaced))
                         .textSelection(.enabled)
                         .accessibilityLabel("\(L10n.text(.pairingCode)) \(invite.code)")
+                    Text(L10n.text(.pairingWindowCode)).font(.caption).foregroundStyle(.secondary)
+                    Text(invite.windowLabel)
+                        .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                        .textSelection(.enabled)
+                        .accessibilityLabel("\(L10n.text(.pairingWindowCode)) \(invite.windowLabel)")
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         Text(String(format: L10n.text(.pairingClosesIn),
                                     SyncFormat.countdown(untilMs: invite.expiresAtMs, nowMs: model.nowMs())))
@@ -91,6 +97,7 @@ struct PairingView: View {
                     }
                 }
             }
+            refusedWarning
         } else {
             progress(.pairingConnecting)
         }
@@ -114,7 +121,7 @@ struct PairingView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.text(.pairingChoose)).fixedSize(horizontal: false, vertical: true)
             ForEach(state.windows) { window in
-                Button(window.shortFingerprint) { model.choose(window) }
+                Button(window.label) { model.choose(window) }
                     .font(.body.monospaced())
             }
         }
@@ -125,19 +132,33 @@ struct PairingView: View {
     @ViewBuilder private var checkView: some View {
         if let peer = state.peer {
             Text(L10n.text(.pairingCheckTitle)).font(.headline)
-            Text("\(peer.name) · \(SyncFormat.platform(peer.platform))")
+            Text("\(peer.name) · \(SyncFormat.platform(peer.platform))").font(.body.weight(.semibold))
             Text(L10n.text(.pairingCheckCode)).font(.caption).foregroundStyle(.secondary)
             Text(peer.checkCode)
                 .font(.system(size: 32, weight: .bold, design: .monospaced))
                 .accessibilityLabel("\(L10n.text(.pairingCheckCode)) \(peer.checkCode)")
-            Text("\(L10n.text(.fingerprint)): \(peer.fingerprint)")
-                .font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+            Text(L10n.text(.fingerprint)).font(.caption).foregroundStyle(.secondary)
+            Text("\(L10n.text(.thisDevice)): \(peer.ownFingerprint)")
+                .font(.caption.monospaced()).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(peer.name): \(peer.fingerprint)")
+                .font(.caption.monospaced()).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             Text(L10n.text(.pairingCheckNote)).font(.caption).fixedSize(horizontal: false, vertical: true)
+            if state.role == .opening { refusedWarning }
             HStack {
                 Button(L10n.text(.theyDontMatch)) { model.answer(matches: false) }
                 Button(L10n.text(.theyMatch)) { model.answer(matches: true) }
             }
+        }
+    }
+
+    /// Stays while the pairing runs once another device was refused (opening side).
+    @ViewBuilder private var refusedWarning: some View {
+        if state.otherDeviceRefused {
+            Text(L10n.text(.pairingOtherRefused))
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

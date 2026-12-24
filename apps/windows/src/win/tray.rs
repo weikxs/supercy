@@ -12,7 +12,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use super::consts::{
     ICON_VERSION, IDI_APPLICATION, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING,
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIIF_WARNING, NIM_ADD, NIM_DELETE,
-    NIM_MODIFY, SM_CXSMICON, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_APP,
+    NIM_MODIFY, SM_CXSMICON, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_TRAY_CALLBACK,
 };
 use super::system::cursor;
 use cy_ffi::Settings;
@@ -23,7 +23,7 @@ use crate::sync::menu::{SYNC_ITEMS, SyncItem, SyncMenuState, entries, label, sta
 use crate::text::wide;
 
 /// The message the tray icon sends to the app window.
-pub const CALLBACK: u32 = WM_APP + 1;
+pub const CALLBACK: u32 = WM_TRAY_CALLBACK;
 const ICON_ID: u32 = 1;
 /// `WM_NULL`: sent after the menu so it closes properly.
 const WM_NULL: u32 = 0;

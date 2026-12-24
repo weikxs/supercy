@@ -100,6 +100,7 @@ final class ScreenshotTests: XCTestCase {
             let invite = SyncDemo.invite
             control.pairing.invite = PairingState.Invite(qrText: invite.qrText, code: invite.code,
                                                          shortFingerprint: invite.shortFingerprint,
+                                                         windowLabel: invite.windowLabel,
                                                          expiresAtMs: invite.expiresAtMs)
             control.pairing.peerConnected = true
             devices.pollPairing()

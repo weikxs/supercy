@@ -118,10 +118,10 @@ public final class DevicesViewModel: ObservableObject {
         run(.joinPairing(name: name, code: trimmed, window: window))
     }
 
-    /// Joins the window the person chose among several.
+    /// Joins the window the person chose among several, by its window code.
     public func choose(_ window: PairingState.Window) {
         guard let code = pairing.code else { return }
-        join(code: code, window: window.shortFingerprint)
+        join(code: code, window: window.label)
     }
 
     /// The person's answer to the check code.

@@ -33,12 +33,12 @@ use super::capture;
 use super::consts::{
     COLOR_WINDOW, GWLP_USERDATA, IDC_ARROW, IDYES, MB_ICONERROR, MB_ICONINFORMATION,
     MB_ICONWARNING, MB_YESNO, NIN_BALLOONUSERCLICK, PER_MONITOR_AWARE_V2, WM_CONTEXTMENU,
-    WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_RBUTTONUP, WM_SYNC_NOTE, WM_SYSKEYDOWN, WM_TIMER,
-    WS_EX_TOOLWINDOW, WS_POPUP,
+    WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_RBUTTONUP, WM_SYNC_NOTE, WM_SYSKEYDOWN, WM_TEXT_FOUND,
+    WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use super::dialogs::{local_time, open_path, save_path};
 use super::keystore::CredentialKeystore;
-use super::ocr::{self, WM_TEXT_FOUND};
+use super::ocr;
 use super::popup::Popup;
 use super::startup;
 use super::sync::controls::dialog_key;

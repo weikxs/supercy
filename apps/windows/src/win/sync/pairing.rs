@@ -30,7 +30,7 @@ pub const CANCEL: usize = 308;
 
 /// Sizes at 96 dpi.
 const WIDTH: i32 = 480;
-const HEIGHT: i32 = 620;
+const HEIGHT: i32 = 690;
 const MARGIN: i32 = 12;
 const LINE: i32 = 20;
 const FIELD: i32 = 24;
@@ -39,7 +39,8 @@ const BUTTON_WIDTH: i32 = 130;
 const BUTTON_HEIGHT: i32 = 26;
 /// The side of the QR code's square.
 const QR_SIDE: i32 = 260;
-const STATUS_HEIGHT: i32 = 110;
+/// Room for the check code, the full fingerprint and a warning.
+const STATUS_HEIGHT: i32 = 180;
 const WINDOWS_HEIGHT: i32 = 80;
 
 /// The window and its controls.

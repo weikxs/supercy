@@ -11,6 +11,7 @@ final class PairingFlowTests: XCTestCase {
         _ = flow.begin(.opening)
         flow.opened(SyncDemo.invite)
         XCTAssertEqual(flow.state.invite?.code, "12345678")
+        XCTAssertEqual(flow.state.invite?.windowLabel, "K7QM")
         XCTAssertEqual(flow.state.invite?.expiresAtMs, demoNow + 119_000)
 
         let current = flow.generationForTests
@@ -20,10 +21,13 @@ final class PairingFlowTests: XCTestCase {
         XCTAssertTrue(flow.state.peerConnected)
         XCTAssertEqual(flow.state.wrongCodes, 2)
 
-        flow.receive(.confirmFingerprint(peerName: "Demo PC", peerPlatform: .windows, fingerprint: "3F2A 91C4",
-                                         checkCode: "123456"), generation: current)
-        XCTAssertEqual(flow.state.peer, PairingState.Peer(name: "Demo PC", platform: .windows, fingerprint: "3F2A 91C4",
-                                                          checkCode: "123456"))
+        flow.receive(.otherDeviceRefused, generation: current)
+        XCTAssertTrue(flow.state.otherDeviceRefused)
+        flow.receive(.confirmFingerprint(peerName: "Demo PC", peerPlatform: .windows, fingerprint: "91C4 07B9",
+                                         ownFingerprint: "3F2A D1E0", checkCode: "123456"), generation: current)
+        XCTAssertEqual(flow.state.peer, PairingState.Peer(name: "Demo PC", platform: .windows, fingerprint: "91C4 07B9",
+                                                          ownFingerprint: "3F2A D1E0", checkCode: "123456"))
+        XCTAssertTrue(flow.state.otherDeviceRefused, "the warning stays while the pairing runs")
         flow.answered(matches: true)
         flow.receive(.paired(device: peerDevice), generation: current)
         flow.receive(.closed(reason: .cancelled), generation: current)
@@ -31,21 +35,22 @@ final class PairingFlowTests: XCTestCase {
         XCTAssertEqual(flow.state.phase, .paired, "a finished pairing stays finished")
         XCTAssertEqual(flow.state.paired?.name, "Demo PC")
         XCTAssertFalse(flow.state.isActive)
-        XCTAssertEqual(changes, [.waiting, .waiting, .waiting, .waiting, .waiting, .confirm, .answered, .paired])
+        XCTAssertEqual(changes, [.waiting, .waiting, .waiting, .waiting, .waiting, .waiting, .confirm, .answered,
+                                 .paired])
     }
 
     func testSeveralWindowsKeepTheListToChooseFrom() {
         let flow = PairingFlow()
         _ = flow.begin(.joining, code: "12345678")
         let current = flow.generationForTests
-        let windows = [PairingWindowInfo(shortFingerprint: "3F2A", remainingSeconds: 90),
-                       PairingWindowInfo(shortFingerprint: "91C4", remainingSeconds: 80)]
+        let windows = [PairingWindowInfo(label: "K7QM", remainingSeconds: 90),
+                       PairingWindowInfo(label: "R2XD", remainingSeconds: 80)]
 
         flow.receive(.chooseWindow(windows: windows), generation: current)
         flow.receive(.closed(reason: .severalWindows), generation: current)
 
         XCTAssertEqual(flow.state.phase, .choose)
-        XCTAssertEqual(flow.state.windows.map(\.shortFingerprint), ["3F2A", "91C4"])
+        XCTAssertEqual(flow.state.windows.map(\.label), ["K7QM", "R2XD"])
         XCTAssertEqual(flow.state.code, "12345678")
         XCTAssertTrue(flow.state.isActive)
     }
@@ -58,8 +63,8 @@ final class PairingFlowTests: XCTestCase {
         XCTAssertEqual(flow.state.closeReason, .wrongCode)
 
         _ = flow.begin(.opening)
-        flow.receive(.confirmFingerprint(peerName: "Demo PC", peerPlatform: .windows, fingerprint: "3F2A",
-                                         checkCode: "654321"), generation: flow.generationForTests)
+        flow.receive(.confirmFingerprint(peerName: "Demo PC", peerPlatform: .windows, fingerprint: "91C4",
+                                         ownFingerprint: "3F2A", checkCode: "654321"), generation: flow.generationForTests)
         flow.answered(matches: false)
         XCTAssertEqual(flow.state.closeReason, .fingerprintMismatch)
     }
@@ -98,8 +103,9 @@ final class PairingFlowTests: XCTestCase {
     func testPairingStatesCrossThePipe() throws {
         var state = PairingState(role: .opening, phase: .waiting)
         state.invite = PairingState.Invite(qrText: SyncDemo.invite.qrText, code: "12345678", shortFingerprint: "3F2A",
-                                           expiresAtMs: demoNow)
+                                           windowLabel: "K7QM", expiresAtMs: demoNow)
         state.wrongCodes = 1
+        state.otherDeviceRefused = true
         let data = try JSONEncoder().encode(state)
         XCTAssertEqual(try JSONDecoder().decode(PairingState.self, from: data), state)
     }

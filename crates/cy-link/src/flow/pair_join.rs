@@ -19,7 +19,7 @@ use crate::channel::introduction::{Introduction, Role, proof_message};
 use crate::channel::message::{ErrorCode, Message};
 use crate::channel::noise::{ChannelError, Purpose, SecureChannel, connect_noise};
 use crate::group::Group;
-use crate::identity::{Identity, NewDevice, short_fingerprint, verify_dx_cert};
+use crate::identity::{Identity, NewDevice, full_fingerprint, short_fingerprint, verify_dx_cert};
 use crate::invite::{InviteError, PairInvite};
 use crate::lan::announce::FoundWindow;
 use crate::lan::interfaces::{Eligible, peer_is_on_link};
@@ -38,8 +38,9 @@ pub struct PairTarget {
     pub fallbacks: Vec<Route>,
     /// The window's random value.
     pub window_random: [u8; 16],
-    /// The opener's short fingerprint, which must match the device that answers.
-    pub short_fingerprint: String,
+    /// The opener's short fingerprint from a scanned QR code, which must match the device that answers. A
+    /// window found on the network names no device; there the person compares the full fingerprints.
+    pub short_fingerprint: Option<String>,
     /// The secret from the QR code, or the typed code.
     pub secret: Secret,
 }
@@ -68,7 +69,7 @@ impl PairTarget {
             },
             fallbacks: Vec::new(),
             window_random: invite.window_random,
-            short_fingerprint: invite.short_fingerprint,
+            short_fingerprint: Some(invite.short_fingerprint),
             secret: Secret::PairSecret(invite.secret),
         })
     }
@@ -80,7 +81,7 @@ impl PairTarget {
             route: window.route.clone(),
             fallbacks: window.fallbacks.clone(),
             window_random: window.announcement.window_random,
-            short_fingerprint: window.announcement.short_fingerprint.clone(),
+            short_fingerprint: None,
             secret: Secret::PairCode(Zeroizing::new(
                 typed.chars().filter(char::is_ascii_digit).collect(),
             )),
@@ -123,13 +124,13 @@ pub enum JoinPairOutcome {
     Lost,
 }
 
-/// Joins the pairing window `target` as `joiner`, with a new identity. `decide` shows the opener and the check
-/// code to the person and returns whether the codes match.
+/// Joins the pairing window `target` as `joiner`, with a new identity. `decide` shows the opener, the check
+/// code and this device's new full fingerprint to the person and returns whether the codes match.
 pub async fn join_pair<D: Future<Output = bool>>(
     target: &PairTarget,
     joiner: &Joiner,
     now_ms: impl Fn() -> u64,
-    decide: impl FnOnce(PeerInfo, String) -> D,
+    decide: impl FnOnce(PeerInfo, String, String) -> D,
     listener: &dyn MembershipListener,
 ) -> JoinPairOutcome {
     let Ok(new) = NewDevice::generate() else {
@@ -145,7 +146,7 @@ pub async fn join_pair<D: Future<Output = bool>>(
         Err(code) => return stop(&mut channel, code).await,
     };
     let peer = PeerInfo::new(opener.device, &opener.name, opener.platform);
-    if !decide(peer.clone(), sas).await {
+    if !decide(peer.clone(), sas, full_fingerprint(new.device_id())).await {
         return stop(&mut channel, ErrorCode::SasMismatch).await;
     }
     if channel.send(&Message::Agreed.encode()).await.is_err() {
@@ -260,7 +261,10 @@ async fn introduce(
     let PairData::Introduce(opener) = receive_data(channel).await? else {
         return Err(ErrorCode::Protocol);
     };
-    let expected = short_fingerprint(opener.device) == target.short_fingerprint;
+    let expected = target
+        .short_fingerprint
+        .as_ref()
+        .is_none_or(|chosen| short_fingerprint(opener.device) == *chosen);
     if !opener.is_proved(Role::Opener, hash) || !expected || opener.dx_cert.is_none() {
         return Err(ErrorCode::NotInGroup);
     }

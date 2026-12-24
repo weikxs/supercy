@@ -25,10 +25,10 @@ use crate::win::capture::{Intent, Selected};
 use crate::win::clipboard;
 use crate::win::consts::{
     EN_CHANGE, LBN_DBLCLK, LBN_SELCHANGE, WA_INACTIVE, WM_ACTIVATE, WM_CLIPBOARDUPDATE, WM_CLOSE,
-    WM_COMMAND, WM_DESTROY, WM_HOTKEY, WM_OPEN_HISTORY, WM_TIMER,
+    WM_COMMAND, WM_DESTROY, WM_HOTKEY, WM_OPEN_HISTORY, WM_TEXT_FOUND, WM_TIMER,
 };
 use crate::win::editor;
-use crate::win::ocr::{Recognized, WM_TEXT_FOUND};
+use crate::win::ocr::Recognized;
 use crate::win::pins;
 use crate::win::popup::{LIST_ID, SEARCH_ID};
 use crate::win::startup;
