@@ -40,6 +40,8 @@ pub mod name {
     pub const FILE_URL: &str = "public.file-url";
     /// Clipboard monitors must leave this content alone (password managers set it).
     pub const EXCLUDE: &str = "ExcludeClipboardContentFromMonitorProcessing";
+    /// The older form of [`EXCLUDE`]: clipboard viewers must leave this content alone.
+    pub const VIEWER_IGNORE: &str = "Clipboard Viewer Ignore";
     /// A DWORD; 0 keeps the content out of clipboard history.
     pub const HISTORY: &str = "CanIncludeInClipboardHistory";
     /// A DWORD; 0 keeps the content off the cloud clipboard (other PCs of the account).
@@ -73,20 +75,26 @@ impl Format {
     /// Whether this is one of the "do not record" markers, which are read before anything else.
     #[must_use]
     pub fn is_marker(&self) -> bool {
-        self.name.as_deref().is_some_and(|label| {
-            label.eq_ignore_ascii_case(name::EXCLUDE) || label.eq_ignore_ascii_case(name::HISTORY)
-        })
+        self.name
+            .as_deref()
+            .is_some_and(|label| is_exclusion(label) || label.eq_ignore_ascii_case(name::HISTORY))
     }
 }
 
-/// Whether the markers forbid recording: content hidden from clipboard monitors, or kept out of
-/// clipboard history (a DWORD of 0). Then nothing else is read, so secrets never reach memory.
+/// Whether a marker's mere presence hides the content from clipboard monitors and viewers.
+fn is_exclusion(label: &str) -> bool {
+    label.eq_ignore_ascii_case(name::EXCLUDE) || label.eq_ignore_ascii_case(name::VIEWER_IGNORE)
+}
+
+/// Whether the markers forbid recording: content hidden from clipboard monitors or viewers, or
+/// kept out of clipboard history (a DWORD of 0). Then nothing else is read, so secrets never
+/// reach memory.
 #[must_use]
 pub fn recording_forbidden(markers: &[(Format, Content)]) -> bool {
     markers
         .iter()
         .any(|(format, content)| match format.name.as_deref() {
-            Some(label) if label.eq_ignore_ascii_case(name::EXCLUDE) => true,
+            Some(label) if is_exclusion(label) => true,
             Some(label) if label.eq_ignore_ascii_case(name::HISTORY) => match content {
                 Content::Data(bytes) => bytes.get(..4).is_some_and(|dword| dword == [0, 0, 0, 0]),
                 _ => false,
@@ -104,6 +112,7 @@ const READ: &[&str] = &[
     name::JPEG,
     name::GIF,
     name::EXCLUDE,
+    name::VIEWER_IGNORE,
     name::HISTORY,
 ];
 
@@ -141,16 +150,17 @@ pub enum Content {
 }
 
 /// The clipboard as the core's snapshot: text as UTF-8, HTML without its header, bitmaps as PNG
-/// (only when no PNG is there already), files as file URLs, plus a thumbnail for an image.
+/// (only when no PNG was read already: a PNG too large or not read leaves the bitmap to stand
+/// in), files as file URLs, plus a thumbnail for an image.
 #[must_use]
 pub fn snapshot(
     formats: Vec<(Format, Content)>,
     front_app: Option<SourceApp>,
     now_ms: u64,
 ) -> ClipboardSnapshot {
-    let has_png = formats
-        .iter()
-        .any(|(format, _)| is_named(format, name::PNG));
+    let has_png = formats.iter().any(|(format, content)| {
+        is_named(format, name::PNG) && matches!(content, Content::Data(_))
+    });
     let mut entries = Vec::new();
     for (format, content) in formats {
         entries.extend(entries_of(&format, content, has_png));
@@ -232,9 +242,8 @@ fn entry(type_id: &str, data: Vec<u8>) -> ClipEntry {
 fn thumbnail_of(entries: &[ClipEntry]) -> Option<Vec<u8>> {
     let png = entries
         .iter()
-        .find(|entry| entry.type_id == name::PNG)?
-        .data
-        .as_deref()?;
+        .filter(|entry| entry.type_id == name::PNG)
+        .find_map(|entry| entry.data.as_deref())?;
     image::thumbnail(png, image::THUMBNAIL_PIXELS)
 }
 
@@ -377,6 +386,34 @@ mod tests {
     }
 
     #[test]
+    fn a_bitmap_is_converted_when_the_png_was_not_read() {
+        let png = image::encode_png(&image::Rgba {
+            width: 4,
+            height: 4,
+            pixels: vec![9; 4 * 4 * 4],
+        })
+        .unwrap();
+        let dib = image::dib_from_png(&png).unwrap();
+        for unread in [Content::TooLarge(40_000_000), Content::Unread] {
+            let snapshot = snapshot(
+                vec![
+                    (standard(cf::DIB), Content::Data(dib.clone())),
+                    (named(0xC100, name::PNG), unread),
+                ],
+                None,
+                0,
+            );
+            assert!(
+                snapshot
+                    .entries
+                    .iter()
+                    .any(|entry| entry.type_id == name::PNG && entry.data.is_some()),
+                "the bitmap stands in for a PNG that was not read"
+            );
+        }
+    }
+
+    #[test]
     fn markers_say_when_nothing_may_be_read() {
         let exclude = (named(0xC100, name::EXCLUDE), Content::Unread);
         let keep_out = (
@@ -387,6 +424,9 @@ mod tests {
             named(0xC101, name::HISTORY),
             Content::Data(vec![1, 0, 0, 0]),
         );
+        let viewer_ignore = (named(0xC102, "clipboard viewer ignore"), Content::Unread);
+        assert!(viewer_ignore.0.is_marker());
+        assert!(recording_forbidden(&[viewer_ignore]));
         assert!(recording_forbidden(&[exclude]));
         assert!(recording_forbidden(&[keep_out]));
         assert!(!recording_forbidden(&[allowed]));

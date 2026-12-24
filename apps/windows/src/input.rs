@@ -117,6 +117,45 @@ pub const FALLBACK_SHORTCUT: HotKey = HotKey {
     key: vk::V,
 };
 
+/// What became of a global shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Registered {
+    /// The shortcut asked for.
+    Wanted(HotKey),
+    /// The fallback, as another app has the one asked for.
+    Fallback(HotKey),
+    /// Neither: both are taken (or the one asked for is the fallback, and it is taken).
+    Unavailable,
+}
+
+impl Registered {
+    /// The shortcut in use, if any.
+    #[must_use]
+    pub fn key(self) -> Option<HotKey> {
+        match self {
+            Self::Wanted(key) | Self::Fallback(key) => Some(key),
+            Self::Unavailable => None,
+        }
+    }
+}
+
+/// Registers `wanted` with `register`, or `fallback` when that fails; the fallback is not tried
+/// twice when it is what was wanted.
+#[must_use]
+pub fn register_with_fallback(
+    wanted: HotKey,
+    fallback: HotKey,
+    mut register: impl FnMut(HotKey) -> bool,
+) -> Registered {
+    if register(wanted) {
+        Registered::Wanted(wanted)
+    } else if wanted != fallback && register(fallback) {
+        Registered::Fallback(fallback)
+    } else {
+        Registered::Unavailable
+    }
+}
+
 fn key_code(key: &str) -> Option<u32> {
     let mut chars = key.chars();
     match (chars.next(), chars.next()) {
@@ -194,19 +233,28 @@ pub struct Held {
 }
 
 /// The command for `key`, or `None` for typing (it goes to the search field).
+///
+/// Ctrl and Alt held together is `AltGr` on many keyboards (German `AltGr+7` types `{`,
+/// `AltGr+E` types `€`), so then only the keys that never type a character are commands.
 #[must_use]
 pub fn command(key: u32, held: Held) -> Option<Command> {
     let Held { ctrl, shift, alt } = held;
     match key {
-        vk::UP => Some(Command::Up),
-        vk::DOWN => Some(Command::Down),
-        vk::PRIOR => Some(Command::PageUp),
-        vk::NEXT => Some(Command::PageDown),
-        vk::RETURN => Some(Command::Choose {
-            plain: shift,
-            copy_only: ctrl,
-        }),
-        vk::ESCAPE => Some(Command::Close),
+        vk::UP => return Some(Command::Up),
+        vk::DOWN => return Some(Command::Down),
+        vk::PRIOR => return Some(Command::PageUp),
+        vk::NEXT => return Some(Command::PageDown),
+        vk::RETURN => {
+            return Some(Command::Choose {
+                plain: shift,
+                copy_only: ctrl && !alt,
+            });
+        }
+        vk::ESCAPE => return Some(Command::Close),
+        _ if ctrl && alt => return None,
+        _ => {}
+    }
+    match key {
         key @ (vk::DELETE | vk::BACK) if alt || (ctrl && key == vk::DELETE) => {
             Some(Command::Delete)
         }
@@ -252,6 +300,33 @@ mod tests {
         assert_eq!(HotKey::parse("SHIFT+CMD+2").map(|k| k.key), Some(0x32));
         assert_eq!(FALLBACK_SHORTCUT.label(), "Ctrl+Alt+V");
         assert_eq!(FALLBACK_CAPTURE_SHORTCUT.label(), "Ctrl+Alt+A");
+    }
+
+    #[test]
+    fn a_taken_shortcut_falls_back_once_and_says_when_none_is_left() {
+        let wanted = HotKey::parse("shift+cmd+v").unwrap();
+        let mut tried = Vec::new();
+        let outcome = register_with_fallback(wanted, FALLBACK_SHORTCUT, |key| {
+            tried.push(key);
+            key == FALLBACK_SHORTCUT
+        });
+        assert_eq!(outcome, Registered::Fallback(FALLBACK_SHORTCUT));
+        assert_eq!(outcome.key(), Some(FALLBACK_SHORTCUT));
+        assert_eq!(tried, [wanted, FALLBACK_SHORTCUT]);
+
+        assert_eq!(
+            register_with_fallback(wanted, FALLBACK_SHORTCUT, |_| true),
+            Registered::Wanted(wanted)
+        );
+
+        let mut attempts = 0;
+        let none = register_with_fallback(FALLBACK_SHORTCUT, FALLBACK_SHORTCUT, |_| {
+            attempts += 1;
+            false
+        });
+        assert_eq!(none, Registered::Unavailable);
+        assert_eq!(none.key(), None);
+        assert_eq!(attempts, 1, "the fallback is not tried twice");
     }
 
     #[test]
@@ -322,5 +397,44 @@ mod tests {
         );
         assert_eq!(command(vk::ESCAPE, none), Some(Command::Close));
         assert_eq!(command(vk::NEXT, none), Some(Command::PageDown));
+    }
+
+    #[test]
+    fn altgr_types_instead_of_running_commands() {
+        let altgr = Held {
+            ctrl: true,
+            shift: false,
+            alt: true,
+        };
+        let altgr_shift = Held {
+            shift: true,
+            ..altgr
+        };
+        for key in [vk::ONE + 6, vk::ONE + 7, vk::ONE + 8, vk::ONE] {
+            assert_eq!(command(key, altgr), None, "AltGr+digit types a bracket");
+        }
+        for key in [
+            vk::E,
+            vk::P,
+            vk::T,
+            vk::D,
+            vk::I,
+            vk::DELETE,
+            vk::BACK,
+            vk::OPEN_BRACKET,
+            vk::CLOSE_BRACKET,
+        ] {
+            assert_eq!(command(key, altgr), None, "AltGr+{key:#x} types");
+        }
+        assert_eq!(command(vk::C, altgr_shift), None);
+        assert_eq!(command(vk::DOWN, altgr), Some(Command::Down));
+        assert_eq!(command(vk::ESCAPE, altgr), Some(Command::Close));
+        assert_eq!(
+            command(vk::RETURN, altgr),
+            Some(Command::Choose {
+                plain: false,
+                copy_only: false
+            })
+        );
     }
 }

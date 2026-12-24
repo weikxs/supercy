@@ -14,7 +14,6 @@ path = "src/main.rs"
 cy-ffi.workspace = true
 png.workspace = true
 qrcode.workspace = true
-zeroize.workspace = true
 
 # Only the Win32 calls of the shell, raw bindings without a runtime of their own.
 [target.'cfg(windows)'.dependencies]
@@ -55,6 +54,8 @@ windows = { version = "0.61", features = [
   "Win32_Networking_NetworkListManager",
   "Win32_System_Com",
 ] }
+# Wipes the key read from the Credential Manager (only the `win` module reads it).
+zeroize.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -11,7 +11,9 @@
 //! Public networks: the category of each connected network comes from `INetworkListManager`
 //! (COM). Cards on a "Public" network are left out of the report entirely, so sync never listens
 //! or announces there; cards whose category cannot be read are left out too, and when the
-//! categories cannot be read at all nothing is reported (T23).
+//! categories cannot be read at all nothing is reported (T23). A network switched to "Public"
+//! in the settings changes no card or route, so the categories are also read every 30 seconds
+//! and the networks reported again when they changed.
 //!
 //! The work runs on a thread of its own (resolving a gateway can wait for the network, and COM
 //! needs its own apartment); the change notifications post to the app window, which waits for the
@@ -20,8 +22,9 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
+use std::time::Duration;
 
 use cy_ffi::{NetworkObservation, SupercyEngine};
 use windows::Win32::Networking::NetworkListManager::{
@@ -45,11 +48,15 @@ use windows_sys::Win32::Networking::WinSock::{
 use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows_sys::core::GUID;
 
-use crate::sync::networks::{Category, Connection, Neighbor, Route, guid_name, observations};
+use crate::sync::networks::{
+    Category, Connection, Neighbor, Route, connections_changed, guid_name, observations,
+};
 use crate::win::consts::WM_NETWORK_CHANGED;
 
 /// `NO_ERROR`.
 const NO_ERROR: u32 = 0;
+/// How often the networks' categories are read between change notifications.
+const CATEGORY_POLL: Duration = Duration::from_secs(30);
 
 /// The change notifications and the thread that looks at the networks.
 pub struct NetworkWatch {
@@ -152,13 +159,32 @@ fn changed(window: *const core::ffi::c_void) {
 }
 
 /// The watching thread: reports the networks each time it is asked, until the watch is dropped.
+/// In between it reads the categories every [`CATEGORY_POLL`] and reports again when they
+/// changed: a network switched to "Public" in the settings changes no card or route, so no
+/// notification says so, yet sync must stop listening there at once (T23).
 fn watch(engine: &SupercyEngine, signals: &Receiver<()>) {
     // SAFETY: COM for this thread only, ended below.
     let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-    while signals.recv().is_ok() {
-        // Several changes at once are looked at once.
-        while signals.try_recv().is_ok() {}
-        let seen = if com { observe() } else { Vec::new() };
+    let mut reported: Option<Vec<Connection>> = None;
+    let read = || if com { connections() } else { None };
+    loop {
+        let now = match signals.recv_timeout(CATEGORY_POLL) {
+            Ok(()) => {
+                // Several changes at once are looked at once.
+                while signals.try_recv().is_ok() {}
+                read()
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                let now = read();
+                if !connections_changed(reported.as_deref(), now.as_deref()) {
+                    continue;
+                }
+                now
+            }
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        let seen = now.as_deref().map(observe).unwrap_or_default();
+        reported = now;
         // A refused report changes nothing in the core; the next change reports again.
         let _ = engine.set_networks(seen);
     }
@@ -168,11 +194,8 @@ fn watch(engine: &SupercyEngine, signals: &Receiver<()>) {
     }
 }
 
-/// The observations of this PC's networks now (see the module notes).
-fn observe() -> Vec<NetworkObservation> {
-    let Some(connections) = connections() else {
-        return Vec::new();
-    };
+/// The observations of this PC's networks now, given its connections (see the module notes).
+fn observe(connections: &[Connection]) -> Vec<NetworkObservation> {
     let routes = default_routes();
     let mut neighbors = neighbors();
     for (route, luid) in &routes {
@@ -189,7 +212,7 @@ fn observe() -> Vec<NetworkObservation> {
         }
     }
     let routes: Vec<Route> = routes.into_iter().map(|(route, _)| route).collect();
-    observations(&routes, &neighbors, &connections)
+    observations(&routes, &neighbors, connections)
 }
 
 /// The connected networks' cards and categories; `None` when they cannot be read.

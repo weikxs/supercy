@@ -53,6 +53,17 @@ impl Preference {
         }
     }
 
+    /// Whether the menu ticks the entry: as [`Preference::is_on`], except that a shortcut is
+    /// ticked when it is the one registered now (`active`), which differs from the settings
+    /// when another app had taken that one and a replacement is used, or none could be.
+    #[must_use]
+    pub fn is_ticked(self, settings: &Settings, active: Option<HotKey>) -> bool {
+        match self {
+            Self::Shortcut(text) => active.is_some_and(|key| HotKey::parse(text) == Some(key)),
+            other => other.is_on(settings),
+        }
+    }
+
     /// `settings` after choosing the entry: a language or search mode is selected, a switch flips.
     #[must_use]
     pub fn applied(self, settings: &Settings) -> Settings {
@@ -137,6 +148,23 @@ mod tests {
         let alt = Preference::Shortcut("opt+v").applied(&start);
         assert!(Preference::Shortcut("OPT+V").is_on(&alt));
         assert!(!Preference::Shortcut(SHORTCUTS[0]).is_on(&alt));
+    }
+
+    #[test]
+    fn the_menu_ticks_the_shortcut_in_use() {
+        let start = settings();
+        let chosen = Preference::Shortcut(SHORTCUTS[0]).applied(&start);
+        let fallback = HotKey::parse(SHORTCUTS[1]);
+        assert!(!Preference::Shortcut(SHORTCUTS[0]).is_ticked(&chosen, fallback));
+        assert!(Preference::Shortcut(SHORTCUTS[1]).is_ticked(&chosen, fallback));
+        assert!(
+            ALL.iter()
+                .filter(|p| matches!(p, Preference::Shortcut(_)))
+                .all(|p| !p.is_ticked(&chosen, None)),
+            "none is ticked when no shortcut could be registered"
+        );
+        let exact = Preference::Search(SearchMode::Exact).applied(&start);
+        assert!(Preference::Search(SearchMode::Exact).is_ticked(&exact, None));
     }
 
     #[test]

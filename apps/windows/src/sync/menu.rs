@@ -1,7 +1,7 @@
 //! The tray's Sync submenu: a status line, switching sync on or off, pausing it, the network
 //! choice (H7), pairing and the devices window, each offered only when it can be done.
 
-use cy_ffi::{NetworkStatus, SyncState, SyncStatus};
+use cy_ffi::{NetworkStatus, SyncKeyProblem, SyncState, SyncStatus};
 
 use super::fill;
 use crate::strings::SyncStrings;
@@ -47,6 +47,8 @@ pub struct SyncMenuState {
     pub paused: bool,
     /// The networks of this PC's cards, as the core sees them.
     pub networks: Vec<NetworkStatus>,
+    /// Why the group's key could not be renewed, while that lasts.
+    pub key_problem: Option<SyncKeyProblem>,
 }
 
 /// One entry as shown.
@@ -127,13 +129,46 @@ pub fn status_line(status: SyncStatus, strings: &SyncStrings) -> String {
     }
 }
 
-/// The tray tooltip: the app's name, and sync's state once it is set up.
+/// What a key problem asks of the person, in a line beside sync's state.
 #[must_use]
-pub fn tooltip(app_name: &str, status: SyncStatus, strings: &SyncStrings) -> String {
+pub fn key_problem_line(problem: SyncKeyProblem, strings: &SyncStrings) -> &'static str {
+    match problem {
+        SyncKeyProblem::Exhausted => strings.key_exhausted,
+        SyncKeyProblem::Failed => strings.key_failed,
+    }
+}
+
+/// Sync's state, followed by the key problem (after `separator`) while there is one.
+#[must_use]
+pub fn status_with_key(
+    status: SyncStatus,
+    problem: Option<SyncKeyProblem>,
+    separator: &str,
+    strings: &SyncStrings,
+) -> String {
+    let line = status_line(status, strings);
+    match problem {
+        Some(problem) => format!("{line}{separator}{}", key_problem_line(problem, strings)),
+        None => line,
+    }
+}
+
+/// The tray tooltip: the app's name, and sync's state once it is set up, with a key problem on
+/// a line of its own.
+#[must_use]
+pub fn tooltip(
+    app_name: &str,
+    status: SyncStatus,
+    problem: Option<SyncKeyProblem>,
+    strings: &SyncStrings,
+) -> String {
     if status.state == SyncState::NotSetUp {
         return app_name.to_owned();
     }
-    format!("{app_name}\n{}", status_line(status, strings))
+    format!(
+        "{app_name}\n{}",
+        status_with_key(status, problem, "\n", strings)
+    )
 }
 
 #[cfg(test)]
@@ -164,6 +199,7 @@ mod tests {
             enabled,
             paused: false,
             networks,
+            key_problem: None,
         }
     }
 
@@ -248,12 +284,46 @@ mod tests {
             assert!(status_line(status(state, 0), strings).starts_with("Sync: "));
         }
         assert_eq!(
-            tooltip("Supercy", status(SyncState::NotSetUp, 0), strings),
+            tooltip("Supercy", status(SyncState::NotSetUp, 0), None, strings),
             "Supercy"
         );
         assert_eq!(
-            tooltip("Supercy", status(SyncState::Off, 0), strings),
+            tooltip("Supercy", status(SyncState::Off, 0), None, strings),
             "Supercy\nSync: off"
+        );
+    }
+
+    #[test]
+    fn a_key_problem_is_shown_beside_the_state() {
+        let strings = english();
+        let running = SyncStatus {
+            state: SyncState::Running,
+            connected: 1,
+        };
+        let exhausted = Some(SyncKeyProblem::Exhausted);
+        assert_eq!(
+            tooltip("Supercy", running, exhausted, strings),
+            format!("Supercy\nSync: on · 1 connected\n{}", strings.key_exhausted)
+        );
+        assert_eq!(
+            status_with_key(running, Some(SyncKeyProblem::Failed), " · ", strings),
+            format!("Sync: on · 1 connected · {}", strings.key_failed)
+        );
+        assert_eq!(
+            status_with_key(running, None, " · ", strings),
+            "Sync: on · 1 connected"
+        );
+        assert!(
+            tooltip("Supercy", running, exhausted, strings)
+                .encode_utf16()
+                .count()
+                < 128,
+            "fits the tray tooltip"
+        );
+        let chinese = &Strings::for_language(Language::SimplifiedChinese, false).sync;
+        assert_ne!(
+            key_problem_line(SyncKeyProblem::Exhausted, chinese),
+            key_problem_line(SyncKeyProblem::Exhausted, strings)
         );
     }
 }

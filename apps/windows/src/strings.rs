@@ -113,6 +113,12 @@ pub struct Strings {
     pub added_to_group: &'static str,
     /// The shortcut in the settings is taken; `{}` is the shortcut used instead.
     pub shortcut_taken: &'static str,
+    /// The screenshot shortcut in the settings is taken; `{}` is the shortcut used instead.
+    pub capture_shortcut_taken: &'static str,
+    /// A shortcut is taken and no replacement could be registered; `{}` is the shortcut.
+    pub shortcut_unavailable: &'static str,
+    /// Turning "Start with Windows" on or off failed.
+    pub start_with_windows_failed: &'static str,
     /// Opening the history failed; the reason follows.
     pub open_failed: &'static str,
     /// Sync with the other devices: the menu, the devices and pairing windows, the notices.
@@ -188,6 +194,9 @@ const ENGLISH: Strings = Strings {
     default_group: "Snippets",
     added_to_group: "Added to “{}” · Ctrl+] to see it",
     shortcut_taken: "The history shortcut is used by another app; Supercy uses {} instead.",
+    capture_shortcut_taken: "The screenshot shortcut is used by another app; Supercy uses {} instead.",
+    shortcut_unavailable: "The shortcut {} is used by another app and no replacement is free. Use the tray icon instead.",
+    start_with_windows_failed: "Windows did not let Supercy change whether it starts at sign-in.",
     open_failed: "Supercy could not open its history.",
     sync: SYNC_ENGLISH,
 };
@@ -261,6 +270,9 @@ const CHINESE: Strings = Strings {
     default_group: "常用片段",
     added_to_group: "已加入“{}” · Ctrl+] 查看",
     shortcut_taken: "历史快捷键已被其他应用占用，Supercy 改用 {}。",
+    capture_shortcut_taken: "截图快捷键已被其他应用占用，Supercy 改用 {}。",
+    shortcut_unavailable: "快捷键 {} 已被其他应用占用，也没有可用的备用快捷键，请改用托盘图标。",
+    start_with_windows_failed: "Windows 未允许 Supercy 更改开机启动设置。",
     open_failed: "Supercy 无法打开历史记录。",
     sync: SYNC_CHINESE,
 };
@@ -417,8 +429,6 @@ pub struct SyncStrings {
     pub waiting_other: &'static str,
     /// Pairing: done; `{}` names the other device.
     pub paired: &'static str,
-    /// Pairing: done, but sync is switched off.
-    pub paired_sync_off: &'static str,
     /// Pairing: switch sync on.
     pub turn_on: &'static str,
     /// Pairing: stop.
@@ -467,6 +477,14 @@ pub struct SyncStrings {
     pub paused_title: &'static str,
     /// Notice: `{}` names the device, then why.
     pub paused_notice: &'static str,
+    /// Sync state line: the group's keys are used up, the devices must be paired again.
+    pub key_exhausted: &'static str,
+    /// Sync state line: renewing the group's key failed; it is tried again.
+    pub key_failed: &'static str,
+    /// Notice title: the group's keys are used up.
+    pub key_exhausted_title: &'static str,
+    /// Notice: what used-up keys mean and how to pair again.
+    pub key_exhausted_notice: &'static str,
 }
 
 const SYNC_ENGLISH: SyncStrings = SyncStrings {
@@ -544,7 +562,6 @@ const SYNC_ENGLISH: SyncStrings = SyncStrings {
     they_differ: "They Don't Match",
     waiting_other: "Waiting for the other device…",
     paired: "Paired with {}.",
-    paired_sync_off: "Sync is off on this PC: choose Turn On Sync to start.",
     turn_on: "Turn On Sync",
     cancel: "Cancel",
     default_name: "Windows PC",
@@ -569,6 +586,10 @@ const SYNC_ENGLISH: SyncStrings = SyncStrings {
     removed_notice: "{} removed this PC from sync. Sync stopped; to pair again, open Sync → Devices… and leave sync.",
     paused_title: "Sync paused with a device",
     paused_notice: "Sync with {} is paused: {}. Click to open Devices and resume it.",
+    key_exhausted: "Sync keys are used up: pair the devices again",
+    key_failed: "Sync could not renew its key; it tries again",
+    key_exhausted_title: "Pair your devices again",
+    key_exhausted_notice: "Sync has used up its keys, so a removed device might still recognise this group. Leave sync on each device (Sync → Devices…), then pair them again.",
 };
 
 const SYNC_CHINESE: SyncStrings = SyncStrings {
@@ -646,7 +667,6 @@ const SYNC_CHINESE: SyncStrings = SyncStrings {
     they_differ: "不一致",
     waiting_other: "正在等待另一台设备…",
     paired: "已与 {} 配对。",
-    paired_sync_off: "本机尚未开启同步：点击“开启同步”即可开始。",
     turn_on: "开启同步",
     cancel: "取消",
     default_name: "Windows 电脑",
@@ -671,6 +691,10 @@ const SYNC_CHINESE: SyncStrings = SyncStrings {
     removed_notice: "{} 已将本机移出同步，同步已停止。如需重新配对，请打开“同步 → 设备…”并退出同步。",
     paused_title: "已暂停与一台设备的同步",
     paused_notice: "已暂停与 {} 的同步：{}。点击打开“设备”以恢复。",
+    key_exhausted: "同步密钥已用尽：请重新配对各设备",
+    key_failed: "同步密钥更新失败，稍后将重试",
+    key_exhausted_title: "请重新配对设备",
+    key_exhausted_notice: "同步密钥已用尽，被移除的设备可能仍能识别本组。请在每台设备上退出同步（同步 → 设备…），然后重新配对。",
 };
 
 impl Strings {
@@ -724,6 +748,9 @@ mod tests {
             assert_eq!(strings.added_to_group.matches("{}").count(), 1);
             assert_eq!(strings.pins_exported.matches("{}").count(), 1);
             assert_eq!(strings.app_ignored.matches("{}").count(), 1);
+            assert_eq!(strings.capture_shortcut_taken.matches("{}").count(), 1);
+            assert_eq!(strings.shortcut_unavailable.matches("{}").count(), 1);
+            assert!(!strings.start_with_windows_failed.contains("{}"));
         }
     }
 
@@ -757,6 +784,14 @@ mod tests {
             }
             assert_eq!(sync.check.matches("{}").count(), 6);
             assert!(!sync.other_refused.contains("{}"));
+            for text in [
+                sync.key_exhausted,
+                sync.key_failed,
+                sync.key_exhausted_title,
+                sync.key_exhausted_notice,
+            ] {
+                assert!(!text.is_empty() && !text.contains("{}"), "{text}");
+            }
         }
         assert_eq!(ENGLISH.sync, SYNC_ENGLISH);
         assert_eq!(CHINESE.sync.menu, "同步");

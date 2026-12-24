@@ -11,15 +11,17 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, PostQuitMessage, Se
 
 use super::{
     App, CAPTURE_DELAY_MS, CAPTURE_HOTKEY_ID, CAPTURE_TIMER, HOTKEY_ID, PASTE_TIMER, PREVIEW_CHARS,
-    TICK_TIMER, TRAY_TIMER, fill_popup,
+    TICK_TIMER, TRAY_TIMER, fill_popup, recorder,
 };
 use crate::capture::Frozen;
 use crate::history::{Action, History};
-use crate::input::{Command, FALLBACK_CAPTURE_SHORTCUT, FALLBACK_SHORTCUT, HotKey, modifier};
+use crate::input::{
+    Command, FALLBACK_CAPTURE_SHORTCUT, FALLBACK_SHORTCUT, HotKey, Registered, modifier,
+    register_with_fallback,
+};
 use crate::paste;
 use crate::preferences::Preference;
 use crate::saving::import_summary;
-use crate::snapshot;
 use crate::strings::Strings;
 use crate::win::capture::{Intent, Selected};
 use crate::win::clipboard;
@@ -84,13 +86,15 @@ impl App {
                 unsafe { PostQuitMessage(0) };
             }
             other if other != 0 && other == self.taskbar_created => self.show_tray(),
+            // A copy was recorded on the worker: its expiry may be due sooner than planned.
+            other if recorder::is_recorded(other) => self.tick(),
             _ => return None,
         }
         Some(0)
     }
 
     /// Registers the shortcut from the settings, or the fallback when another app has it, and
-    /// says so then.
+    /// says so then, or that none could be registered. The menu ticks the one in use.
     pub(super) fn register_shortcut(&mut self) {
         let wanted = self
             .engine
@@ -98,31 +102,42 @@ impl App {
             .ok()
             .and_then(|settings| HotKey::parse(&settings.history_shortcut))
             .unwrap_or(FALLBACK_SHORTCUT);
-        if self.register(HOTKEY_ID, wanted) {
-            return;
-        }
-        if wanted != FALLBACK_SHORTCUT && self.register(HOTKEY_ID, FALLBACK_SHORTCUT) {
-            let text = self
-                .strings
-                .shortcut_taken
-                .replace("{}", &FALLBACK_SHORTCUT.label());
-            self.notify(text, false);
-        }
+        let outcome = register_with_fallback(wanted, FALLBACK_SHORTCUT, |key| {
+            self.register(HOTKEY_ID, key)
+        });
+        self.history_shortcut = outcome.key();
+        self.tell_registered(outcome, wanted, self.strings.shortcut_taken);
     }
 
     /// Registers the screenshot shortcut from the settings, or Ctrl+Alt+A when it is taken or
-    /// is still the macOS default (Win+Shift+2 opens the second taskbar app on Windows). The tray
-    /// menu takes screenshots either way, so nothing is said when both are taken.
-    pub(super) fn register_capture_shortcut(&self) {
-        let wanted = self
+    /// is still the macOS default (Win+Shift+2 opens the second taskbar app on Windows). Taking
+    /// Ctrl+Alt+A in place of the macOS default is not worth a notice; anything else is.
+    pub(super) fn register_capture_shortcut(&mut self) {
+        let chosen = self
             .engine
             .settings()
             .ok()
             .filter(|settings| settings.capture_shortcut != MAC_CAPTURE_SHORTCUT)
-            .and_then(|settings| HotKey::parse(&settings.capture_shortcut))
-            .unwrap_or(FALLBACK_CAPTURE_SHORTCUT);
-        if !self.register(CAPTURE_HOTKEY_ID, wanted) {
-            self.register(CAPTURE_HOTKEY_ID, FALLBACK_CAPTURE_SHORTCUT);
+            .and_then(|settings| HotKey::parse(&settings.capture_shortcut));
+        let wanted = chosen.unwrap_or(FALLBACK_CAPTURE_SHORTCUT);
+        let outcome = register_with_fallback(wanted, FALLBACK_CAPTURE_SHORTCUT, |key| {
+            self.register(CAPTURE_HOTKEY_ID, key)
+        });
+        self.tell_registered(outcome, wanted, self.strings.capture_shortcut_taken);
+    }
+
+    /// Says when a shortcut was replaced (`taken` names the replacement) or none was left.
+    fn tell_registered(&mut self, outcome: Registered, wanted: HotKey, taken: &str) {
+        match outcome {
+            Registered::Wanted(_) => {}
+            Registered::Fallback(key) => self.notify(taken.replace("{}", &key.label()), false),
+            Registered::Unavailable => {
+                let text = self
+                    .strings
+                    .shortcut_unavailable
+                    .replace("{}", &wanted.label());
+                self.notify(text, true);
+            }
         }
     }
 
@@ -168,7 +183,6 @@ impl App {
                     bytes: shot.png.clone(),
                 };
                 // Recorded below as a screenshot, not again as a copy.
-                self.record_own = false;
                 clipboard::write(self.window, &paste::outputs(&[picture], false));
             }
             // Saved by the caller, and kept in the history; not copied.
@@ -217,12 +231,18 @@ impl App {
         }
     }
 
-    /// Records a clipboard change, unless Supercy made it itself (pasting, a screenshot). The
-    /// source is the app that owns the clipboard, not whatever window is in front.
+    /// Records a clipboard change, unless Supercy made it itself (pasting, a screenshot): of its
+    /// own writes only the one whose sequence number was noted is recorded. The source is the
+    /// app that owns the clipboard, not whatever window is in front. The snapshot is made on
+    /// the recorder's thread, as converting a large bitmap takes a while.
     fn clipboard_changed(&mut self) {
         let owner = clipboard::owner();
-        if owner == self.window && !std::mem::take(&mut self.record_own) {
-            return;
+        if owner == self.window {
+            let recorded = self.recorded_write == Some(clipboard::sequence());
+            if !recorded {
+                return;
+            }
+            self.recorded_write = None;
         }
         let Some(formats) = clipboard::read(self.window) else {
             return;
@@ -232,9 +252,8 @@ impl App {
         } else {
             owner
         };
-        let snapshot = snapshot::snapshot(formats, app_of(copier), now_ms());
-        if let Ok(result) = self.engine.ingest(snapshot) {
-            self.schedule_tick(result.next_tick_ms);
+        if !self.recorder.record(formats, app_of(copier), now_ms()) {
+            self.tick();
         }
     }
 
@@ -345,7 +364,6 @@ impl App {
             Action::Close => self.hide_history(),
             Action::Use(choice) => {
                 self.hide_history();
-                self.record_own = false;
                 let written = clipboard::write(self.window, &choice.outputs);
                 activate(self.previous);
                 // Ctrl+V only when the clipboard holds the choice and there is an app to paste
@@ -398,10 +416,8 @@ impl App {
         match text {
             Recognized::Text(text) => {
                 let outputs = paste::outputs(&[PasteRepresentation::PlainText { text }], true);
-                self.record_own = true;
-                if !clipboard::write(self.window, &outputs) {
-                    self.record_own = false;
-                }
+                self.recorded_write =
+                    clipboard::write(self.window, &outputs).then(clipboard::sequence);
             }
             Recognized::Nothing => self.notify(self.strings.no_text_found.to_owned(), false),
         }
@@ -420,6 +436,11 @@ impl App {
                     // SAFETY: plain call on our window; registering again replaces nothing else.
                     unsafe { UnregisterHotKey(self.window, HOTKEY_ID) };
                     self.register_shortcut();
+                }
+                if saved.capture_shortcut != settings.capture_shortcut {
+                    // SAFETY: as above.
+                    unsafe { UnregisterHotKey(self.window, CAPTURE_HOTKEY_ID) };
+                    self.register_capture_shortcut();
                 }
             }
             Err(error) => self.notify(error.to_string(), true),
@@ -477,7 +498,9 @@ impl App {
             MenuItem::SkipNext => self.engine.skip_next(),
             MenuItem::Clear => self.engine.clear(true).map(|_| ()),
             MenuItem::StartWithWindows => {
-                startup::set(!startup::is_enabled());
+                if !startup::set(!startup::is_enabled()) {
+                    self.notify(self.strings.start_with_windows_failed.to_owned(), true);
+                }
                 Ok(())
             }
             // Handled with their file dialogs before the app is borrowed.
