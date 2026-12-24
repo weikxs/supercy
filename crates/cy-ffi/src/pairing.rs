@@ -209,12 +209,12 @@ impl SupercyEngine {
         let pair = transport.pair.clone();
         // Only the cards the shell reported, as for sync (Windows leaves out public networks).
         let networks = lock(&core.hub.networks).clone();
-        let opened = core
+        let listened = core
             .hub
             .block_on(async move { pair.open(&announcement, &networks).await })
-            .and_then(|opened| opened.map_err(|error| link_error(&error)));
+            .and_then(|result| result.map_err(|error| link_error(&error)));
         // Opening made the runtime: without a window it goes again.
-        let listening = match opened {
+        let listening = match listened {
             Ok(listening) => listening,
             Err(error) => {
                 core.hub.release_if_idle();
