@@ -10,7 +10,8 @@ name: CI
 # benchmarks and fuzzing are in full.yml, started by hand before a release; the release workflow
 # runs every check again before it publishes anything. Branch rules require this job, `check`. A
 # second job, `windows`, builds and tests the Windows tray app on Windows; a third, `linux`, builds,
-# tests and packages the Linux tray app on Arch Linux.
+# tests and packages the Linux tray app on Arch Linux. Those two run only when the pull request
+# touches code they build (see `changes`): a change to the macOS app or the docs skips them.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -64,11 +65,38 @@ jobs:
         if: steps.diff.outputs.code == 'true'
         run: make cover RUN=scripts/check.sh
 
+  # Which platform jobs this pull request needs, in seconds on Linux. Shared Rust code (crates/,
+  # the workspace files, the toolchain) and this workflow count for both.
+  changes:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      windows: ${{ steps.diff.outputs.windows }}
+      linux: ${{ steps.diff.outputs.linux }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: What changed
+        id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          files=$(git diff --name-only "$BASE"...HEAD)
+          shared='^crates/|^Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^clippy\.toml$|^\.github/workflows/ci\.yml$'
+          has() { if printf '%s\n' "$files" | grep -Eq "$1"; then echo true; else echo false; fi; }
+          echo "windows=$(has "$shared|^apps/windows/")" >> "$GITHUB_OUTPUT"
+          echo "linux=$(has "$shared|^apps/linux/|^packaging/arch/")" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
   # The Windows tray app (apps/windows): its Win32 code only compiles on Windows. Its plain-Rust
   # modules are already tested by `check`; here they run again next to the Win32 code, with
   # clippy on both and a release build of supercy.exe.
   windows:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: changes
+    if: ${{ needs.changes.outputs.windows == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -95,7 +123,8 @@ jobs:
   # two instances pair and sync over the container's network (apps/linux/scripts/sync-smoke.sh),
   # and it is packaged by makepkg as a normal user (packaging/arch/PKGBUILD), then installed.
   linux:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: changes
+    if: ${{ needs.changes.outputs.linux == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     container:
