@@ -133,8 +133,8 @@ for macOS on Apple silicon, Windows and Arch Linux (X11).
   under `/tmp/supercy` (`make macos-trial`), and an isolated measurement mode (`make macos-measure`).
 - Continuous integration for pull requests, an on-demand full run with the macOS app build and tests, and a
   release workflow that builds three packages (a disk image for macOS on Apple silicon, an installer for
-  Windows and a package for Arch Linux), installs and starts each on a fresh machine before publishing them with
-  checksums. An install script (`install.sh`) for macOS.
+  Windows and a package for Arch Linux) and publishes them with checksums; the full run installs and starts each
+  on a fresh machine before the tag. An install script (`install.sh`) for macOS.
 
 ### Security
 

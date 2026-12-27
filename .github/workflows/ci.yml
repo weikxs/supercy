@@ -7,8 +7,8 @@ name: CI
 # scripts/check.sh that run in Docker on a developer's machine (`make ci`). A change to documentation
 # alone runs only the privacy check, in seconds; a draft runs nothing. Merging to main starts
 # nothing, since the pull request was already tested. The macOS app build and its Swift tests, the
-# benchmarks and fuzzing are in full.yml, started by hand before a release; the release workflow
-# runs every check again before it publishes anything. Branch rules require this job, `check`. A
+# benchmarks, fuzzing and the install tests of the packages are in full.yml, started by hand on the
+# commit to tag; the release workflow only builds and publishes. Branch rules require this job, `check`. A
 # second job, `windows`, builds and tests the Windows tray app on Windows; a third, `linux`, builds,
 # tests and packages the Linux tray app on Arch Linux. Those two run only when the pull request
 # touches code they build (see `changes`): a change to the macOS app or the docs skips them.
