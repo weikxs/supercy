@@ -175,9 +175,9 @@ The main keys in the history; every key is listed in the app's settings and menu
 
 | Platform | State |
 |---|---|
-| macOS 14 or newer, Apple silicon and Intel | Menu-bar app: everything above |
+| macOS 14 or newer, Apple silicon | Menu-bar app: everything above |
 | Windows 10 and 11, 64-bit | Tray app: history, search and paste, snippets, region screenshots, the annotation editor, pins, text recognition and sync |
-| Linux (X11; Arch first) | In progress (X11): tray app with history, search and paste, image thumbnails and previews, snippets, region screenshots, the annotation editor, pins and sync; no text recognition |
+| Linux (Arch Linux, X11) | Tray app with history, search and paste, image thumbnails and previews, snippets, region screenshots, the annotation editor, pins and sync; no text recognition |
 | iOS and Android | Last; send and receive by hand only, because they do not let apps read the clipboard in the background |
 
 ## Roadmap
@@ -192,11 +192,9 @@ The main keys in the history; every key is listed in the app's settings and menu
 
 ## Install
 
-No release has been published yet; until then, build Supercy from source as in [Development](#development).
-Releases will be published on the [Releases page](https://github.com/weikxs/supercy/releases), built by GitHub
-Actions from this repository: one disk image for Apple silicon and Intel Macs with macOS 14 (Sonoma) or newer, and
-a zip with `supercy.exe` for 64-bit Windows 10 and 11. Linux (X11) is in progress: build it from source with
-the PKGBUILD below.
+Releases are on the [Releases page](https://github.com/weikxs/supercy/releases), built by GitHub Actions from this
+repository: a disk image for Apple silicon Macs with macOS 14 (Sonoma) or newer, an installer for 64-bit Windows 10
+and 11, and a package for Arch Linux (X11).
 
 ### Install script, fully automatic
 
@@ -222,7 +220,7 @@ brew upgrade --cask supercy            # later, to upgrade
 
 ### Disk image
 
-Download `supercy_<version>_darwin_universal.dmg` from the
+Download `supercy_<version>_darwin_arm64.dmg` (Apple silicon) from the
 [latest release](https://github.com/weikxs/supercy/releases/latest) and check it against `checksums.txt`
 (`shasum -a 256 -c checksums.txt --ignore-missing`).
 
@@ -236,24 +234,31 @@ Privacy & Security → Accessibility).
 
 ### Windows
 
-1. Download `supercy_<version>_windows_x64.zip` and check it in PowerShell:
-   `Get-FileHash supercy_<version>_windows_x64.zip` must match its line in `checksums.txt`.
-2. Unzip it anywhere (for example `%LOCALAPPDATA%\Programs\Supercy`) and start `supercy.exe`. It is not signed:
-   when SmartScreen says it protected your PC, choose **More info**, then **Run anyway**.
+1. Download `supercy_<version>_windows_amd64-setup.exe` from the
+   [latest release](https://github.com/weikxs/supercy/releases/latest) and check it in PowerShell:
+   `Get-FileHash supercy_<version>_windows_amd64-setup.exe` must match its line in `checksums.txt`.
+2. Run it. It installs for you alone (no administrator prompt) into `%LOCALAPPDATA%\Programs\Supercy`, with a
+   Start menu shortcut. It is not signed: when SmartScreen says it protected your PC, choose **More info**, then
+   **Run anyway**. Run a newer installer to upgrade.
 3. Supercy sits in the notification area. Win+Shift+V opens the history (Ctrl+Alt+V when another app has that
    shortcut) and Ctrl+Alt+A takes a screenshot; the tray menu turns on **Start with Windows**.
 
 The history is stored encrypted in `%APPDATA%\Supercy`; its key is in Windows Credential Manager as
-`Supercy/...`. To remove Supercy, turn off Start with Windows, quit it, and delete the folder and those entries.
+`Supercy/...`. To remove Supercy, quit it and uninstall it in Settings → Apps; the history and its key stay until
+you delete the folder and those entries.
 
-### Linux (X11, in progress)
+### Linux (Arch Linux, X11)
 
-On Arch Linux, build and install the package from a clone of this repository (Rust from `rustup` or `rust`):
+Download `supercy_<version>_linux_amd64.pkg.tar.zst` from the
+[latest release](https://github.com/weikxs/supercy/releases/latest), check it against `checksums.txt`
+(`sha256sum --ignore-missing -c checksums.txt`) and install it:
 
 ```sh
-cd packaging/arch
-makepkg -si
+sudo pacman -U ./supercy_<version>_linux_amd64.pkg.tar.zst
 ```
+
+To build it yourself instead, from a clone of this repository (Rust from `rustup` or `rust`):
+`cd packaging/arch && makepkg -si`. `sudo pacman -R supercy` removes it; the history stays.
 
 Then start **Supercy** from the app menu. It needs an X11 session (on Wayland it says so and quits) and a running,
 unlocked Secret Service such as GNOME Keyring, KWallet or KeePassXC, which keeps the key of the encrypted history;
@@ -357,15 +362,15 @@ Icons are drawn as SVG in `design/icons` and rendered in a container (`scripts/d
 - **`main` is protected:** changes arrive only through pull requests, squash-merged, with the `check` job green.
   Nobody bypasses this, maintainers included.
 - **Full run** (Actions → Full → Run workflow, by hand before a release): everything CI runs, the performance
-  budgets, fuzzing, the macOS app build with its unit tests, and the universal release build installed and
+  budgets, fuzzing, the macOS app build with its unit tests, and the three release packages built, installed and
   started.
 - **Screenshots** (Actions → Screenshots → Run workflow): renders both apps' windows with demo data and keeps
   the PNG files as the `readme-screenshots` artifact, for `docs/images`. A pull request that changes the
   screenshot code runs it too; nothing requires it.
 - **Release:** pushing a tag `vX.Y.Z` checks the version and the release notes
-  (`.github/release-notes/vX.Y.Z.md`), runs every check, builds the universal disk image, installs and starts it
-  on fresh Apple silicon and Intel Macs, builds the Windows zip and starts it on Windows, and only then publishes
-  both with `checksums.txt`.
+  (`.github/release-notes/vX.Y.Z.md`), runs every check, builds the macOS disk image (Apple silicon), the Windows
+  installer and the Arch Linux package, installs and starts each on a fresh machine, and only then publishes them
+  with `checksums.txt`.
 
 Read [docs/development/standards.md](docs/development/standards.md) before contributing.
 

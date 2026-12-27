@@ -53,12 +53,13 @@ download is the released file. The Homebrew cask and the install script check th
 quarantine attribute from the installed `Supercy.app` (`xattr -dr com.apple.quarantine`); otherwise macOS would
 refuse to open it the first time.
 
-The Windows `supercy.exe` is not signed either, so SmartScreen warns the first time; check the zip against
-`checksums.txt` (`Get-FileHash` in PowerShell) before choosing **Run anyway**.
+The Windows installer is not signed either, so SmartScreen warns the first time; check it against
+`checksums.txt` (`Get-FileHash` in PowerShell) before choosing **Run anyway**. The Arch Linux package is checked
+the same way (`sha256sum --ignore-missing -c checksums.txt`) before `pacman -U`.
 
 If you install the disk image by hand:
 
-1. Check it: `shasum -a 256 supercy_<version>_darwin_universal.dmg` must match its line in `checksums.txt`.
+1. Check it: `shasum -a 256 supercy_<version>_darwin_arm64.dmg` must match its line in `checksums.txt`.
 2. Copy `Supercy.app` into Applications and open it. When macOS says it cannot verify the app, click **Done**.
 3. In System Settings → Privacy & Security, under Security, click **Open Anyway** next to "Supercy was blocked",
    then open Supercy again and choose **Open**. On macOS 14, Control-click the app and choose **Open** also

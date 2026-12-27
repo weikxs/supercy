@@ -1,9 +1,10 @@
 #!/bin/sh
-# Supercy installer for macOS (Supercy is available for macOS only).
+# Supercy installer for macOS on Apple silicon. Windows and Arch Linux have their own packages on
+# the release page.
 #
 #   curl -fsSL https://raw.githubusercontent.com/weikxs/supercy/main/install.sh | sh
 #
-# It downloads the universal disk image from the GitHub release, checks it against the release's
+# It downloads the Apple silicon disk image from the GitHub release, checks it against the release's
 # checksums.txt and copies Supercy.app into /Applications (or ~/Applications). Nothing else is
 # changed. Your clipboard history, its key in the login keychain and your settings are never
 # touched: they stay where Supercy keeps them whatever you install, upgrade or remove.
@@ -29,7 +30,7 @@ fail() {
 
 usage() {
 	cat <<'EOF'
-Supercy installer for macOS.
+Supercy installer for macOS on Apple silicon.
 
   curl -fsSL https://raw.githubusercontent.com/weikxs/supercy/main/install.sh | sh
   curl -fsSL https://raw.githubusercontent.com/weikxs/supercy/main/install.sh | sh -s -- [options]
@@ -65,7 +66,9 @@ parse_args() {
 }
 
 check_system() {
-	[ "$(uname -s)" = Darwin ] || fail "Supercy is available for macOS only; $(uname -s) is not supported"
+	[ "$(uname -s)" = Darwin ] ||
+		fail "this script installs the macOS app; for Windows and Arch Linux, download the package from $BASE_URL/latest"
+	[ "$(uname -m)" = arm64 ] || fail "Supercy for macOS needs an Apple silicon Mac; this one is $(uname -m)"
 	major=$(sw_vers -productVersion | cut -d. -f1)
 	[ "$major" -ge "$MACOS_MIN_MAJOR" ] 2>/dev/null ||
 		fail "Supercy needs macOS $MACOS_MIN_MAJOR (Sonoma) or newer; this Mac runs $(sw_vers -productVersion)"
@@ -97,7 +100,7 @@ latest_version() {
 # fetch_and_verify downloads the disk image and checksums.txt into $tmp and stops unless the image's
 # SHA-256 matches its line in checksums.txt.
 fetch_and_verify() {
-	file="supercy_${version#v}_darwin_universal.dmg"
+	file="supercy_${version#v}_darwin_arm64.dmg"
 	say "downloading $file ($version)"
 	download "$BASE_URL/download/$version/$file" "$tmp/$file" ||
 		fail "could not download $file; is $version a Supercy release?"

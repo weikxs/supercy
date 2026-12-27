@@ -4,10 +4,11 @@
 #
 #   scripts/release-notes.sh v0.2.0 > .github/release-notes/v0.2.0.md
 #
-# The draft fills in what the changelog knows (date, summary, upgrading
-# steps, new features, changes, fixes, security, downloads, links) and
-# leaves TODO comments where a person writes: the theme, who the release is
-# for and what you can do now. Sections with nothing to say are left out.
+# Short on purpose: GitHub's release list shows only the top of the notes,
+# so the download table comes right after one sentence. The draft fills in
+# the date, the summary, the downloads, the upgrading steps and the links,
+# and leaves TODO comments for the theme and a few one-line bullets of
+# what is new; the changelog keeps the details.
 # The release workflow publishes the edited file, not this draft. A
 # pre-release (v0.2.0-rc.1) is drafted from its version's section (0.2.0).
 # Fails when the changelog has no section for the version.
@@ -19,6 +20,7 @@ tag=${1:?usage: release-notes.sh <tag> [changelog]}
 changelog=${2:-CHANGELOG.md}
 version=${tag#v}
 repo=https://github.com/weikxs/supercy
+dl="$repo/releases/download/$tag"
 
 # trim drops leading and trailing blank lines.
 trim() { sed -e '/./,$!d' | sed -e ':a' -e '/^\n*$/{$d;N;ba' -e '}'; }
@@ -66,18 +68,19 @@ deprecated=$(section Deprecated)
 cat <<EOF
 # Supercy $tag — <!-- TODO: one-line theme -->
 
-Released on \`$date\`.
+Released on \`$date\`. ${summary:-<!-- TODO: one sentence: what this release changes for you. -->}
 
-> Supercy is a lightweight menu-bar clipboard manager for macOS: what you copy is a shortcut away, searchable
-> (Chinese by pinyin too), encrypted on your Mac and never sent anywhere.
+## Download
 
-## Summary
+| Package | For | Install it by hand |
+|---|---|---|
+| [\`supercy_${files}_darwin_arm64.dmg\`]($dl/supercy_${files}_darwin_arm64.dmg) | **macOS** 14+ on Apple silicon | open it, drag Supercy to Applications |
+| [\`supercy_${files}_windows_amd64-setup.exe\`]($dl/supercy_${files}_windows_amd64-setup.exe) | **Windows** 10 and 11, x86_64 | run it (per-user, not signed: SmartScreen → **More info** → **Run anyway**) |
+| [\`supercy_${files}_linux_amd64.pkg.tar.zst\`]($dl/supercy_${files}_linux_amd64.pkg.tar.zst) | **Linux** x86_64: Arch Linux, X11 session | \`sudo pacman -U ./supercy_${files}_linux_amd64.pkg.tar.zst\` |
+| [\`checksums.txt\`]($dl/checksums.txt) | SHA-256 of each package | \`sha256sum --ignore-missing -c checksums.txt\` |
 
-${summary:-<!-- TODO: two or three sentences: what this release is about and what changes for you. -->}
-
-## Who this release is for
-
-<!-- TODO: the person this release helps most, specifically. -->
+Or on a Mac: \`curl -fsSL https://raw.githubusercontent.com/weikxs/supercy/main/install.sh | sh\`, or
+\`brew install --cask weikxs/tap/supercy\`.
 
 EOF
 if [ -n "$upgrading$removed$deprecated" ]; then
@@ -87,51 +90,14 @@ if [ -n "$upgrading$removed$deprecated" ]; then
 	block "### Deprecated" Deprecated
 fi
 cat <<EOF
-## What you can do now
+## What's new
 
-<!-- TODO: 3–6 short paragraphs, one per capability, from the reader's side. -->
-
-EOF
-if [ -n "$(section Added)$(section Changed)" ]; then
-	printf "## What's new\n\n"
-	block "### New" Added
-	block "### Changed" Changed
-fi
-block "## Bug fixes" Fixed
-cat <<EOF
-## Privacy and security
-
-EOF
-security=$(section Security)
-if [ -n "$security" ]; then printf '%s\n' "$security"; fi
-cat <<EOF
-- **Nothing leaves your Mac.** No account, no cloud, no telemetry: your clipboard history stays on this computer.
-- **Concealed copies are never stored.** Content that password managers mark as concealed or transient is dropped
-  before it reaches the history.
-- **Your history is encrypted on disk,** with a key kept in your login keychain.
-
-## Install
-
-- Script (fully automatic): \`curl -fsSL https://raw.githubusercontent.com/weikxs/supercy/main/install.sh | sh\`
-- Homebrew: \`brew install --cask weikxs/tap/supercy\`, or \`brew upgrade --cask supercy\`
-- The disk image below; check it against \`checksums.txt\`
-
-| File | Platform |
-|---|---|
-| \`supercy_${files}_darwin_universal.dmg\` | macOS 14 (Sonoma) or newer, Apple silicon and Intel |
-
-## Compatibility
-
-- macOS 14 (Sonoma) or newer on Apple silicon and Intel.
-- Supercy is available for macOS only; there is no Windows or Linux version.
-- English and Simplified Chinese, following the system language.
+<!-- TODO: 3–6 one-line bullets, security included; the changelog has the details. -->
 
 ## Notes
 
-- The macOS app is not signed or notarized by Apple. Homebrew and the install script handle this for you. If you
-  open the disk image by hand, open Supercy once, then choose **Open Anyway** in System Settings → Privacy &
-  Security, or run \`xattr -dr com.apple.quarantine /Applications/Supercy.app\`. See
-  [SECURITY.md]($repo/blob/$tag/SECURITY.md#release-packages-and-macos).
+- The macOS app is not signed by Apple; Homebrew and the script remove the quarantine flag, or choose **Open Anyway**
+  in System Settings → Privacy & Security ([details]($repo/blob/$tag/SECURITY.md#release-packages-and-macos)).
 EOF
 if [ -n "$previous" ]; then
 	printf -- '- **Full changelog:** [v%s...%s](%s/compare/v%s...%s) · [CHANGELOG.md](%s/blob/%s/CHANGELOG.md)\n' \
@@ -140,6 +106,5 @@ else
 	printf -- '- **Full changelog:** [CHANGELOG.md](%s/blob/%s/CHANGELOG.md)\n' "$repo" "$tag"
 fi
 cat <<EOF
-- Documentation: [README]($repo#readme) · [简体中文]($repo/blob/main/README.zh-CN.md)
-- Feedback and problems: [issues]($repo/issues).
+- [README]($repo#readme) · [简体中文]($repo/blob/main/README.zh-CN.md) · [issues]($repo/issues)
 EOF

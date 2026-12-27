@@ -1,8 +1,7 @@
 #!/bin/sh
 # Installs a freshly built disk image with the real install.sh, from a local stand-in for the GitHub
 # release, then starts the installed app and checks that it keeps running. Used by the release
-# workflow on fresh macOS machines (Apple silicon and Intel) before anything is published, and by the
-# full workflow.
+# workflow on a fresh Apple silicon Mac before anything is published, and by the full workflow.
 #
 # The app is started in its isolated mode (--isolated): an in-memory clipboard, its data and key in a
 # folder under /tmp, no global shortcut and no login item, so the check never reads a clipboard or
@@ -43,7 +42,7 @@ fail() {
 
 # The release as install.sh sees it: <base>/download/<tag>/<file> and checksums.txt.
 mkdir -p "$work/release/download/$tag"
-cp "$dist"/supercy_*_darwin_universal.dmg "$work/release/download/$tag/"
+cp "$dist"/supercy_*_darwin_arm64.dmg "$work/release/download/$tag/"
 (cd "$work/release/download/$tag" && shasum -a 256 supercy_* >checksums.txt)
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$work/release" >/dev/null 2>&1 &
 server=$!
@@ -57,14 +56,12 @@ apps="$work/Applications"
 sh ./install.sh --version "$tag" --dir "$apps"
 app="$apps/Supercy.app"
 archs=$(lipo -archs "$app/Contents/MacOS/Supercy")
-for want in x86_64 arm64; do
-	case " $archs " in *" $want "*) ;; *) fail "not universal: $archs (no $want)" ;; esac
-done
+[ "$archs" = arm64 ] || fail "built for $archs, expected arm64"
 minos=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$app/Contents/Info.plist")
 [ "$minos" = "$MACOS_MIN" ] || fail "LSMinimumSystemVersion is $minos, expected $MACOS_MIN"
 [ -z "$(xattr -p com.apple.quarantine "$app" 2>/dev/null || true)" ] || fail "the quarantine flag is still set"
 codesign --verify --deep --strict "$app" || fail "the app's signature does not verify"
-say "Supercy.app is universal ($archs), needs macOS $minos, no quarantine flag (this machine: $(uname -m))"
+say "Supercy.app is for $archs, needs macOS $minos, no quarantine flag (this machine: $(uname -m))"
 
 # Start it, isolated, with every folder it might write to under $work.
 mkdir -p "$work/home" "$work/tmp" "$work/data"
