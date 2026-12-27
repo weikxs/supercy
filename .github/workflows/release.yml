@@ -3,8 +3,10 @@ name: Release
 # A tag vX.Y.Z publishes a release; vX.Y.Z-rc.N publishes a pre-release for testing. Nothing else runs this
 # workflow: pushing commits or branches never does, and ci.yml only runs for pull requests.
 #
-# Supercy is released for macOS, as one universal (Apple silicon and Intel) disk image not signed or
-# notarized by Apple, and for Windows, as a zip with supercy.exe (64-bit, not signed). The packages travel
+# Supercy is released as three packages: a disk image for macOS on Apple silicon (not signed or notarized
+# by Apple), an installer for 64-bit Windows (NSIS, per user, not signed) and a package for Arch Linux
+# (x86_64, X11). Each is built by scripts/release/build-*.{sh,ps1} and installed and started on a fresh
+# machine by scripts/release/verify-*.{sh,ps1}, as the Full workflow does before a tag. The packages travel
 # between jobs through a draft release, which only maintainers can see: the draft is made once every check
 # passed, the build machines attach the packages, fresh machines download, install or unpack and start them,
 # and only then is checksums.txt added and the draft published. A failed run leaves the draft behind; running
@@ -99,7 +101,7 @@ jobs:
             --title "Supercy $GITHUB_REF_NAME" --notes-file ".github/release-notes/$GITHUB_REF_NAME.md"
 
   build:
-    name: build (macOS universal)
+    name: build (macOS Apple silicon)
     needs: [prepare, draft]
     runs-on: macos-latest
     timeout-minutes: 60
@@ -108,9 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-        with:
-          apple-targets: "true"
-      - name: Build the universal app and its disk image
+      - name: Build the app and its disk image
         run: scripts/release/build-macos.sh "${{ needs.prepare.outputs.version }}" dist
       - name: Attach the disk image to the draft
         env:
@@ -126,64 +126,84 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build supercy.exe and its zip
-        shell: pwsh
-        run: |
-          cargo build -p supercy-windows --release --locked
-          New-Item -ItemType Directory -Force dist | Out-Null
-          $zip = "dist/supercy_${{ needs.prepare.outputs.version }}_windows_x64.zip"
-          Compress-Archive -Path target/release/supercy.exe -DestinationPath $zip
-      - name: Attach the zip to the draft
+      - name: Build supercy.exe and its installer
+        run: pwsh scripts/release/build-windows.ps1 "${{ needs.prepare.outputs.version }}" dist
+      - name: Attach the installer to the draft
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$env:GITHUB_REF_NAME" (Get-ChildItem dist/supercy_*.zip).FullName --clobber
+        run: gh release upload "$env:GITHUB_REF_NAME" (Get-ChildItem dist/supercy_*-setup.exe).FullName --clobber
 
   windows-verify:
-    name: unpack and start (Windows)
+    name: install, start and uninstall (Windows)
     needs: [prepare, windows-build]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - name: Download, unpack and start supercy.exe; it must still run after a few seconds
-        shell: pwsh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the installer from the draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release download "$env:GITHUB_REF_NAME" --pattern "supercy_*_windows_x64.zip" --dir dist
-          Expand-Archive -Path (Get-ChildItem dist/*.zip).FullName -DestinationPath app
-          $process = Start-Process -FilePath app/supercy.exe -PassThru
-          Start-Sleep -Seconds 8
-          if ($process.HasExited) { Write-Error "supercy.exe exited with code $($process.ExitCode)"; exit 1 }
-          Stop-Process -Id $process.Id
-          Write-Output "supercy.exe started and kept running"
+        run: gh release download "$GITHUB_REF_NAME" --pattern "supercy_*_windows_amd64-setup.exe" --dir dist
+        shell: bash
+      - name: Install, start and uninstall it
+        run: pwsh scripts/release/verify-windows.ps1 dist
+
+  arch-build:
+    name: build (Arch Linux x86_64)
+    needs: [prepare, draft]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      image: archlinux:base-devel
+    permissions:
+      contents: write
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git github-cli
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the package
+        run: scripts/release/build-arch.sh "${{ needs.prepare.outputs.version }}" dist
+      - name: Attach the package to the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/supercy_*_linux_amd64.pkg.tar.zst --clobber
+
+  arch-verify:
+    name: install, start and remove (Arch Linux)
+    needs: [prepare, arch-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git github-cli
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the package from the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download "$GITHUB_REF_NAME" --pattern "supercy_*_linux_amd64.pkg.tar.zst" --dir dist
+      - name: Install, start and remove it
+        run: scripts/release/verify-arch.sh dist
 
   verify:
-    name: install and start (${{ matrix.name }})
+    name: install and start (macOS Apple silicon)
     needs: [prepare, build]
-    strategy:
-      # Every machine reports, so one failure does not hide the other's result.
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS, Apple silicon
-            runner: macos-latest
-          - name: macOS, Intel
-            runner: macos-15-intel
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download the disk image from the draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download "$GITHUB_REF_NAME" --pattern "supercy_*_darwin_universal.dmg" --dir dist
+        run: gh release download "$GITHUB_REF_NAME" --pattern "supercy_*_darwin_arm64.dmg" --dir dist
       - name: Install with install.sh and start the app
         run: scripts/release/verify-install.sh "$GITHUB_REF_NAME" dist
 
   publish:
     name: publish the GitHub release
-    needs: [prepare, verify, windows-verify]
+    needs: [prepare, verify, windows-verify, arch-verify]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -195,7 +215,7 @@ jobs:
           gh release download "$GITHUB_REF_NAME" --pattern 'supercy_*' --dir dist
           cd dist
           set -- supercy_*
-          test "$#" -eq 2 || { echo "expected 2 packages (macOS, Windows), found $#: $*"; exit 1; }
+          test "$#" -eq 3 || { echo "expected 3 packages (macOS, Windows, Arch Linux), found $#: $*"; exit 1; }
           sha256sum supercy_* > checksums.txt
           cat checksums.txt
           gh release upload "$GITHUB_REF_NAME" checksums.txt --clobber
@@ -231,8 +251,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="${{ needs.prepare.outputs.version }}"
-          gh release download "$GITHUB_REF_NAME" --pattern "supercy_${version}_darwin_universal.dmg" --dir dist
-          scripts/release/homebrew-cask.sh "$version" "dist/supercy_${version}_darwin_universal.dmg" > "$RUNNER_TEMP/supercy.rb"
+          gh release download "$GITHUB_REF_NAME" --pattern "supercy_${version}_darwin_arm64.dmg" --dir dist
+          scripts/release/homebrew-cask.sh "$version" "dist/supercy_${version}_darwin_arm64.dmg" > "$RUNNER_TEMP/supercy.rb"
           cat "$RUNNER_TEMP/supercy.rb"
       - name: Push it to weikxs/homebrew-tap
         if: steps.key.outputs.set == 'true'

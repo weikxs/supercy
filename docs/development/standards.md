@@ -167,8 +167,9 @@ the default history size; a change that breaks a budget needs a recorded decisio
   check, and the Rust checks through `scripts/check.sh`, the script `scripts/docker-test.sh` runs in its
   container, installed natively on the runner with the pinned toolchain. The full workflow, started by hand
   before a release, adds the performance budgets, fuzzing, the macOS app build with its unit tests, and the
-  universal release build installed and started as a release does it. The release workflow runs every check
-  again, then installs and starts the disk image on fresh Apple silicon and Intel Macs before publishing it.
+  three release packages (macOS Apple silicon, Windows, Arch Linux) built, installed and started as a release does
+  it. The release workflow runs every check again, then installs and starts each package on a fresh machine before
+  publishing them.
 - **Platform shells** cannot be tested in a Linux container. The macOS app is built and its unit tests run on
   the Mac (`make macos-test`), strictly isolated: `HOME`, `CFFIXED_USER_HOME`, `TMPDIR` and Xcode's derived
   data live under `/tmp/supercy` and are removed afterwards; tests use an in-memory pasteboard and keystore and
@@ -200,17 +201,18 @@ the default history size; a change that breaks a budget needs a recorded decisio
   `scripts/release-notes.sh vX.Y.Z > .github/release-notes/vX.Y.Z.md`, then write the TODO parts.
   `CHANGELOG.md` stays the complete engineering record.
 - **Version:** the app's version is `VERSION` in `apps/macos/tools/generate_project.py`; `make macos-project`
-  writes it into the Xcode project. The Cargo workspace version is internal (the crates are not published).
+  writes it into the Xcode project. The Cargo workspace version (shown as the core's version) and `pkgver` in
+  `packaging/arch/PKGBUILD` follow it.
 - **Release:** move the Unreleased entries to a new version section with its date, set the version, write the
   release notes, merge to `main`, run the full workflow, then tag `vX.Y.Z` on `main` and push the tag
   (`vX.Y.Z-rc.N` for a pre-release, with its own notes file). The release workflow stops when the version differs
-  from the tag or the notes are missing or still have TODOs; then it runs every check, builds the universal
-  (Apple silicon and Intel) app and its disk image, installs it with `install.sh` and starts it on fresh Apple
-  silicon and Intel machines, publishes it with `checksums.txt` and the notes, and updates the Homebrew cask when
+  from the tag or the notes are missing or still have TODOs; then it runs every check, builds the three packages
+  (`scripts/release/build-*`), installs and starts each on a fresh machine (`scripts/release/verify-*`), publishes
+  them with `checksums.txt` and the notes, and updates the Homebrew cask when
   the `HOMEBREW_TAP_SSH_KEY` secret is set (a pre-release only on the tap's `rc/supercy` branch).
-- **Platforms:** Supercy is released for macOS (universal disk image) and Windows (64-bit zip with
-  `supercy.exe`); the release workflow builds, unpacks and starts both before publishing. There is no Linux
-  version yet.
+- **Platforms:** Supercy is released as three packages: a disk image for macOS on Apple silicon, an NSIS installer
+  for 64-bit Windows (per user) and a package for Arch Linux (x86_64, X11). No Intel Mac, Linux arm64, `.deb`,
+  `.rpm`, AppImage or `.msi` builds.
 - **Not signed:** the macOS app is not signed with an Apple Developer ID or notarized by Apple. The README, the
   release notes and [SECURITY.md](../../SECURITY.md#release-packages-and-macos) say how to open it.
 

@@ -165,9 +165,9 @@ flowchart LR
 
 | 平台 | 状态 |
 |---|---|
-| macOS 14 或更新版本，Apple 芯片与 Intel | 菜单栏应用：以上全部功能 |
+| macOS 14 或更新版本，Apple 芯片 | 菜单栏应用：以上全部功能 |
 | Windows 10 与 11，64 位 | 托盘应用：历史、搜索与粘贴、片段、区域截图、标注编辑器、贴图、识别文字和同步 |
-| Linux（X11，先支持 Arch） | 进行中（X11）：托盘应用，含历史、搜索和粘贴、图片缩略图与预览、片段、区域截图、标注编辑器、贴图，以及同步；暂无识别文字 |
+| Linux（Arch Linux，X11） | 托盘应用，含历史、搜索和粘贴、图片缩略图与预览、片段、区域截图、标注编辑器、贴图，以及同步；暂无识别文字 |
 | iOS 与 Android | 最后做；只能手动发送和接收，因为系统不允许应用在后台读取剪贴板 |
 
 ## 路线图
@@ -182,9 +182,7 @@ flowchart LR
 
 ## 安装
 
-目前还没有发布任何版本；在那之前，请按[开发](#开发)一节从源码构建。之后的版本会发布在
-[Releases 页面](https://github.com/weikxs/supercy/releases)，由 GitHub Actions 从本仓库构建：一个磁盘映像，适用于
-macOS 14（Sonoma）或更新版本的 Apple 芯片和 Intel Mac；一个包含 `supercy.exe` 的 zip，适用于 64 位 Windows 10 和 11。Linux（X11）版正在开发中：请按下文用 PKGBUILD 从源码构建。
+各版本发布在 [Releases 页面](https://github.com/weikxs/supercy/releases)，由 GitHub Actions 从本仓库构建：适用于 macOS 14（Sonoma）或更新版本、Apple 芯片 Mac 的磁盘映像，适用于 64 位 Windows 10 和 11 的安装程序，以及 Arch Linux（X11）的软件包。
 
 ### 安装脚本，全自动
 
@@ -208,7 +206,7 @@ brew upgrade --cask supercy            # 以后升级
 
 ### 磁盘映像
 
-从[最新版本](https://github.com/weikxs/supercy/releases/latest)下载 `supercy_<version>_darwin_universal.dmg`，并用 `checksums.txt` 校验（`shasum -a 256 -c checksums.txt --ignore-missing`）。
+从[最新版本](https://github.com/weikxs/supercy/releases/latest)下载 `supercy_<version>_darwin_arm64.dmg`（Apple 芯片），并用 `checksums.txt` 校验（`shasum -a 256 -c checksums.txt --ignore-missing`）。
 
 macOS 应用没有经过 Apple 签名或公证。安装脚本和 Homebrew 会替你处理。如果你自己安装磁盘映像，请先打开一次 Supercy，再到“系统设置 → 隐私与安全性”中选择**仍要打开**，然后重新打开；也可以运行 `xattr -dr com.apple.quarantine /Applications/Supercy.app`。详见 [SECURITY.md](SECURITY.md#release-packages-and-macos)（英文）。
 
@@ -216,20 +214,21 @@ macOS 应用没有经过 Apple 签名或公证。安装脚本和 Homebrew 会替
 
 ### Windows
 
-1. 下载 `supercy_<version>_windows_x64.zip`，在 PowerShell 中校验：`Get-FileHash supercy_<version>_windows_x64.zip` 的结果必须与 `checksums.txt` 中对应的一行一致。
-2. 解压到任意位置（例如 `%LOCALAPPDATA%\Programs\Supercy`），运行 `supercy.exe`。程序没有签名：SmartScreen 提示“已保护你的电脑”时，选择**更多信息**，再选**仍要运行**。
+1. 从[最新版本](https://github.com/weikxs/supercy/releases/latest)下载 `supercy_<version>_windows_amd64-setup.exe`，在 PowerShell 中校验：`Get-FileHash supercy_<version>_windows_amd64-setup.exe` 的结果必须与 `checksums.txt` 中对应的一行一致。
+2. 运行它。它只为当前用户安装（不需要管理员权限），装到 `%LOCALAPPDATA%\Programs\Supercy`，并在开始菜单添加快捷方式。安装程序没有签名：SmartScreen 提示“已保护你的电脑”时，选择**更多信息**，再选**仍要运行**。运行新版本的安装程序即可升级。
 3. Supercy 待在通知区域。Win+Shift+V 打开历史（该快捷键被其他应用占用时改用 Ctrl+Alt+V），Ctrl+Alt+A 截图；在托盘菜单里可以打开**随 Windows 启动**。
 
-历史加密保存在 `%APPDATA%\Supercy`，密钥以 `Supercy/...` 的名字存在 Windows 凭据管理器中。要移除 Supercy，先关闭“随 Windows 启动”，退出程序，再删除该文件夹和这些凭据。
+历史加密保存在 `%APPDATA%\Supercy`，密钥以 `Supercy/...` 的名字存在 Windows 凭据管理器中。要移除 Supercy，先退出程序，再到“设置 → 应用”中卸载；历史和密钥会保留，直到你删除该文件夹和这些凭据。
 
-### Linux（X11，开发中）
+### Linux（Arch Linux，X11）
 
-在 Arch Linux 上，从本仓库的克隆构建并安装软件包（Rust 来自 `rustup` 或 `rust`）：
+从[最新版本](https://github.com/weikxs/supercy/releases/latest)下载 `supercy_<version>_linux_amd64.pkg.tar.zst`，用 `checksums.txt` 校验（`sha256sum --ignore-missing -c checksums.txt`）后安装：
 
 ```sh
-cd packaging/arch
-makepkg -si
+sudo pacman -U ./supercy_<version>_linux_amd64.pkg.tar.zst
 ```
+
+也可以从本仓库的克隆自己构建（Rust 来自 `rustup` 或 `rust`）：`cd packaging/arch && makepkg -si`。`sudo pacman -R supercy` 可卸载，历史会保留。
 
 然后从应用菜单启动 **Supercy**。它需要 X11 会话（在 Wayland 下会提示后退出），还需要一个正在运行且已解锁的 Secret Service（如 GNOME Keyring、KWallet 或 KeePassXC）来保存加密历史的密钥；没有的话 Supercy 不会启动，而不是把密钥存进文件。Super+Shift+V 打开历史（该快捷键被其他应用占用时改用 Ctrl+Alt+V）。托盘图标需要 StatusNotifierItem 宿主（KDE、Xfce、Cinnamon、MATE；GNOME 需装 AppIndicator 扩展）。历史保存在 `~/.local/share/supercy`，外壳偏好在 `~/.config/supercy/preferences.conf`（例如终端用户可设 `paste_keys = ctrl+shift+v`），托盘菜单可开启 **登录时启动**。历史窗口沿用 Windows 的按键：Alt+D 把选中的文本加入片段，Ctrl+[ 和 Ctrl+] 在历史与各片段分组之间切换，Alt+I 不再记录选中条目来源的应用（在 **偏好设置 → 忽略的应用** 中可恢复记录）。
 
@@ -298,9 +297,9 @@ Linux 应用（`apps/linux`，Rust、GTK 4 与 X11）同样如此：与平台无
 
 - **拉取请求：** CI 的 `check` 任务在 Linux 上直接运行 `make ci`，所用的 `scripts/check.sh` 与你电脑上容器里运行的是同一个脚本；`windows` 任务在 Windows 上构建并测试 Windows 应用；`linux` 任务在 Arch Linux 上构建、测试、冒烟测试并打包 Linux 应用。只改文档时只运行隐私检查。
 - **`main` 受保护：** 只能通过拉取请求合入，以 squash 方式合并，且 `check` 任务必须通过。任何人都不能绕过，维护者也一样。
-- **完整运行**（Actions → Full → Run workflow，发布前手动启动）：CI 的全部检查、性能预算、模糊测试、macOS 应用的构建与单元测试，以及通用版发布构建的安装与启动。
+- **完整运行**（Actions → Full → Run workflow，发布前手动启动）：CI 的全部检查、性能预算、模糊测试、macOS 应用的构建与单元测试，以及三种发布包的构建、安装与启动。
 - **截图**（Actions → Screenshots → Run workflow）：用演示数据渲染两个应用的窗口，PNG 文件保存为 `readme-screenshots` 构件，供 `docs/images` 使用。修改截图代码的拉取请求也会运行它；它不是必需检查。
-- **发布：** 推送标签 `vX.Y.Z` 后，先检查版本号和发布说明（`.github/release-notes/vX.Y.Z.md`），运行全部检查，构建通用版磁盘映像，在全新的 Apple 芯片和 Intel Mac 上安装并启动，构建 Windows zip 并在 Windows 上启动，全部通过后才连同 `checksums.txt` 一起发布。
+- **发布：** 推送标签 `vX.Y.Z` 后，先检查版本号和发布说明（`.github/release-notes/vX.Y.Z.md`），运行全部检查，构建 macOS 磁盘映像（Apple 芯片）、Windows 安装程序和 Arch Linux 软件包，在全新的机器上逐个安装并启动，全部通过后才连同 `checksums.txt` 一起发布。
 
 参与开发前请先阅读 [docs/development/standards.md](docs/development/standards.md)（英文）。
 

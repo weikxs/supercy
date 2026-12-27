@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Nothing has been released yet. This section records what exists on `main` so far.
+## [0.1.0] - 2026-12-27
+
+The first release: clipboard history with search, pins, snippets, screenshots and sync between your own devices,
+for macOS on Apple silicon, Windows and Arch Linux (X11).
 
 ### Added
 
@@ -55,7 +58,7 @@ Nothing has been released yet. This section records what exists on `main` so far
 - A setting leaves the desktop icons out of macOS screenshots.
 - Taking a screenshot on macOS offers the interface element under the pointer (a button, a field, a list) as
   well as whole windows, when Supercy may use Accessibility; a click selects it.
-- A first Windows tray app (`apps/windows`, not released yet): it records the clipboard (text, HTML, RTF,
+- A Windows tray app (`apps/windows`): it records the clipboard (text, HTML, RTF,
   links, images and copied files) into the same encrypted history, keeps its key in Windows Credential Manager,
   and opens a search window with Win+Shift+V (Ctrl+Alt+V when another app has that shortcut) to paste, paste
   as plain text, copy, pin or delete. Content password managers mark as hidden from clipboard monitors is never
@@ -129,7 +132,8 @@ Nothing has been released yet. This section records what exists on `main` so far
 - For development: every Rust check in a Linux container (`make check`), a trial mode that keeps all its data
   under `/tmp/supercy` (`make macos-trial`), and an isolated measurement mode (`make macos-measure`).
 - Continuous integration for pull requests, an on-demand full run with the macOS app build and tests, and a
-  release workflow that builds, installs and starts a universal macOS disk image before publishing it with
+  release workflow that builds three packages (a disk image for macOS on Apple silicon, an installer for
+  Windows and a package for Arch Linux), installs and starts each on a fresh machine before publishing them with
   checksums. An install script (`install.sh`) for macOS.
 
 ### Security
@@ -140,4 +144,5 @@ Nothing has been released yet. This section records what exists on `main` so far
 - serde_json 1.0.157 and serde 1.0.230 replace versions with known advisories (RUSTSEC-2026-0649, -0650 and
   -0659) or that were yanked.
 
-[Unreleased]: https://github.com/weikxs/supercy/commits/main
+[Unreleased]: https://github.com/weikxs/supercy/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/weikxs/supercy/releases/tag/v0.1.0

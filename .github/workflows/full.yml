@@ -2,10 +2,17 @@ name: Full
 
 # The runs a pull request leaves out, on demand (Actions > Full > Run workflow): everything CI
 # runs, the performance budgets on a release build, a short fuzzing run of every target, the macOS
-# app build with its Swift unit tests, and the universal macOS app packaged, installed and started
-# as a release does it. Nothing requires these jobs to merge.
+# app build with its Swift unit tests, and the three release packages (macOS Apple silicon, Windows,
+# Arch Linux) built, installed and started with the release's own scripts: run it on the commit to tag
+# before every release. Nothing requires these jobs to merge.
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: Run only part of it, such as the one job that failed last time
+        type: choice
+        default: all
+        options: [all, packages, arch]
 
 permissions:
   contents: read
@@ -16,6 +23,7 @@ env:
 jobs:
   linux:
     name: check (Linux)
+    if: inputs.only == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -26,6 +34,7 @@ jobs:
 
   bench:
     name: performance budgets (Linux, release build)
+    if: inputs.only == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -36,6 +45,7 @@ jobs:
 
   fuzz:
     name: fuzz (60 s per target)
+    if: inputs.only == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -50,6 +60,7 @@ jobs:
 
   macos:
     name: app build and Swift tests (macOS)
+    if: inputs.only == 'all'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -62,19 +73,67 @@ jobs:
       - name: make macos-test
         run: make macos-test
 
-  package:
-    name: release build, install and start (macOS universal)
+  package-macos:
+    name: package, install and start (macOS Apple silicon)
+    if: inputs.only == 'all' || inputs.only == 'packages'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-        with:
-          apple-targets: "true"
-      - name: Build the universal app and its disk image
+      - name: Build the app and its disk image
         run: |
-          version=$(scripts/release/app-version.sh)
-          scripts/release/build-macos.sh "$version" dist
+          scripts/release/build-macos.sh "$(scripts/release/app-version.sh)" dist
           ls -l dist
       - name: Install it with install.sh and start it
         run: scripts/release/verify-install.sh "v$(scripts/release/app-version.sh)" dist
+
+  package-windows:
+    name: package, install, start and uninstall (Windows)
+    if: inputs.only == 'all' || inputs.only == 'packages'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build supercy.exe and its installer
+        shell: bash
+        run: pwsh scripts/release/build-windows.ps1 "$(scripts/release/app-version.sh)" dist
+      - name: Install, start and uninstall it
+        run: pwsh scripts/release/verify-windows.ps1 dist
+
+  package-arch:
+    name: package (Arch Linux)
+    if: inputs.only != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the package
+        run: scripts/release/build-arch.sh "$(scripts/release/app-version.sh)" dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: arch-package
+          path: dist/supercy_*_linux_amd64.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 3
+
+  # On a fresh container, so the build's packages do not hide a missing dependency.
+  verify-arch:
+    name: install, start and remove (Arch Linux)
+    needs: package-arch
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: arch-package
+          path: dist
+      - name: Install, start and remove it
+        run: scripts/release/verify-arch.sh dist
