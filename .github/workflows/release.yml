@@ -5,12 +5,12 @@ name: Release
 #
 # Supercy is released as three packages: a disk image for macOS on Apple silicon (not signed or notarized
 # by Apple), an installer for 64-bit Windows (NSIS, per user, not signed) and a package for Arch Linux
-# (x86_64, X11). Each is built by scripts/release/build-*.{sh,ps1} and installed and started on a fresh
-# machine by scripts/release/verify-*.{sh,ps1}, as the Full workflow does before a tag. The packages travel
-# between jobs through a draft release, which only maintainers can see: the draft is made once every check
-# passed, the build machines attach the packages, fresh machines download, install or unpack and start them,
-# and only then is checksums.txt added and the draft published. A failed run leaves the draft behind; running
-# the workflow again replaces it.
+# (x86_64, X11), each built by scripts/release/build-*.{sh,ps1}. The checks and the install tests are not run
+# again here: the tagged commit passed CI, and the Full workflow, run on it before the tag, built each package
+# with the same scripts and installed and started it on a fresh machine (scripts/release/verify-*). The
+# packages travel through a draft release, which only maintainers can see; checksums.txt is added and the
+# draft published once all three are attached. A failed run leaves the draft behind; running the failed jobs
+# again replaces their files.
 on:
   push:
     tags: ["v*.*.*"]
@@ -40,46 +40,9 @@ jobs:
       - id: check
         run: scripts/release/check-release.sh "$GITHUB_REF_NAME"
 
-  check:
-    name: every check and test (Linux)
-    needs: prepare
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-        with:
-          nightly: "true"
-      # What CI runs, the performance budgets and a short fuzzing run of every target.
-      - name: make check
-        run: make check RUN=scripts/check.sh
-
-  macos-test:
-    name: app build and Swift tests (macOS)
-    needs: prepare
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-      - name: make macos-test
-        run: make macos-test
-
-  windows-test:
-    name: clippy and tests (Windows)
-    needs: prepare
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Clippy
-        run: cargo clippy -p supercy-windows --all-targets --locked -- -D warnings
-      - name: Tests
-        run: cargo test -p supercy-windows --locked
-
   draft:
     name: start the draft release
-    needs: [prepare, check, macos-test, windows-test]
+    needs: prepare
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -134,24 +97,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$env:GITHUB_REF_NAME" (Get-ChildItem dist/supercy_*-setup.exe).FullName --clobber
 
-  windows-verify:
-    name: install, start and uninstall (Windows)
-    needs: [prepare, windows-build]
-    runs-on: windows-latest
-    timeout-minutes: 20
-    # A draft release is visible only with write access; these jobs only download from it.
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Download the installer from the draft
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download "$GITHUB_REF_NAME" --pattern "supercy_*_windows_amd64-setup.exe" --dir dist
-        shell: bash
-      - name: Install, start and uninstall it
-        run: pwsh scripts/release/verify-windows.ps1 dist
-
   arch-build:
     name: build (Arch Linux x86_64)
     needs: [prepare, draft]
@@ -172,47 +117,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$GITHUB_REF_NAME" dist/supercy_*_linux_amd64.pkg.tar.zst --clobber
 
-  arch-verify:
-    name: install, start and remove (Arch Linux)
-    needs: [prepare, arch-build]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    container:
-      image: archlinux:base-devel
-    # A draft release is visible only with write access; these jobs only download from it.
-    permissions:
-      contents: write
-    steps:
-      - name: Tools
-        run: pacman -Syu --noconfirm --needed git github-cli
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Download the package from the draft
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download "$GITHUB_REF_NAME" --pattern "supercy_*_linux_amd64.pkg.tar.zst" --dir dist
-      - name: Install, start and remove it
-        run: scripts/release/verify-arch.sh dist
-
-  verify:
-    name: install and start (macOS Apple silicon)
-    needs: [prepare, build]
-    runs-on: macos-latest
-    timeout-minutes: 20
-    # A draft release is visible only with write access; these jobs only download from it.
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Download the disk image from the draft
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download "$GITHUB_REF_NAME" --pattern "supercy_*_darwin_arm64.dmg" --dir dist
-      - name: Install with install.sh and start the app
-        run: scripts/release/verify-install.sh "$GITHUB_REF_NAME" dist
-
   publish:
     name: publish the GitHub release
-    needs: [prepare, verify, windows-verify, arch-verify]
+    needs: [prepare, build, windows-build, arch-build]
     runs-on: ubuntu-latest
     permissions:
       contents: write

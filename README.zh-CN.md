@@ -299,7 +299,7 @@ Linux 应用（`apps/linux`，Rust、GTK 4 与 X11）同样如此：与平台无
 - **`main` 受保护：** 只能通过拉取请求合入，以 squash 方式合并，且 `check` 任务必须通过。任何人都不能绕过，维护者也一样。
 - **完整运行**（Actions → Full → Run workflow，发布前手动启动）：CI 的全部检查、性能预算、模糊测试、macOS 应用的构建与单元测试，以及三种发布包的构建、安装与启动。
 - **截图**（Actions → Screenshots → Run workflow）：用演示数据渲染两个应用的窗口，PNG 文件保存为 `readme-screenshots` 构件，供 `docs/images` 使用。修改截图代码的拉取请求也会运行它；它不是必需检查。
-- **发布：** 推送标签 `vX.Y.Z` 后，先检查版本号和发布说明（`.github/release-notes/vX.Y.Z.md`），运行全部检查，构建 macOS 磁盘映像（Apple 芯片）、Windows 安装程序和 Arch Linux 软件包，在全新的机器上逐个安装并启动，全部通过后才连同 `checksums.txt` 一起发布。
+- **发布：** 推送标签 `vX.Y.Z` 后，先检查版本号和发布说明（`.github/release-notes/vX.Y.Z.md`），构建 macOS 磁盘映像（Apple 芯片）、Windows 安装程序和 Arch Linux 软件包，连同 `checksums.txt` 一起发布。检查和安装测试不再重复：完整运行已在打标签的提交上做过。
 
 参与开发前请先阅读 [docs/development/standards.md](docs/development/standards.md)（英文）。
 

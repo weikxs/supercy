@@ -1347,7 +1347,7 @@
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(PROJECT_DIR)/../../bindings/swift/SupercyCoreFFI.modulemap";
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../../bindings/swift";
 				OTHER_LDFLAGS = "$(PROJECT_DIR)/../../target/aarch64-apple-darwin/release/libcy_ffi.a -framework SystemConfiguration";
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				CURRENT_PROJECT_VERSION = 1;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -1465,7 +1465,7 @@
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(PROJECT_DIR)/../../bindings/swift/SupercyCoreFFI.modulemap";
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../../bindings/swift";
 				OTHER_LDFLAGS = "$(PROJECT_DIR)/../../target/aarch64-apple-darwin/release/libcy_ffi.a -framework SystemConfiguration";
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				CURRENT_PROJECT_VERSION = 1;
 				ONLY_ACTIVE_ARCH = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -1530,7 +1530,7 @@
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(PROJECT_DIR)/../../bindings/swift/SupercyCoreFFI.modulemap";
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../../bindings/swift";
 				OTHER_LDFLAGS = "$(PROJECT_DIR)/../../target/aarch64-apple-darwin/release/libcy_ffi.a -framework SystemConfiguration";
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				CURRENT_PROJECT_VERSION = 1;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -1849,7 +1849,7 @@
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(PROJECT_DIR)/../../bindings/swift/SupercyCoreFFI.modulemap";
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../../bindings/swift";
 				OTHER_LDFLAGS = "$(PROJECT_DIR)/../../target/aarch64-apple-darwin/release/libcy_ffi.a -framework SystemConfiguration";
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				CURRENT_PROJECT_VERSION = 1;
 				ONLY_ACTIVE_ARCH = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -2042,7 +2042,7 @@
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(PROJECT_DIR)/../../bindings/swift/SupercyCoreFFI.modulemap";
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../../bindings/swift";
 				OTHER_LDFLAGS = "$(PROJECT_DIR)/../../target/aarch64-apple-darwin/release/libcy_ffi.a -framework SystemConfiguration";
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				CURRENT_PROJECT_VERSION = 1;
 				ONLY_ACTIVE_ARCH = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -2754,7 +2754,7 @@
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(PROJECT_DIR)/../../bindings/swift/SupercyCoreFFI.modulemap";
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../../bindings/swift";
 				OTHER_LDFLAGS = "$(PROJECT_DIR)/../../target/aarch64-apple-darwin/release/libcy_ffi.a -framework SystemConfiguration";
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				CURRENT_PROJECT_VERSION = 1;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -3059,7 +3059,7 @@
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(PROJECT_DIR)/../../bindings/swift/SupercyCoreFFI.modulemap";
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../../bindings/swift";
 				OTHER_LDFLAGS = "$(PROJECT_DIR)/../../target/aarch64-apple-darwin/release/libcy_ffi.a -framework SystemConfiguration";
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				CURRENT_PROJECT_VERSION = 1;
 				ONLY_ACTIVE_ARCH = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -3503,7 +3503,7 @@
 				OTHER_SWIFT_FLAGS = "-Xcc -fmodule-map-file=$(PROJECT_DIR)/../../bindings/swift/SupercyCoreFFI.modulemap";
 				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/../../bindings/swift";
 				OTHER_LDFLAGS = "$(PROJECT_DIR)/../../target/aarch64-apple-darwin/release/libcy_ffi.a -framework SystemConfiguration";
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				CURRENT_PROJECT_VERSION = 1;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_COMPILATION_MODE = wholemodule;

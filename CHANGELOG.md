@@ -7,9 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-27
+## [0.1.1] - 2026-12-27
 
-The first release: clipboard history with search, pins, snippets, screenshots and sync between your own devices,
+The first release (0.1.0 was tagged but never published): clipboard history with search, pins, snippets, screenshots and sync between your own devices,
 for macOS on Apple silicon, Windows and Arch Linux (X11).
 
 ### Added
@@ -133,8 +133,8 @@ for macOS on Apple silicon, Windows and Arch Linux (X11).
   under `/tmp/supercy` (`make macos-trial`), and an isolated measurement mode (`make macos-measure`).
 - Continuous integration for pull requests, an on-demand full run with the macOS app build and tests, and a
   release workflow that builds three packages (a disk image for macOS on Apple silicon, an installer for
-  Windows and a package for Arch Linux), installs and starts each on a fresh machine before publishing them with
-  checksums. An install script (`install.sh`) for macOS.
+  Windows and a package for Arch Linux) and publishes them with checksums; the full run installs and starts each
+  on a fresh machine before the tag. An install script (`install.sh`) for macOS.
 
 ### Security
 
@@ -144,5 +144,5 @@ for macOS on Apple silicon, Windows and Arch Linux (X11).
 - serde_json 1.0.157 and serde 1.0.230 replace versions with known advisories (RUSTSEC-2026-0649, -0650 and
   -0659) or that were yanked.
 
-[Unreleased]: https://github.com/weikxs/supercy/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/weikxs/supercy/releases/tag/v0.1.0
+[Unreleased]: https://github.com/weikxs/supercy/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/weikxs/supercy/releases/tag/v0.1.1

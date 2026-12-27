@@ -368,9 +368,9 @@ Icons are drawn as SVG in `design/icons` and rendered in a container (`scripts/d
   the PNG files as the `readme-screenshots` artifact, for `docs/images`. A pull request that changes the
   screenshot code runs it too; nothing requires it.
 - **Release:** pushing a tag `vX.Y.Z` checks the version and the release notes
-  (`.github/release-notes/vX.Y.Z.md`), runs every check, builds the macOS disk image (Apple silicon), the Windows
-  installer and the Arch Linux package, installs and starts each on a fresh machine, and only then publishes them
-  with `checksums.txt`.
+  (`.github/release-notes/vX.Y.Z.md`), builds the macOS disk image (Apple silicon), the Windows installer and the
+  Arch Linux package, and publishes them with `checksums.txt`. The checks and install tests are not repeated: the
+  full run did them on the tagged commit.
 
 Read [docs/development/standards.md](docs/development/standards.md) before contributing.
 
