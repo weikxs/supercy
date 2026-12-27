@@ -139,6 +139,9 @@ jobs:
     needs: [prepare, windows-build]
     runs-on: windows-latest
     timeout-minutes: 20
+    # A draft release is visible only with write access; these jobs only download from it.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download the installer from the draft
@@ -176,6 +179,9 @@ jobs:
     timeout-minutes: 20
     container:
       image: archlinux:base-devel
+    # A draft release is visible only with write access; these jobs only download from it.
+    permissions:
+      contents: write
     steps:
       - name: Tools
         run: pacman -Syu --noconfirm --needed git github-cli
@@ -192,6 +198,9 @@ jobs:
     needs: [prepare, build]
     runs-on: macos-latest
     timeout-minutes: 20
+    # A draft release is visible only with write access; these jobs only download from it.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download the disk image from the draft
