@@ -30,7 +30,7 @@ RUST_LIB = "$(PROJECT_DIR)/../../target/aarch64-apple-darwin/release/libcy_ffi.a
 RUST_FRAMEWORKS = "-framework SystemConfiguration"
 MODULE_MAP = "$(PROJECT_DIR)/../../bindings/swift/SupercyCoreFFI.modulemap"
 BUNDLE_ID = "io.github.weikxs.Supercy"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 
 def oid(*parts: str) -> str:
