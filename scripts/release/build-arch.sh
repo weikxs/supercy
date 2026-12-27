@@ -26,6 +26,7 @@ pacman -Syu --noconfirm --needed git rustup gtk4 dbus
 export RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo
 rustup toolchain install
 id builder >/dev/null 2>&1 || useradd --create-home builder
+mkdir -p "$RUSTUP_HOME" "$CARGO_HOME"
 chmod -R a+rwX "$RUSTUP_HOME" "$CARGO_HOME"
 chown -R builder: "$root"
 su builder -c "cd '$root/packaging/arch' && RUSTUP_HOME='$RUSTUP_HOME' CARGO_HOME='$CARGO_HOME' PATH='$CARGO_HOME/bin:$PATH' makepkg --noconfirm --cleanbuild"
