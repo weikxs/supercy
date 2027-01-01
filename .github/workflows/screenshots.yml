@@ -42,7 +42,7 @@ jobs:
         run: apps/macos/scripts/screenshots.sh "$RUNNER_TEMP/screenshots/macos"
       - name: Keep the images
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: readme-screenshots-macos
           path: ${{ runner.temp }}/screenshots/macos
@@ -71,7 +71,7 @@ jobs:
           if ($app.ExitCode -ne 0) { throw "supercy --screenshots exited with $($app.ExitCode)" }
       - name: Keep the images
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: readme-screenshots-windows
           path: ${{ runner.temp }}/screenshots/windows
@@ -85,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/upload-artifact/merge@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: readme-screenshots
           pattern: readme-screenshots-*
